@@ -51,3 +51,9 @@ This inspection does not enable payments or fulfilment, apply Terraform, retriev
 References: [Cognito PrivateLink limitations](https://docs.aws.amazon.com/cognito/latest/developerguide/vpc-interface-endpoints.html), [DescribeUserPoolClient fields and token units](https://docs.aws.amazon.com/cli/latest/reference/cognito-idp/describe-user-pool-client.html), and [prepared runtime](platform-owner-runtime.md).
 
 The empty London inventory confirmed during activation is addressed by the [opt-in Preview identity infrastructure proposal](preview-owner-identity-infrastructure.md). Its first dependency is DNS for the selected stable Preview origin.
+
+## Merchant signup on the canonical Preview domain
+
+For merchant signup, add `--merchant` and use `--origin https://preview.zayvi.store`. The merchant Lambda runtime uses Vercel's `x-vercel-forwarded-for` on that origin, with the system variables `VERCEL=1` and `VERCEL_ENV=preview`. Verify at the deployed ingress that client-supplied forwarding values cannot select the limiter identity. The limiter hashes the normalised address before sending it to the private service. [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+
+Test first signup separately from returning sign-in. Cognito may issue initial tokens after email confirmation even when the pool requires MFA. Verify that the Preview flow proves the required factor before creating a merchant session, and verify that a revoked session is denied. [Cognito MFA behaviour](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-mfa.html)
