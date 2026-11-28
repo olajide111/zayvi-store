@@ -13,9 +13,10 @@ export default function MerchantEntry() {
     <div className={styles.innerPage}>
       <p className={styles.kicker}>Merchant app</p>
       <h1>Manage your Zayvi shop<span>.</span></h1>
-      <p className={styles.lead}>New to Zayvi? Request access to the merchant pilot. Self-service account creation is pending.</p>
+      <p className={styles.lead}>Prepare your store details or request access to the merchant pilot.</p>
       <div className={styles.actions}>
-        <a className={styles.primary} href="mailto:hello@zayvi.store?subject=Zayvi%20merchant%20pilot">Request pilot access <ArrowRight size={17} aria-hidden /></a>
+        <Link className={styles.primary} href="/platform/app/onboarding">Prepare your store <ArrowRight size={17} aria-hidden /></Link>
+        <a className={styles.textLink} href="mailto:hello@zayvi.store?subject=Zayvi%20merchant%20pilot">Request pilot access</a>
         <Link className={styles.textLink} href="/admin">Existing admin sign in</Link>
       </div>
       <section id="store-setup" className={styles.innerSection}>
