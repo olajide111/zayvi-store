@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { JWTVerifyGetKey } from "jose";
-import { createRemoteMerchantRegistrationCompletion, type MerchantRegistrationRequest } from "./merchant-registration-rpc";
+import { createRemoteMerchantLoginCompletion, createRemoteMerchantRegistrationCompletion, type MerchantRegistrationRequest, type MerchantLoginRequest } from "./merchant-registration-rpc";
 import { createMerchantRegistrationHandlers } from "./owner-auth-http";
 import type { OwnerRuntimeConfig } from "./owner-auth-runtime";
 import { createMerchantRegistrationIdentityVerifier } from "./owner-identity";
@@ -16,7 +16,7 @@ import { createCognitoLoginAssurance } from "./cognito-login-assurance";
 import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantRegistrationRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest;
+export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest;
 type Dependencies = {
   keys: { attemptEncryption: Uint8Array; registrationProof: Uint8Array; limiterHash: Uint8Array };
   invoke(message: MerchantPrivateRequest): Promise<unknown>;
@@ -33,12 +33,16 @@ export function createPreviewMerchantRegistrationRuntime(
   dependencies?: Dependencies,
 ): ReturnType<typeof createMerchantRegistrationHandlers> & {
   readStore(token: string | undefined): Promise<OwnerStoreSummary>;
+  finishReturningSignIn: ReturnType<typeof createRemoteMerchantLoginCompletion>;
 } {
   const context = { ...input.context, allowedPaths: [...input.context.allowedPaths] };
   const { origin } = input;
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return {
       ...createMerchantRegistrationHandlers({ origin, context, enabled: false }),
+      async finishReturningSignIn(): Promise<never> {
+        throw new OwnerOperationUnavailable();
+      },
       async readStore(): Promise<never> {
         throw new OwnerOperationUnavailable();
       },
@@ -80,6 +84,7 @@ export function createPreviewMerchantRegistrationRuntime(
       async authorise(token) { await readStore(token); },
     }),
     readStore,
+    finishReturningSignIn: createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke }),
   };
 }
 

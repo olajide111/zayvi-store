@@ -2,7 +2,7 @@ const readFile = require("node:fs").readFileSync;
 const { join } = require("node:path");
 const { createHash } = require("node:crypto");
 
-const merchantFiles = [
+const initialMerchantFiles = [
   "identity-membership-directory.sql",
   "owner-login-attempts.sql",
   "owner-rate-limits.sql",
@@ -11,6 +11,7 @@ const merchantFiles = [
   "merchant-registration-iam.sql",
   "merchant-sessions.sql",
 ];
+const merchantFiles = [...initialMerchantFiles, "merchant-returning-login.sql"];
 
 async function applyMerchantMigrations(client, directory) {
   const migrations = merchantFiles.map(file => {
@@ -32,21 +33,22 @@ async function applyMerchantMigrations(client, directory) {
       [migrations.map(entry => entry.name)],
     );
     const checksums = new Map(rows.map(entry => [entry.migration_name, entry.checksum_sha256]));
-    if (checksums.size && (checksums.size !== migrations.length ||
-      migrations.some(entry => checksums.get(entry.name) !== entry.checksum))) {
+    const applied = checksums.size;
+    const completeBatch = [0, initialMerchantFiles.length, migrations.length].includes(applied);
+    if (!completeBatch || migrations.slice(0, applied).some(entry => checksums.get(entry.name) !== entry.checksum)) {
       throw new Error("Merchant migration ledger is incomplete or has unexpected checksums.");
     }
-    if (!checksums.size) {
-      for (const entry of migrations) {
-        await client.query(entry.sql);
-        await client.query(
-          "INSERT INTO public.zayvi_schema_migrations (migration_name, checksum_sha256) VALUES ($1,$2)",
-          [entry.name, entry.checksum],
-        );
-      }
+
+    const pending = migrations.slice(applied);
+    for (const entry of pending) {
+      await client.query(entry.sql);
+      await client.query(
+        "INSERT INTO public.zayvi_schema_migrations (migration_name, checksum_sha256) VALUES ($1,$2)",
+        [entry.name, entry.checksum],
+      );
     }
     await client.query("COMMIT");
-    return checksums.size ? [] : migrations.map(entry => entry.name);
+    return pending.map(entry => entry.name);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

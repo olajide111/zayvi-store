@@ -1,5 +1,5 @@
-import { createPrivateMerchantRegistrationDispatcher } from "./merchant-registration-rpc";
-import { createVerifiedMerchantRegistrationWriter } from "./merchant-registration-completion";
+import { createPrivateMerchantLoginDispatcher, createPrivateMerchantRegistrationDispatcher } from "./merchant-registration-rpc";
+import { createVerifiedMerchantLoginWriter, createVerifiedMerchantRegistrationWriter } from "./merchant-registration-completion";
 import { createPostgresEncryptedOwnerAttemptStore } from "./owner-login-attempts";
 import { createOwnerAttemptDispatcher } from "./owner-attempt-rpc";
 import { createPostgresOwnerLimitStore } from "./owner-rate-limit";
@@ -24,10 +24,10 @@ export function createMerchantPrivateService(
   const database = createStoreDatabaseAdapters(dependencies.applicationPool);
   const directory = createTenantMembershipDirectory({ discovery: lookup, withTenantClient: database.withTenantClient });
   const sessions = createPostgresOwnerSessions({ lookup, withTenantClient: database.withTenantClient });
-  const writer = createVerifiedMerchantRegistrationWriter(dependencies.registrationPool, {
-    ...database, membershipDirectory: directory, writeSession: sessions.writeSession,
-  });
+  const sessionDependencies = { ...database, membershipDirectory: directory, writeSession: sessions.writeSession };
+  const writer = createVerifiedMerchantRegistrationWriter(dependencies.registrationPool, sessionDependencies);
   const register = createPrivateMerchantRegistrationDispatcher(config, proofKey, writer);
+  const signIn = createPrivateMerchantLoginDispatcher(config, proofKey, createVerifiedMerchantLoginWriter(lookup, sessionDependencies));
   const attempt = createOwnerAttemptDispatcher(createPostgresEncryptedOwnerAttemptStore(lookup));
   const limit = createOwnerLimitDispatcher(createPostgresOwnerLimitStore(lookup));
   const lifecycle = createMerchantSessionDispatcher(config, lookup);
@@ -44,6 +44,8 @@ export function createMerchantPrivateService(
           return attempt(event);
         case "owner.limit.consume":
           return limit(event);
+        case "merchant.login.complete":
+          return signIn(event);
         case "merchant.registration.complete":
           return register(event);
         case "merchant.store.summary":
