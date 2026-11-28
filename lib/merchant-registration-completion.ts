@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createMerchantRegistrationIdentityVerifier, type VerifiedOwnerLogin } from "./owner-identity";
 import { OwnerLoginError, type OwnerLoginTokens } from "./owner-login";
 import { createVerifiedOwnerSessionWriter, type OwnerLoginCompletionDependencies, type OwnerSessionRecord } from "./owner-login-completion";
-import type { StoreDatabasePool } from "./store-database";
+import type { StoreDatabaseClient, StoreDatabasePool } from "./store-database";
 
 type MerchantStoreBinding = { tenantId: string; storeId: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,6 +67,38 @@ export function createMerchantRegistrationCompletion(
         expiresAt: verified.expiresAt,
       });
       return { ...binding, sessionToken };
+    } catch {
+      throw new OwnerLoginError();
+    }
+  };
+}
+
+/** Reopen an existing registration. A returning sign-in never provisions a store. */
+export function createVerifiedMerchantLoginWriter(
+  lookup: Pick<StoreDatabaseClient, "query">,
+  sessionDependencies: RegistrationSessionDependencies,
+) {
+  const directory = sessionDependencies.membershipDirectory;
+  return async (verified: VerifiedOwnerLogin, record: OwnerSessionRecord) => {
+    try {
+      const { rows } = await lookup.query(
+        "SELECT tenant_id, store_id FROM zayvi_registration.find_store($1,$2)",
+        [verified.identity.issuer, verified.identity.subject],
+      );
+      const row = rows[0];
+      if (rows.length !== 1 || typeof row.tenant_id !== "string" || !uuid.test(row.tenant_id) ||
+          typeof row.store_id !== "string" || !uuid.test(row.store_id)) throw new OwnerLoginError();
+
+      await createVerifiedOwnerSessionWriter({ tenantId: row.tenant_id, storeId: row.store_id }, {
+        ...sessionDependencies,
+        membershipDirectory: {
+          async findMemberships(identity) {
+            const memberships = await directory.findMemberships(identity);
+            return memberships.filter(membership => membership.role === "owner");
+          },
+          isMembershipActive: directory.isMembershipActive.bind(directory),
+        },
+      })(verified, record);
     } catch {
       throw new OwnerLoginError();
     }

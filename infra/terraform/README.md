@@ -93,4 +93,6 @@ This scope requires an in-place issuer change on the merchant Lambda and promoti
 
 Generate a scoped Preview plan with `bash infra/scripts/preview-plan.sh --merchant-db-bootstrap`. It enables the temporary database runner and selects the merchant database invocation. Review and apply the saved plan only from the authenticated London Preview environment. The invocation checksums and applies the reviewed merchant SQL as one batch. Re-running the same batch is a no-op. A partial checksum ledger or manually applied conflicting schema needs investigation before retrying.
 
+The returning sign-in migration can be applied on top of the original seven unchanged merchant migrations. A fresh database applies all eight together. The existing checksum and partial-ledger checks still apply. Verify both the bootstrap result and that the deployed merchant Lambda includes the returning sign-in operation before mounting its callback.
+
 After verifying the merchant schema entries in the bootstrap result, turn off the merchant bootstrap and remove the temporary runner with a reviewed plan. Schema setup does not enable Cognito self-service signup or connect the web routes.
