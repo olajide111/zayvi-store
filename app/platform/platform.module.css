@@ -86,3 +86,24 @@
 .integrationDetails { margin-top: 18px; }
 .integrationDetails summary { cursor: pointer; font-weight: 620; }
 .integrationDetails p { color: var(--muted); margin-top: 9px; font-size: .95rem; line-height: 1.6; }
+
+.onboardingGrid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 28px; max-width: 1040px; margin-top: 32px; align-items: start; }
+.onboardingForm, .onboardingChecklist { padding: clamp(20px, 3vw, 32px); border: 1px solid var(--line); background: #fff; }
+.onboardingGrid h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+.onboardingForm form { margin-top: 20px; }
+.onboardingForm fieldset { display: grid; min-width: 0; gap: 8px; }
+.onboardingForm label { font-size: .875rem; font-weight: 650; }
+.onboardingForm input, .onboardingForm select { min-height: 44px; width: 100%; border: 1px solid #aab49d; padding: 0 10px; margin-bottom: 8px; background: #fff; }
+.onboardingForm button { justify-self: start; }
+.onboardingFeedback:not(:empty) { color: var(--muted); margin-top: 12px; font-size: .9rem; }
+.onboardingSummary { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 12px; }
+.onboardingSummary div { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 1fr); gap: 8px; padding-block: 5px; font-size: .88rem; }
+.onboardingSummary dt { color: var(--muted); }
+.onboardingSummary dd { overflow-wrap: anywhere; }
+.onboardingChecklist { background: #eaf0dc; }
+.onboardingChecklist ul { margin-top: 16px; }
+.onboardingChecklist li { border-top: 1px solid #cbd4be; padding-block: 12px; }
+.onboardingChecklist li p { color: var(--muted); font-size: .93rem; line-height: 1.5; margin-top: 3px; }
+@media (max-width: 760px) {
+  .onboardingGrid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}
