@@ -65,7 +65,13 @@ preview_merchant_identity = {
 }
 ```
 
-Confirm the domain prefix is available in Cognito. From the repo root, run `bash infra/scripts/preview-plan.sh --merchant-identity`. The scope accepts only creation of the four dedicated merchant Cognito resources. After reviewing and applying the saved plan, use the non-secret IDs from `terraform -chdir=infra/terraform output preview_merchant_identity` in the merchant preflight. The pool verifies email and registers `/api/owner/registration/callback` and `/api/merchant/auth/callback` on the exact Preview origin. Existing merchant clients using the owner sign-in callback need a separately reviewed client update before activation. The routes and session-specific MFA checks still need runtime activation.
+Confirm the domain prefix is available in Cognito. From the repo root, run `bash infra/scripts/preview-plan.sh --merchant-identity`. The scope accepts only creation of the four dedicated merchant Cognito resources. After reviewing and applying the saved plan, use the non-secret IDs from `terraform -chdir=infra/terraform output preview_merchant_identity` in the merchant preflight. The pool verifies email and registers `/api/owner/registration/callback` and `/api/merchant/auth/callback` on the exact Preview origin. For an existing merchant client, run the merchant preflight and check `preview_callback`. If the client still has the old owner sign-in callback or only has the signup callback, generate a separate saved plan:
+
+```bash
+bash infra/scripts/preview-plan.sh --merchant-callbacks
+```
+
+The scope permits just an in-place callback URL update on the merchant Cognito client. Review the saved plan in authenticated Preview, apply it, then rerun the merchant preflight. Skip this update when both merchant callbacks already match. The routes and session-specific MFA checks still need runtime activation.
 
 ## Private merchant registration
 
