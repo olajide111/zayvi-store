@@ -42,7 +42,11 @@ test('merchant preflight checks signup, verified email, exact callback and the l
   const lambda = { State:'Active', LastUpdateStatus:'Successful', Runtime:'nodejs22.x', Version:'11', MerchantIssuer:issuer, VpcConfig:{SubnetIds:['private']} };
   const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda);
   assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','self_signup','verified_email']);
-  f.client.CallbackURLs.push(input.origin+'/api/owner/registration/callback');
+  const signupCallback = input.origin+'/api/owner/registration/callback';
+  const merchantSignInCallback = input.origin+'/api/merchant/auth/callback';
+  f.client.CallbackURLs = [signupCallback];
+  assert.equal(merchantReport().checks.find(item=>item.id==='preview_callback').passed,false);
+  f.client.CallbackURLs = [signupCallback, merchantSignInCallback];
   f.pool.AdminCreateUserConfig.AllowAdminCreateUserOnly=false;
   f.pool.AutoVerifiedAttributes=['email'];
   f.client.AllowedOAuthScopes.push('email');

@@ -45,10 +45,11 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  check('code_flow',client.AllowedOAuthFlowsUserPoolClient===true&&client.AllowedOAuthFlows?.length===1&&client.AllowedOAuthFlows[0]==='code','Allow only the authorization-code OAuth flow for this dedicated client.');
  const callback=`${input.origin}/api/owner/auth/callback`;
  const registrationCallback=`${input.origin}/api/owner/registration/callback`;
+ const merchantSignInCallback=`${input.origin}/api/merchant/auth/callback`;
  check('preview_callback',input.merchant
-  ? client.CallbackURLs?.includes(registrationCallback)&&client.CallbackURLs.every(url=>url===callback||url===registrationCallback)
+  ? client.CallbackURLs?.length===2&&client.CallbackURLs.includes(registrationCallback)&&client.CallbackURLs.includes(merchantSignInCallback)
   : client.CallbackURLs?.length===1&&client.CallbackURLs[0]===callback,
-  input.merchant?'The merchant callback must be registered on the Preview origin.':'Dedicated client callback must match the exact Preview owner callback.');
+  input.merchant?'Register exactly the Preview merchant signup and returning sign-in callbacks.':'Dedicated client callback must match the exact Preview owner callback.');
  const requiredScope=input.scope??'zayvi/store.access';
  check('scopes',client.AllowedOAuthScopes?.includes('openid')&&client.AllowedOAuthScopes?.includes(requiredScope),'Client must allow openid and the required Zayvi resource-server scope.');
  check('token_revocation',client.EnableTokenRevocation===true,'Token revocation must be enabled; a current-session assurance adapter is still required.');

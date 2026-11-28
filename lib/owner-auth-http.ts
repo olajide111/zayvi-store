@@ -1,12 +1,21 @@
 import {createOwnerLoginContext,type OwnerLoginContext} from './owner-login-context';
-import {MERCHANT_REGISTRATION_CALLBACK,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
+import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
 import type {StoredOwnerSession} from './owner-sessions';
 export const OWNER_BINDING_COOKIE='__Host-zayvi_owner_binding';
 export const MERCHANT_REGISTRATION_COOKIE='__Host-zayvi_merchant_registration';
 export const MERCHANT_REGISTRATION_START='/api/owner/registration/start';
 export const OWNER_SESSION_COOKIE='__Host-zayvi_owner_session';
 export const MERCHANT_SESSION_COOKIE='__Host-zayvi_merchant_session';
+export const MERCHANT_SIGN_IN_BINDING_COOKIE='__Host-zayvi_merchant_sign_in';
+export const MERCHANT_SIGN_IN_START='/api/merchant/auth/start';
+export const MERCHANT_SIGN_IN_STATUS='/api/merchant/auth/status';
+export const MERCHANT_SIGN_IN_LOGOUT='/api/merchant/auth/logout';
 type Action='start'|'callback'|'status'|'logout';
+type AuthFlow='owner'|'merchant-registration'|'merchant-sign-in';
+const merchantPaths: Record<Action,string> = {
+  start:MERCHANT_SIGN_IN_START,callback:MERCHANT_SIGN_IN_CALLBACK,
+  status:MERCHANT_SIGN_IN_STATUS,logout:MERCHANT_SIGN_IN_LOGOUT,
+};
 export type OwnerAuthHttpDependencies={
   flow:ReturnType<typeof createOwnerLogin>;
   sessions:{load(token:string|undefined):Promise<StoredOwnerSession|null>;revoke(token:string|undefined):Promise<void>};
@@ -29,14 +38,18 @@ type RegistrationHttpDependencies=Omit<OwnerAuthHttpDependencies,'flow'> & {
 };
 
 export function createOwnerAuthHandlers(config:OwnerHttpConfig,dependencies?:OwnerAuthHttpDependencies){
-  return createHostedOwnerHandlers(config,dependencies,dependencies&&(()=>dependencies.flow.begin()),false);
+  return createHostedOwnerHandlers(config,dependencies,dependencies&&(()=>dependencies.flow.begin()),'owner');
+}
+
+export function createMerchantSignInHandlers(config:OwnerHttpConfig,dependencies?:OwnerAuthHttpDependencies){
+  return createHostedOwnerHandlers(config,dependencies,dependencies&&(()=>dependencies.flow.begin()),'merchant-sign-in');
 }
 
 export function createMerchantRegistrationHandlers(config:OwnerHttpConfig,dependencies?:RegistrationHttpDependencies){
   const handlers=createHostedOwnerHandlers(config,dependencies,dependencies&&(async request=>{
     const storeName=await readRegistrationStoreName(request);
     return storeName===null?null:dependencies.flow.begin(storeName);
-  }),true);
+  }),'merchant-registration');
   return {start:handlers.start,callback:handlers.callback};
 }
 
@@ -62,19 +75,25 @@ function createHostedOwnerHandlers(
   config:OwnerHttpConfig,
   dependencies:OwnerAuthHttpDependencies|RegistrationHttpDependencies|undefined,
   begin:((request:Request)=>Promise<Awaited<ReturnType<OwnerAuthHttpDependencies['flow']['begin']>>|null>)|undefined,
-  registration:boolean,
+  authFlow:AuthFlow,
 ){
   const origin=new URL(config.origin),context=createOwnerLoginContext(config.context);
   if(origin.protocol!=='https:'||origin.origin!==config.origin)throw new Error('A pinned HTTPS owner origin is required.');
   if(config.enabled&&(!dependencies||typeof dependencies.limit!=='function'||typeof dependencies.authorise!=='function'))throw new Error('Complete owner HTTP dependencies are required.');
-  const bindingCookie=registration?MERCHANT_REGISTRATION_COOKIE:OWNER_BINDING_COOKIE;
+  const registration=authFlow==='merchant-registration';
+  const merchantSignIn=authFlow==='merchant-sign-in';
+  const bindingCookie=registration?MERCHANT_REGISTRATION_COOKIE:merchantSignIn?MERCHANT_SIGN_IN_BINDING_COOKIE:OWNER_BINDING_COOKIE;
+  const sessionCookie=authFlow==='owner'?OWNER_SESSION_COOKIE:MERCHANT_SESSION_COOKIE;
+  const failurePath=registration?'/platform/app/onboarding?error=registration_failed':
+    merchantSignIn?'/platform/app/onboarding?error=merchant_sign_in_failed':'/owner/sign-in?error=sign_in_failed';
   const json=(body:unknown,status:number)=>Response.json(body,{status,headers:headers()});
   async function gate(action:Action,request:Request,method:string){
     if(!config.enabled||!dependencies)return json({error:'Owner sign-in is not available yet.'},503);
     if(request.method!==method)return json({error:'Method not allowed.'},405);
     const url=new URL(request.url);
     if(url.origin!==origin.origin||(method==='POST'&&request.headers.get('origin')!==origin.origin)||
-      (registration&&url.pathname!==(action==='start'?MERCHANT_REGISTRATION_START:MERCHANT_REGISTRATION_CALLBACK)))return json({error:'Request not allowed.'},403);
+      (registration&&url.pathname!==(action==='start'?MERCHANT_REGISTRATION_START:MERCHANT_REGISTRATION_CALLBACK))||
+      (merchantSignIn&&url.pathname!==merchantPaths[action]))return json({error:'Request not allowed.'},403);
     try{if(!await dependencies.limit(action,request))return json({error:'Please try again shortly.'},429);}catch{return json({error:'Sign-in is temporarily unavailable.'},503);}
     return null;
   }
@@ -85,7 +104,7 @@ function createHostedOwnerHandlers(
         const result=await begin!(request);
         if(!result)return json({error:'Enter a store name of up to 80 characters.'},400);
         const destination=new URL(result.authorizationUrl);
-        if(destination.protocol!=='https:'||!destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com')||!opaque(result.browserBinding)||(registration&&destination.pathname!=='/signup'))throw new Error();
+        if(destination.protocol!=='https:'||!destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com')||!opaque(result.browserBinding)||(registration&&destination.pathname!=='/signup')||(merchantSignIn&&destination.pathname!=='/oauth2/authorize'))throw new Error();
         const h=headers();h.set('Location',destination.toString());h.append('Set-Cookie',setCookie(bindingCookie,result.browserBinding,600));return new Response(null,{status:303,headers:h});
       }catch{return json({error:'Sign-in could not start. Please try again.'},503);}
     },
@@ -97,18 +116,25 @@ function createHostedOwnerHandlers(
         if(!opaque(result.sessionToken)||!context.allows(result.returnTo))throw new Error();
         const session=await dependencies!.sessions.load(result.sessionToken),ttl=session?Math.min(3600,session.expiresAt-Math.floor(Date.now()/1000)):0;
         if(ttl<=0||!Number.isInteger(ttl))throw new Error();
-        h.append('Set-Cookie',setCookie(registration?MERCHANT_SESSION_COOKIE:OWNER_SESSION_COOKIE,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
-      }catch{h.set('Location',new URL(registration?'/platform/app/onboarding?error=registration_failed':'/owner/sign-in?error=sign_in_failed',origin).toString());}
+        h.append('Set-Cookie',setCookie(sessionCookie,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
+      }catch{h.set('Location',new URL(failurePath,origin).toString());}
       return new Response(null,{status:303,headers:h});
     },
     async status(request:Request){
       const blocked=await gate('status',request,'GET');if(blocked)return blocked;
-      const value=cookie(request,OWNER_SESSION_COOKIE);if(!value)return json({authenticated:false},401);
+      const value=cookie(request,sessionCookie);if(!value)return json({authenticated:false},401);
       try{await dependencies!.authorise(value);return json({authenticated:true},200);}catch{return json({authenticated:false},401);}
     },
     async logout(request:Request){
       const blocked=await gate('logout',request,'POST');if(blocked)return blocked;
-      try{await dependencies!.sessions.revoke(cookie(request,OWNER_SESSION_COOKIE));const h=headers();h.append('Set-Cookie',setCookie(OWNER_SESSION_COOKIE,'',0));h.append('Set-Cookie',setCookie(OWNER_BINDING_COOKIE,'',0));return new Response(null,{status:204,headers:h});}
+      try{
+        await dependencies!.sessions.revoke(cookie(request,sessionCookie));
+        const h=headers();
+        h.append('Set-Cookie',setCookie(sessionCookie,'',0));
+        h.append('Set-Cookie',setCookie(bindingCookie,'',0));
+        if(merchantSignIn)h.append('Set-Cookie',setCookie(MERCHANT_REGISTRATION_COOKIE,'',0));
+        return new Response(null,{status:204,headers:h});
+      }
       catch{return json({error:'Sign-out could not complete. Please try again.'},503);}
     },
   };

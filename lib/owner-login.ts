@@ -31,6 +31,8 @@ export type OwnerLoginDependencies = {
 export type MerchantRegistrationDependencies = Omit<OwnerLoginDependencies, 'finishVerifiedSignIn'> & {
   finishVerifiedRegistration(tokens:OwnerLoginTokens,expectedNonce:string,storeName:string):Promise<{sessionToken:string}>;
 };
+export const MERCHANT_SIGN_IN_CALLBACK = '/api/merchant/auth/callback';
+const OWNER_AUTH_CALLBACK = '/api/owner/auth/callback';
 export const MERCHANT_REGISTRATION_CALLBACK = '/api/owner/registration/callback';
 
 export function cognitoHostedOrigin(domainPrefix:string) {
@@ -55,11 +57,19 @@ const opaque=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z
 const token=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=16384;
 /** Prepared server-only PKCE orchestration. Nothing is activated by constructing these flows. */
 export function createOwnerLogin(config:OwnerLoginConfig,dependencies:OwnerLoginDependencies){
+  return createHostedSignIn(config,dependencies,OWNER_AUTH_CALLBACK);
+}
+
+export function createMerchantSignIn(config:OwnerLoginConfig,dependencies:OwnerLoginDependencies){
+  return createHostedSignIn(config,dependencies,MERCHANT_SIGN_IN_CALLBACK);
+}
+
+function createHostedSignIn(config:OwnerLoginConfig,dependencies:OwnerLoginDependencies,callbackPath:string){
   if(typeof dependencies.finishVerifiedSignIn!=='function')throw new Error('Invalid owner sign-in configuration.');
   const flow=createHostedOwnerFlow(config,{
     ...dependencies,
     finish:(tokens,nonce)=>dependencies.finishVerifiedSignIn(tokens,nonce),
-  },false);
+  },callbackPath);
   return {begin:(returnTo?:string)=>flow.begin(returnTo),complete:flow.complete};
 }
 
@@ -73,7 +83,7 @@ export function createMerchantRegistrationFlow(config:OwnerLoginConfig,dependenc
       if(!validStoreName(storeName))throw new OwnerLoginError();
       return dependencies.finishVerifiedRegistration(tokens,nonce,storeName);
     },
-  },true);
+  },MERCHANT_REGISTRATION_CALLBACK);
   return {begin:(storeName:string)=>flow.begin(undefined,storeName),complete:flow.complete};
 }
 
@@ -81,12 +91,13 @@ type HostedOwnerDependencies = Omit<OwnerLoginDependencies,'finishVerifiedSignIn
   finish(tokens:OwnerLoginTokens,nonce:string,storeName?:string):Promise<{sessionToken:string}>;
 };
 
-function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerDependencies,registration:boolean){
+function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerDependencies,callbackPath:string){
+  const registration=callbackPath===MERCHANT_REGISTRATION_CALLBACK;
   const origin=new URL(config.appOrigin),context=createOwnerLoginContext(config.context);
   if(origin.protocol!=='https:'||origin.origin!==config.appOrigin||origin.username||origin.password||
     !/^[a-z0-9]{1,128}$/.test(config.clientId)||!config.scopes.includes('openid')||
     config.scopes.some(scope=>!scope||/\s/.test(scope)))throw new Error('Invalid owner sign-in configuration.');
-  const redirectUri=origin.origin+(registration?MERCHANT_REGISTRATION_CALLBACK:'/api/owner/auth/callback');
+  const redirectUri=origin.origin+callbackPath;
   const provider=cognitoHostedOrigin(config.domainPrefix);
   const clientId=config.clientId,scopes=[...new Set(config.scopes)];
   const fetcher=dependencies.fetcher??fetch,now=dependencies.now??(()=>Math.floor(Date.now()/1000));
