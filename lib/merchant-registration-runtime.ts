@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { JWTVerifyGetKey } from "jose";
 import { createRemoteMerchantRegistrationCompletion, type MerchantRegistrationRequest } from "./merchant-registration-rpc";
-import { createMerchantRegistrationHandlers, type OwnerAuthHttpDependencies } from "./owner-auth-http";
+import { createMerchantRegistrationHandlers } from "./owner-auth-http";
 import type { OwnerRuntimeConfig } from "./owner-auth-runtime";
 import { createMerchantRegistrationIdentityVerifier } from "./owner-identity";
 import { createEncryptedOwnerLoginAttempts } from "./owner-login-attempts";
@@ -13,26 +13,39 @@ import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } fro
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
 import { createCognitoLoginAssurance } from "./cognito-login-assurance";
+import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
+import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantRegistrationRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest;
-type Dependencies = Pick<OwnerAuthHttpDependencies, "authorise"> & {
+export type MerchantPrivateRequest = MerchantRegistrationRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest;
+type Dependencies = {
   keys: { attemptEncryption: Uint8Array; registrationProof: Uint8Array; limiterHash: Uint8Array };
   invoke(message: MerchantPrivateRequest): Promise<unknown>;
   identifyConnection(request: Request): Promise<string | null>;
   verifyLoginAssurance: Parameters<typeof createMerchantRegistrationIdentityVerifier>[1];
+  verifyCurrentAssurance(session: StoredOwnerSession): Promise<{ active: boolean; mfaVerified: boolean }>;
   identityKeys?: JWTVerifyGetKey;
   providerExchange?: typeof fetch;
 };
 
 /** Compose signup and registered-merchant session lookup on the web host without a database client. */
-export function createPreviewMerchantRegistrationRuntime(input: Omit<OwnerRuntimeConfig, "binding">, dependencies?: Dependencies) {
+export function createPreviewMerchantRegistrationRuntime(
+  input: Omit<OwnerRuntimeConfig, "binding">,
+  dependencies?: Dependencies,
+): ReturnType<typeof createMerchantRegistrationHandlers> & {
+  readStore(token: string | undefined): Promise<OwnerStoreSummary>;
+} {
   const context = { ...input.context, allowedPaths: [...input.context.allowedPaths] };
   const { origin } = input;
   if (input.mode !== "preview" || input.deployment !== "preview") {
-    return createMerchantRegistrationHandlers({ origin, context, enabled: false });
+    return {
+      ...createMerchantRegistrationHandlers({ origin, context, enabled: false }),
+      async readStore(): Promise<never> {
+        throw new OwnerOperationUnavailable();
+      },
+    };
   }
   if (!dependencies || typeof dependencies.invoke !== "function" ||
-      typeof dependencies.identifyConnection !== "function") {
+      typeof dependencies.identifyConnection !== "function" || typeof dependencies.verifyCurrentAssurance !== "function") {
     throw new Error("Complete Preview merchant registration adapters are required.");
   }
   const { attemptEncryption, registrationProof, limiterHash } = dependencies.keys;
@@ -58,7 +71,16 @@ export function createPreviewMerchantRegistrationRuntime(input: Omit<OwnerRuntim
     key: limiterHash, identify: dependencies.identifyConnection, store: createRemoteOwnerLimitStore(invoke),
   });
   const sessions = createRemoteMerchantSessionLifecycle({ deployment: input.deployment, providerIssuer }, invoke);
-  return createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...dependencies, flow, limit, sessions });
+  const readStore = createRemoteMerchantStoreSummary({ deployment: input.deployment, providerIssuer }, registrationProof, {
+    loadSession: sessions.load, verifyCurrentAssurance: dependencies.verifyCurrentAssurance, invoke,
+  });
+  return {
+    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, {
+      flow, limit, sessions,
+      async authorise(token) { await readStore(token); },
+    }),
+    readStore,
+  };
 }
 
 /** Deployment composition. Verified provider assurance remains mandatory. */

@@ -242,7 +242,7 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
       }
       return attemptsDispatcher(request);
     },
-    async authorise() {},
+    async verifyCurrentAssurance() { return { active: true, mfaVerified: true }; },
     providerExchange: (async () => {
       const pair = await tokens({ ...verifiedEmail, nonce: authNonce });
       return Response.json({ access_token: pair.accessToken, id_token: pair.idToken, token_type: "Bearer", expires_in: 600 });

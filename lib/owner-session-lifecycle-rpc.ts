@@ -8,8 +8,12 @@ const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&
 const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(key=>Object.hasOwn(v,key));
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()===v;
+export function validateOwnerProviderConfig(input:Pick<OwnerLifecycleConfig,'deployment'|'providerIssuer'>){
+ if(input.deployment!=='preview'||!/^https:\/\/cognito-idp\.eu-west-2\.amazonaws\.com\/eu-west-2_[A-Za-z0-9]+$/.test(input.providerIssuer))throw new OwnerSessionUnavailable();
+}
 export function validateOwnerLifecycleConfig(input:OwnerLifecycleConfig){
- if(input.deployment!=='preview'||!/^https:\/\/cognito-idp\.eu-west-2\.amazonaws\.com\/eu-west-2_[A-Za-z0-9]+$/.test(input.providerIssuer)||!uuid(input.tenantId)||!uuid(input.storeId))throw new OwnerSessionUnavailable();
+ validateOwnerProviderConfig(input);
+ if(!uuid(input.tenantId)||!uuid(input.storeId))throw new OwnerSessionUnavailable();
  return Object.freeze({...input});
 }
 function request(value:unknown):OwnerLifecycleRequest{

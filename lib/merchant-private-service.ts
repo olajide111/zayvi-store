@@ -5,9 +5,10 @@ import { createOwnerAttemptDispatcher } from "./owner-attempt-rpc";
 import { createPostgresOwnerLimitStore } from "./owner-rate-limit";
 import { createOwnerLimitDispatcher } from "./owner-rate-limit-rpc";
 import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rpc";
-import { createPostgresOwnerSessions } from "./owner-sessions";
+import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
+import { createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -30,6 +31,10 @@ export function createMerchantPrivateService(
   const attempt = createOwnerAttemptDispatcher(createPostgresEncryptedOwnerAttemptStore(lookup));
   const limit = createOwnerLimitDispatcher(createPostgresOwnerLimitStore(lookup));
   const lifecycle = createMerchantSessionDispatcher(config, lookup);
+  const readStore = createPrivateMerchantStoreSummary(config, proofKey, {
+    ...database, membershipDirectory: directory,
+    sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
+  });
 
   return async (event: unknown): Promise<unknown> => {
     if (event && typeof event === "object" && "operation" in event) {
@@ -41,6 +46,8 @@ export function createMerchantPrivateService(
           return limit(event);
         case "merchant.registration.complete":
           return register(event);
+        case "merchant.store.summary":
+          return readStore(event);
         case "merchant.session.lookup":
         case "merchant.session.revoke":
           return lifecycle(event);
