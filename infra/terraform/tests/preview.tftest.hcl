@@ -120,7 +120,7 @@ run "merchant_identity_uses_a_separate_self_service_pool" {
   assert {
     condition = !aws_cognito_user_pool_client.preview_merchants[0].generate_secret && aws_cognito_user_pool_client.preview_merchants[0].enable_token_revocation && toset(aws_cognito_user_pool_client.preview_merchants[0].allowed_oauth_flows) == toset(["code"]) && toset(aws_cognito_user_pool_client.preview_merchants[0].callback_urls) == toset([
       "https://preview.zayvi.store/api/owner/registration/callback",
-      "https://preview.zayvi.store/api/owner/auth/callback",
+      "https://preview.zayvi.store/api/merchant/auth/callback",
     ]) && !output.preview_merchant_identity.runtime_ready
     error_message = "Merchant signup and return callbacks must be exact Preview URLs on a revocable public code-flow client."
   }

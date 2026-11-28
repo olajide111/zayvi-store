@@ -13,6 +13,11 @@ test("signup recovery shows a generic message and preserves the store brief form
   assert.match(markup, /We couldn’t complete signup/);
   assert.match(markup, /Save store brief/);
 
+  const returning = await MerchantOnboardingPage({
+    searchParams: Promise.resolve({ error: "merchant_sign_in_failed" }),
+  });
+  assert.match(renderToStaticMarkup(returning), /We couldn’t complete sign-in/);
+
   const unknown = await MerchantOnboardingPage({
     searchParams: Promise.resolve({ error: ["registration_failed", "provider-details"] }),
   });

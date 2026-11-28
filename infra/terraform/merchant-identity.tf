@@ -88,7 +88,7 @@ resource "aws_cognito_user_pool_client" "preview_merchants" {
   supported_identity_providers         = ["COGNITO"]
   callback_urls = [
     "${local.merchant_preview_origin}/api/owner/registration/callback",
-    "${local.merchant_preview_origin}/api/owner/auth/callback",
+    "${local.merchant_preview_origin}/api/merchant/auth/callback",
   ]
   logout_urls                   = ["${local.merchant_preview_origin}/platform/app"]
   default_redirect_uri          = "${local.merchant_preview_origin}/api/owner/registration/callback"
@@ -124,13 +124,14 @@ resource "aws_cognito_user_pool_domain" "preview_merchants" {
 output "preview_merchant_identity" {
   description = "Non-secret Preview provider identifiers. Does not indicate merchant signup is enabled."
   value = local.merchant_identity_enabled ? {
-    user_pool_id  = aws_cognito_user_pool.preview_merchants[0].id
-    client_id     = aws_cognito_user_pool_client.preview_merchants[0].id
-    issuer        = "https://cognito-idp.eu-west-2.amazonaws.com/${aws_cognito_user_pool.preview_merchants[0].id}"
-    domain_prefix = local.merchant_preview_domain
-    origin        = local.merchant_preview_origin
-    callback_url  = "${local.merchant_preview_origin}/api/owner/registration/callback"
-    scope         = "zayvi/store.access"
-    runtime_ready = false
+    user_pool_id         = aws_cognito_user_pool.preview_merchants[0].id
+    client_id            = aws_cognito_user_pool_client.preview_merchants[0].id
+    issuer               = "https://cognito-idp.eu-west-2.amazonaws.com/${aws_cognito_user_pool.preview_merchants[0].id}"
+    domain_prefix        = local.merchant_preview_domain
+    origin               = local.merchant_preview_origin
+    callback_url         = "${local.merchant_preview_origin}/api/owner/registration/callback"
+    sign_in_callback_url = "${local.merchant_preview_origin}/api/merchant/auth/callback"
+    scope                = "zayvi/store.access"
+    runtime_ready        = false
   } : null
 }

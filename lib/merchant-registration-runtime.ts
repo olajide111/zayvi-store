@@ -1,12 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 import type { JWTVerifyGetKey } from "jose";
 import { createRemoteMerchantLoginCompletion, createRemoteMerchantRegistrationCompletion, type MerchantRegistrationRequest, type MerchantLoginRequest } from "./merchant-registration-rpc";
-import { createMerchantRegistrationHandlers } from "./owner-auth-http";
+import { createMerchantRegistrationHandlers, createMerchantSignInHandlers } from "./owner-auth-http";
 import type { OwnerRuntimeConfig } from "./owner-auth-runtime";
 import { createMerchantRegistrationIdentityVerifier } from "./owner-identity";
 import { createEncryptedOwnerLoginAttempts } from "./owner-login-attempts";
 import { createRemoteOwnerAttemptStore, type OwnerAttemptRequest } from "./owner-attempt-rpc";
-import { createMerchantRegistrationFlow } from "./owner-login";
+import { createMerchantRegistrationFlow, createMerchantSignIn } from "./owner-login";
 import { createOwnerAuthLimiter } from "./owner-rate-limit";
 import { createRemoteOwnerLimitStore, type OwnerLimitRequest } from "./owner-rate-limit-rpc";
 import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } from "./merchant-session-lifecycle-rpc";
@@ -34,12 +34,15 @@ export function createPreviewMerchantRegistrationRuntime(
 ): ReturnType<typeof createMerchantRegistrationHandlers> & {
   readStore(token: string | undefined): Promise<OwnerStoreSummary>;
   finishReturningSignIn: ReturnType<typeof createRemoteMerchantLoginCompletion>;
+  signIn: ReturnType<typeof createMerchantSignInHandlers>;
 } {
   const context = { ...input.context, allowedPaths: [...input.context.allowedPaths] };
   const { origin } = input;
+  const signInContext = { ...context, key: "merchant-returning-sign-in" };
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return {
       ...createMerchantRegistrationHandlers({ origin, context, enabled: false }),
+      signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: false }),
       async finishReturningSignIn(): Promise<never> {
         throw new OwnerOperationUnavailable();
       },
@@ -67,10 +70,15 @@ export function createPreviewMerchantRegistrationRuntime(
   const finishVerifiedRegistration = createRemoteMerchantRegistrationCompletion(
     { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke },
   );
-  const flow = createMerchantRegistrationFlow({
+  const flowConfig = {
     appOrigin: origin, context, domainPrefix: input.domainPrefix, clientId: input.provider.clientId,
     scopes: [...new Set(["openid", "email", ...input.provider.requiredScopes, ...(input.additionalScopes ?? [])])],
-  }, { attempts, fetcher: dependencies.providerExchange, finishVerifiedRegistration });
+  };
+  const flow = createMerchantRegistrationFlow(flowConfig, { attempts, fetcher: dependencies.providerExchange, finishVerifiedRegistration });
+  const finishReturningSignIn = createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke });
+  const signInFlow = createMerchantSignIn({ ...flowConfig, context: signInContext }, {
+    attempts, fetcher: dependencies.providerExchange, finishVerifiedSignIn: finishReturningSignIn,
+  });
   const limit = createOwnerAuthLimiter({
     key: limiterHash, identify: dependencies.identifyConnection, store: createRemoteOwnerLimitStore(invoke),
   });
@@ -78,13 +86,15 @@ export function createPreviewMerchantRegistrationRuntime(
   const readStore = createRemoteMerchantStoreSummary({ deployment: input.deployment, providerIssuer }, registrationProof, {
     loadSession: sessions.load, verifyCurrentAssurance: dependencies.verifyCurrentAssurance, invoke,
   });
+  const httpDependencies = {
+    limit, sessions,
+    async authorise(token: string) { await readStore(token); },
+  };
   return {
-    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, {
-      flow, limit, sessions,
-      async authorise(token) { await readStore(token); },
-    }),
+    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...httpDependencies, flow }),
+    signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true }, { ...httpDependencies, flow: signInFlow }),
     readStore,
-    finishReturningSignIn: createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke }),
+    finishReturningSignIn,
   };
 }
 

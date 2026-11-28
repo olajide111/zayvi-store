@@ -5,11 +5,11 @@ import {generateKeyPair,exportJWK,createLocalJWKSet,decodeJwt,SignJWT,type JWTPa
 import {createMerchantRegistrationIdentityVerifier,createOwnerLoginIdentityVerifier} from '../lib/owner-identity';
 import {createMerchantRegistrationCompletion} from '../lib/merchant-registration-completion';
 import type {OwnerSessionRecord} from '../lib/owner-login-completion';
-import {createPrivateMerchantRegistrationDispatcher,type MerchantRegistrationRequest} from '../lib/merchant-registration-rpc';
+import {createPrivateMerchantLoginDispatcher,createPrivateMerchantRegistrationDispatcher,type MerchantRegistrationRequest} from '../lib/merchant-registration-rpc';
 import {createPreviewMerchantRegistrationRuntime} from '../lib/merchant-registration-runtime';
 import {createOwnerAttemptDispatcher} from '../lib/owner-attempt-rpc';
-import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,MERCHANT_SESSION_COOKIE} from '../lib/owner-auth-http';
-import {MERCHANT_REGISTRATION_CALLBACK} from '../lib/owner-login';
+import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,MERCHANT_SESSION_COOKIE,MERCHANT_SIGN_IN_BINDING_COOKIE,MERCHANT_SIGN_IN_START,MERCHANT_SIGN_IN_STATUS,MERCHANT_SIGN_IN_LOGOUT,OWNER_SESSION_COOKIE} from '../lib/owner-auth-http';
+import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK} from '../lib/owner-login';
 import {createCognitoLoginAssurance} from '../lib/cognito-login-assurance';
 const config={userPoolId:'eu-west-2_TestPool',clientId:'client123',requiredScopes:['zayvi/store.access']};
 const issuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_TestPool',subject='11111111-1111-1111-1111-111111111111',nonce='n'.repeat(43);
@@ -215,6 +215,14 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
     committed = record;
     return { tenantId, storeId };
   });
+  let returningSignIns = 0;
+  let exchangeRedirect: string | null = null;
+  const signIn = createPrivateMerchantLoginDispatcher(provider, keys.registrationProof, async (verified, record) => {
+    assert.equal(verified.identity.subject, subject);
+    assert.notEqual(record.sessionHash, committed?.sessionHash);
+    returningSignIns++;
+    committed = record;
+  });
   const runtimeConfig = {
     mode: "preview" as const, deployment: "preview", origin, domainPrefix: "zayvi-preview", provider: config,
     context: { key: "merchant-registration", defaultPath: "/platform/app/onboarding", allowedPaths: ["/platform/app/onboarding"] },
@@ -234,6 +242,15 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
         message = request;
         return register(request);
       }
+      if (request.operation === "merchant.login.complete") return signIn(request);
+      if (request.operation === "merchant.store.summary") {
+        return { version: 1, ok: true, store: { id: storeId, name: "New shop", slug: "new-shop", status: "draft" } };
+      }
+      if (request.operation === "merchant.session.revoke") {
+        assert.equal(request.sessionHash, committed?.sessionHash);
+        committed = undefined;
+        return { version: 1, ok: true };
+      }
       if (request.operation === "merchant.session.lookup") {
         if (!committed || request.sessionHash !== committed.sessionHash) return { version: 1, ok: true, session: null };
         return { version: 1, ok: true, session: { tenantId, storeId, membershipId: tenantId, issuer, subject,
@@ -243,7 +260,8 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
       return attemptsDispatcher(request);
     },
     async verifyCurrentAssurance() { return { active: true, mfaVerified: true }; },
-    providerExchange: (async () => {
+    providerExchange: (async (_url, init) => {
+      exchangeRedirect = (init?.body as URLSearchParams).get("redirect_uri");
       const pair = await tokens({ ...verifiedEmail, nonce: authNonce });
       return Response.json({ access_token: pair.accessToken, id_token: pair.idToken, token_type: "Bearer", expires_in: 600 });
     }) as typeof fetch,
@@ -281,4 +299,41 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
     throw new Error("unexpected writer");
   })(privateRequest));
   await assert.rejects(register({ ...privateRequest, storeId }));
+
+  const startSignIn = (path: string) => new Request(origin + path, { method: "POST", headers: { origin } });
+  assert.equal((await handlers.signIn.start(startSignIn(MERCHANT_REGISTRATION_START))).status, 403);
+  const started = await handlers.signIn.start(startSignIn(MERCHANT_SIGN_IN_START));
+  assert.equal(started.status, 303);
+  const signInUrl = new URL(started.headers.get("location")!);
+  assert.equal(signInUrl.pathname, "/oauth2/authorize");
+  assert.equal(signInUrl.searchParams.get("redirect_uri"), origin + MERCHANT_SIGN_IN_CALLBACK);
+  authNonce = signInUrl.searchParams.get("nonce")!;
+  const signInCookie = started.headers.get("set-cookie")!.split(";")[0];
+  assert.match(signInCookie, new RegExp("^" + MERCHANT_SIGN_IN_BINDING_COOKIE + "="));
+  const returningCallback = new URL(origin + MERCHANT_SIGN_IN_CALLBACK);
+  returningCallback.search = new URLSearchParams({ code: "returning-code", state: signInUrl.searchParams.get("state")! }).toString();
+  const wrongCookie = signInCookie.replace(MERCHANT_SIGN_IN_BINDING_COOKIE, MERCHANT_REGISTRATION_COOKIE);
+  const wrongBrowser = await handlers.signIn.callback(new Request(returningCallback, { headers: { cookie: wrongCookie } }));
+  assert.equal(wrongBrowser.headers.get("location"), origin + "/platform/app/onboarding?error=merchant_sign_in_failed");
+  assert.equal(returningSignIns, 0);
+
+  const signedIn = await handlers.signIn.callback(new Request(returningCallback, { headers: { cookie: signInCookie } }));
+  assert.equal(signedIn.headers.get("location"), origin + "/platform/app/onboarding");
+  assert.equal(exchangeRedirect, origin + MERCHANT_SIGN_IN_CALLBACK);
+  assert.equal(returningSignIns, 1);
+  const setCookies = signedIn.headers.getSetCookie();
+  assert(!setCookies.some(cookie => cookie.startsWith(OWNER_SESSION_COOKIE + "=")));
+  const merchantCookie = setCookies.find(cookie => cookie.startsWith(MERCHANT_SESSION_COOKIE + "="))!.split(";")[0];
+  const ownerCookie = OWNER_SESSION_COOKIE + "=" + "x".repeat(43);
+  const status = (cookie: string) => handlers.signIn.status(new Request(origin + MERCHANT_SIGN_IN_STATUS, { headers: { cookie } }));
+  assert.equal((await status(ownerCookie)).status, 401);
+  assert.equal((await status(merchantCookie)).status, 200);
+  const logout = await handlers.signIn.logout(new Request(origin + MERCHANT_SIGN_IN_LOGOUT, {
+    method: "POST", headers: { origin, cookie: merchantCookie + "; " + ownerCookie },
+  }));
+  assert.equal(logout.status, 204);
+  assert(logout.headers.getSetCookie().some(cookie => cookie.startsWith(MERCHANT_SESSION_COOKIE + "=;")));
+  assert(!logout.headers.getSetCookie().some(cookie => cookie.startsWith(OWNER_SESSION_COOKIE + "=")));
+  assert.equal((await status(merchantCookie)).status, 401);
+
 });

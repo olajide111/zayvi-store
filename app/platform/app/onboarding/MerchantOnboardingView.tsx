@@ -4,10 +4,10 @@ import StoreSetupGuide from "./StoreSetupGuide";
 import styles from "../../platform.module.css";
 
 type Props =
-  | { store: Pick<OwnerStoreSummary, "name" | "status">; registrationFailed?: never }
-  | { store?: never; registrationFailed?: boolean };
+  | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never }
+  | { store?: never; failedAction?: "signup" | "sign in" };
 
-export default function MerchantOnboardingView({ store, registrationFailed }: Props) {
+export default function MerchantOnboardingView({ store, failedAction }: Props) {
   return (
     <div className={styles.innerPage}>
       <Link href="/platform/app" className={styles.textLink}>Merchant app</Link>
@@ -17,9 +17,9 @@ export default function MerchantOnboardingView({ store, registrationFailed }: Pr
           ? "Your store is linked to your merchant account."
           : "Prepare your store details. Your brief stays in this browser."}
       </p>
-      {registrationFailed && (
+      {failedAction && (
         <p className={styles.onboardingNotice} role="alert">
-          We couldn’t complete signup. You can still review your store brief below.
+          We couldn’t complete {failedAction === "signup" ? "signup" : "sign-in"}. You can still review your store brief below.
         </p>
       )}
       <div className={styles.onboardingGrid}>
