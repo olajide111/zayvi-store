@@ -269,3 +269,58 @@ test('merchant Lambda plan scopes isolate issuer or code changes and promote the
   }
 
 });
+
+test('merchant callback plan allows only an in-place update of the dedicated client callbacks', () => {
+  const origin = 'https://preview.zayvi.store';
+  const signup = origin + '/api/owner/registration/callback';
+  const previous = origin + '/api/owner/auth/callback';
+  const signIn = origin + '/api/merchant/auth/callback';
+  const address = 'aws_cognito_user_pool_client.preview_merchants[0]';
+  const client = change('aws_cognito_user_pool_client', ['update'], address);
+  const fields = {
+    name: 'zayvi-preview-merchant-web',
+    id: 'merchant123',
+    user_pool_id: 'eu-west-2_Merchants',
+    default_redirect_uri: signup,
+    enable_token_revocation: true,
+  };
+  client.change.before = { ...fields, callback_urls: [previous, signup] };
+  client.change.after = { ...fields, callback_urls: [signIn, signup] };
+  client.change.after_unknown = { callback_urls: [false, false] };
+  const valid = {
+    ...plan(client),
+    planned_values: { outputs: { preview_merchant_identity: {
+      value: { client_id: fields.id, user_pool_id: fields.user_pool_id },
+    } } },
+  };
+  assert.deepEqual(review(valid, 'merchant-callbacks').blocked, []);
+  assert.ok(review(valid).blocked.length);
+  assert.ok(review(valid, 'merchant-identity').blocked.length);
+  const signupOnly = structuredClone(valid);
+  signupOnly.resource_changes[0].change.before.callback_urls = [signup];
+  assert.deepEqual(review(signupOnly, 'merchant-callbacks').blocked, []);
+
+  for (const mutate of [
+    candidate => { candidate.resource_changes[0].address = 'aws_cognito_user_pool_client.preview_owners[0]'; },
+    candidate => { candidate.resource_changes[0].change.actions = ['delete', 'create']; },
+    candidate => { candidate.resource_changes[0].change.after.callback_urls.push(previous); },
+    candidate => { candidate.resource_changes[0].change.after.callback_urls = [signup]; },
+    candidate => { candidate.resource_changes[0].change.after.callback_urls = [signup, signup]; },
+    candidate => { candidate.resource_changes[0].change.after.enable_token_revocation = false; },
+    candidate => { candidate.resource_changes[0].change.after_unknown.callback_urls = [false, true]; },
+    candidate => { candidate.planned_values.outputs.preview_merchant_identity.value.client_id = 'foreign'; },
+    candidate => candidate.resource_changes.push(change('aws_lambda_function', ['update'])),
+  ]) {
+    const invalid = structuredClone(valid);
+    mutate(invalid);
+    assert.ok(review(invalid, 'merchant-callbacks').blocked.length);
+  }
+
+  const fixture = planFixture('001961766018', { args: ['--merchant-callbacks'], plan: valid });
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
+    assert.ok(!fixture.trace.includes('terraform apply'));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
