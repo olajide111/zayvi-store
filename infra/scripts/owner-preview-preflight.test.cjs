@@ -33,3 +33,37 @@ test('CLI stops on a foreign account and redacts AWS error output',()=>{
   }
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('merchant preflight checks signup, verified email, exact callback and the live Lambda alias', async () => {
+  const args = ['--merchant','--pool-id',input.poolId,'--client-id',input.clientId,'--origin',input.origin];
+  assert.throws(()=>options(['--merchant']));
+  assert.throws(()=>options([...args.slice(0,-1),'https://other.example']));
+  const f = fixture();
+  const lambda = { State:'Active', LastUpdateStatus:'Successful', Runtime:'nodejs22.x', Version:'11', VpcConfig:{SubnetIds:['private']} };
+  const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda);
+  assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','self_signup','verified_email']);
+  f.client.CallbackURLs.push(input.origin+'/api/owner/registration/callback');
+  f.pool.AdminCreateUserConfig.AllowAdminCreateUserOnly=false;
+  f.pool.AutoVerifiedAttributes=['email'];
+  f.client.AllowedOAuthScopes.push('email');
+  assert.equal(merchantReport().configurationMatched,true);
+  assert.equal(merchantReport().activationReady,false);
+
+  const actual = await run(args,{
+    discover:async()=>f.discovery,
+    read:async(_service,operation,parameters)=>{
+      if(operation==='get-function-configuration'){
+        assert.deepEqual(parameters.slice(0,4),['--function-name','zayvi-preview-merchant-registration','--qualifier','live']);
+        assert(!parameters.at(-1).includes('Environment'));
+        return lambda;
+      }
+      return ({'get-caller-identity':{Account:'001961766018'},'describe-user-pool':{UserPool:f.pool},
+        'describe-user-pool-client':{UserPoolClient:f.client},'get-user-pool-mfa-config':f.mfa})[operation];
+    },
+  });
+  assert.equal(actual.configurationMatched,true);
+  lambda.Version='$LATEST';
+  assert.equal(merchantReport().checks.find(item=>item.id==='private_merchant_lambda').passed,false);
+  f.client.CallbackURLs.push('https://other.example/api/owner/registration/callback');
+  assert.equal(merchantReport().checks.find(item=>item.id==='preview_callback').passed,false);
+});

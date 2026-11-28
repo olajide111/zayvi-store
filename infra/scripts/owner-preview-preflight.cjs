@@ -12,6 +12,7 @@ function options(argv){
  const result={};
  for(let i=0;i<argv.length;i++){
   const flag=argv[i];if(flag==='--help'){result.help=true;continue;}
+  if(flag==='--merchant'&&!result.merchant){result.merchant=true;continue;}
   const key={'--pool-id':'poolId','--client-id':'clientId','--origin':'origin','--scope':'scope'}[flag];
   if(!key||result[key]!==undefined||!argv[i+1]||argv[i+1].startsWith('--'))throw new Error('Invalid options. Run with --help.');
   result[key]=argv[++i];
@@ -23,6 +24,7 @@ function options(argv){
   if(url.protocol!=='https:'||url.origin!==result.origin||url.port||['zayvi.store','www.zayvi.store','localhost'].includes(url.hostname))throw new Error('Use a dedicated Preview HTTPS origin, not the production store origin.');}
  if(result.scope&&(!/^\S+\/\S+$/.test(result.scope)||result.scope.length>256))throw new Error('Use the exact configured resource-server scope.');
  if((result.origin||result.scope)&&!result.clientId)throw new Error('Origin and scope checks require a selected pool and client.');
+ if(result.merchant&&(!result.clientId||result.origin!=='https://preview.zayvi.store'))throw new Error('Merchant inspection requires a selected client at https://preview.zayvi.store.');
  return result;
 }
 function lifetime(client,name){
@@ -42,7 +44,11 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  check('public_pkce_client',client.HasClientSecret===false&&!client.ClientSecret,'Current code uses a client without a client secret and PKCE.');
  check('code_flow',client.AllowedOAuthFlowsUserPoolClient===true&&client.AllowedOAuthFlows?.length===1&&client.AllowedOAuthFlows[0]==='code','Allow only the authorization-code OAuth flow for this dedicated client.');
  const callback=`${input.origin}/api/owner/auth/callback`;
- check('preview_callback',client.CallbackURLs?.length===1&&client.CallbackURLs[0]===callback,'Dedicated client callback must match the exact Preview owner callback.');
+ const registrationCallback=`${input.origin}/api/owner/registration/callback`;
+ check('preview_callback',input.merchant
+  ? client.CallbackURLs?.includes(registrationCallback)&&client.CallbackURLs.every(url=>url===callback||url===registrationCallback)
+  : client.CallbackURLs?.length===1&&client.CallbackURLs[0]===callback,
+  input.merchant?'The merchant callback must be registered on the Preview origin.':'Dedicated client callback must match the exact Preview owner callback.');
  const requiredScope=input.scope??'zayvi/store.access';
  check('scopes',client.AllowedOAuthScopes?.includes('openid')&&client.AllowedOAuthScopes?.includes(requiredScope),'Client must allow openid and the required Zayvi resource-server scope.');
  check('token_revocation',client.EnableTokenRevocation===true,'Token revocation must be enabled; a current-session assurance adapter is still required.');
@@ -50,7 +56,15 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  check('token_lifetime',['Access','Id'].every(name=>lifetime(client,name)<=3600),'Access and ID token lifetimes must each be at most one hour.');
  check('mfa',mfa.MfaConfiguration==='ON'&&mfa.SoftwareTokenMfaConfiguration?.Enabled===true,'Initial pilot requires mandatory MFA with software-token MFA enabled.');
  check('local_provider',client.SupportedIdentityProviders?.length===1&&client.SupportedIdentityProviders[0]==='COGNITO','Initial assurance path supports Cognito users; federated MFA needs separate review.');
- check('controlled_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===true,'Initial owner access must use controlled provisioning, not open self-signup.');
+ if(input.merchant){
+  check('self_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===false,'The selected pool must explicitly permit self-service signup.');
+  check('verified_email',pool.AutoVerifiedAttributes?.includes('email')&&client.AllowedOAuthScopes?.includes('email'),'Cognito must verify email and the client must request the email scope.');
+  check('private_merchant_lambda',lambda?.State==='Active'&&lambda?.LastUpdateStatus==='Successful'&&
+   lambda?.Runtime==='nodejs22.x'&&lambda?.Version!=='$LATEST'&&/^\d+$/.test(lambda?.Version??'')&&
+   lambda?.VpcConfig?.SubnetIds?.length>0,'The dedicated live alias must point to an active, published Lambda in private subnets.');
+ }else{
+  check('controlled_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===true,'Initial owner access must use controlled provisioning, not open self-signup.');
+ }
  const domain=typeof pool.Domain==='string'&&/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(pool.Domain)?`https://${pool.Domain}.auth.${REGION}.amazoncognito.com`:null;
  const issuer=`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}`;
  check('hosted_domain',!!domain,'Current login implementation requires a Cognito London prefix domain.');
@@ -59,6 +73,10 @@ function inspect(input,pool,client,mfa,discovery,lambda){
   configurationMatched:checks.every(item=>item.passed),activationReady:false,checks,
   databaseLambdaInVpc:Array.isArray(lambda?.VpcConfig?.SubnetIds)?lambda.VpcConfig.SubnetIds.length>0:null,
   pending:['Review public token/JWKS connectivity and the typed private-database boundary. Cognito PrivateLink does not support hosted OAuth domain endpoints.','Implement and verify current provider revocation/MFA assurance and a durable limiter. Pool MFA settings alone are not evidence of a completed MFA challenge.','Review/apply the new database migrations, provision the exact owner membership and mount/guard the owner routes.','Complete live browser, provider-outage and RDS role/locking checks.'],
+  ...(input.merchant?{pending:[
+   'Confirm merchant SQL checksums and registrar permissions on Preview RDS.',
+   'Connect the trusted hosting and Cognito assurance adapters, then test signup, MFA, sign-in and onboarding end to end.',
+  ]}:{}),
   note:'Metadata inspection only. No secrets, configuration changes, Terraform apply or sign-in activation.'};
 }
 async function publicDiscovery(url){
@@ -75,12 +93,17 @@ async function run(argv,{read=aws,discover=publicDiscovery}={}){
  const clientQuery='{UserPoolClient:{'+clientFields.map(key=>`${key}:UserPoolClient.${key}`).join(',')+',HasClientSecret:UserPoolClient.ClientSecret != `null`}}';
  const client=(await read('cognito-idp','describe-user-pool-client',['--user-pool-id',input.poolId,'--client-id',input.clientId,'--query',clientQuery])).UserPoolClient??{};
  const mfa=await read('cognito-idp','get-user-pool-mfa-config',['--user-pool-id',input.poolId]);
- let lambda=null;try{lambda=await read('lambda','get-function-configuration',['--function-name','zayvi-preview-api','--query','{VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}']);}catch{/* unavailable metadata remains unknown */}
+ let lambda=null;
+ try{
+  const target=input.merchant?['--function-name','zayvi-preview-merchant-registration','--qualifier','live']:['--function-name','zayvi-preview-api'];
+  const projection=input.merchant?'{State:State,LastUpdateStatus:LastUpdateStatus,Runtime:Runtime,Version:Version,VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}':'{VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}';
+  lambda=await read('lambda','get-function-configuration',[...target,'--query',projection]);
+ }catch{/* unavailable metadata remains unknown */}
  const discovery=await discover(`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}/.well-known/openid-configuration`);
  return inspect(input,pool,client,mfa,discovery,lambda);
 }
 module.exports={run,inspect,options};
 if(require.main===module)run(process.argv.slice(2)).then(report=>{
- if(report.help){console.log('Read-only Zayvi Preview owner-auth inspection (requires AWS CLI and Node.js 22).\n\nList existing pools:\n  node infra/scripts/owner-preview-preflight.cjs\nList clients in a reviewed Preview pool:\n  node infra/scripts/owner-preview-preflight.cjs --pool-id eu-west-2_POOL\nInspect a selected client:\n  node infra/scripts/owner-preview-preflight.cjs --pool-id eu-west-2_POOL --client-id CLIENT --origin https://YOUR-PREVIEW-HOST [--scope zayvi/store.access]\n\nNo resources are created or changed. This is not an activation approval.');return;}
+ if(report.help){console.log('Read-only Zayvi Preview owner-auth inspection (requires AWS CLI and Node.js 22).\n\nList existing pools:\n  node infra/scripts/owner-preview-preflight.cjs\nList clients in a reviewed Preview pool:\n  node infra/scripts/owner-preview-preflight.cjs --pool-id eu-west-2_POOL\nInspect a selected client:\n  node infra/scripts/owner-preview-preflight.cjs --pool-id eu-west-2_POOL --client-id CLIENT --origin https://YOUR-PREVIEW-HOST [--scope zayvi/store.access] [--merchant]\n\nNo resources are created or changed. This is not an activation approval.');return;}
  console.log(JSON.stringify(report,null,2));if(report.configurationMatched===false)process.exitCode=2;
 }).catch(error=>{console.error(error.message);process.exitCode=1;});
