@@ -89,6 +89,23 @@ bash infra/scripts/preview-plan.sh --merchant-issuer
 
 This scope requires an in-place issuer change on the merchant Lambda and promotion of the newly published version to `live`. It blocks unrelated resources, changes to the function archive or infrastructure, and an unknown issuer. If the plan reports package drift, review that separately. After applying the reviewed saved plan in AWS Preview, rerun the merchant preflight against the signup pool and confirm the live alias reports the same issuer.
 
+### Update the existing merchant Lambda code
+
+After the merchant database migrations are verified, publish the new code while keeping the configured issuer. If both code and issuer need changing, review the code release first, then generate a fresh issuer plan from the new state.
+
+```bash
+bash infra/scripts/preview-plan.sh --merchant-code
+```
+
+This plan reviews the code hash change and the move of the `live` alias to the newly published version. Compare the planned `source_code_hash` with the archive digest before applying the saved plan. After applying, compare the deployed alias's `CodeSha256` with the same digest.
+
+```bash
+openssl dgst -sha256 -binary infra/terraform/zayvi-preview-merchant-registration.zip | openssl base64 -A
+aws lambda get-function-configuration --region eu-west-2 \
+  --function-name zayvi-preview-merchant-registration --qualifier live \
+  --query '{version:Version,codeSha256:CodeSha256,state:State,update:LastUpdateStatus}' --output table
+```
+
 ### Apply the merchant schema separately
 
 Generate a scoped Preview plan with `bash infra/scripts/preview-plan.sh --merchant-db-bootstrap`. It enables the temporary database runner and selects the merchant database invocation. Review and apply the saved plan only from the authenticated London Preview environment. The invocation checksums and applies the reviewed merchant SQL as one batch. Re-running the same batch is a no-op. A partial checksum ledger or manually applied conflicting schema needs investigation before retrying.
