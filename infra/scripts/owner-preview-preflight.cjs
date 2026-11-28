@@ -69,6 +69,9 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  const issuer=`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}`;
  check('hosted_domain',!!domain,'Current login implementation requires a Cognito London prefix domain.');
  check('discovery',!!domain&&discovery?.issuer===issuer&&discovery.authorization_endpoint===`${domain}/oauth2/authorize`&&discovery.token_endpoint===`${domain}/oauth2/token`&&discovery.jwks_uri===`${issuer}/.well-known/jwks.json`,'Observed OIDC metadata must match the issuer, JWKS and domain used by the current verifier.');
+ if(input.merchant){
+  check('userinfo_endpoint',!!domain&&discovery?.userinfo_endpoint===`${domain}/oauth2/userInfo`,'The published userInfo endpoint must match the pinned merchant login domain.');
+ }
  return {account:ACCOUNT,region:REGION,poolId:input.poolId,clientId:input.clientId,origin:input.origin,
   configurationMatched:checks.every(item=>item.passed),activationReady:false,checks,
   databaseLambdaInVpc:Array.isArray(lambda?.VpcConfig?.SubnetIds)?lambda.VpcConfig.SubnetIds.length>0:null,
