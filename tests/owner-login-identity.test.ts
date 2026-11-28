@@ -10,6 +10,7 @@ import {createPreviewMerchantRegistrationRuntime} from '../lib/merchant-registra
 import {createOwnerAttemptDispatcher} from '../lib/owner-attempt-rpc';
 import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,OWNER_SESSION_COOKIE} from '../lib/owner-auth-http';
 import {MERCHANT_REGISTRATION_CALLBACK} from '../lib/owner-login';
+import {createCognitoLoginAssurance} from '../lib/cognito-login-assurance';
 const config={userPoolId:'eu-west-2_TestPool',clientId:'client123',requiredScopes:['zayvi/store.access']};
 const issuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_TestPool',subject='11111111-1111-1111-1111-111111111111',nonce='n'.repeat(43);
 const accessKeys=await generateKeyPair('RS256'),idKeys=await generateKeyPair('RS256'),foreignKeys=await generateKeyPair('RS256');
@@ -61,6 +62,48 @@ test("only a signed, verified email from the matched ID token can register", asy
   assert.equal(identity.email, verifiedEmail.email);
   assert.equal(identity.identity.subject, subject);
   assert.equal(assuranceChecks, 1);
+});
+
+test("merchant callback checks Cognito token activity and separate MFA before allowing registration", async () => {
+  const pair = await tokens(verifiedEmail);
+  let mfaVerified = false;
+  let mfaChecks = 0;
+  let calls = 0;
+  let reply = () => Response.json({ sub: subject, amr: ["mfa"] });
+  const assurance = createCognitoLoginAssurance("zayvi-preview", async () => {
+    mfaChecks++;
+    return { active: true, mfaVerified };
+  }, async (url, request) => {
+    calls++;
+    assert.equal(url, "https://zayvi-preview.auth.eu-west-2.amazoncognito.com/oauth2/userInfo");
+    assert.equal(request?.redirect, "error");
+    assert.equal(request?.cache, "no-store");
+    assert.equal(new Headers(request?.headers).get("Authorization"), "Bearer " + pair.accessToken);
+    return reply();
+  });
+
+  const verify = createMerchantRegistrationIdentityVerifier(config, assurance, resolver);
+  await assert.rejects(verify(pair, "x".repeat(43)));
+  assert.equal(calls, 0);
+  await assert.rejects(verify(pair, nonce));
+  assert.equal(mfaChecks, 1);
+
+  mfaVerified = true;
+  assert.equal((await verify(pair, nonce)).identity.subject, subject);
+  assert.equal(mfaChecks, 2);
+
+  for (const unavailable of [
+    () => Response.json({ error: "invalid_token" }, { status: 401 }),
+    () => new Response(null, { status: 503 }),
+    () => Response.json({ sub: "wrong-user" }),
+    () => new Response("{"),
+    () => Response.json({ sub: subject, data: "x".repeat(16_384) }),
+    () => { throw new Error("provider timeout"); },
+  ]) {
+    reply = unavailable;
+    await assert.rejects(verify(pair, nonce));
+  }
+  assert.equal(mfaChecks, 2);
 });
 
 test("registration binds the verified merchant to a draft before committing a session", async () => {

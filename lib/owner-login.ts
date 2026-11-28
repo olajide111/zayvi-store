@@ -33,6 +33,14 @@ export type MerchantRegistrationDependencies = Omit<OwnerLoginDependencies, 'fin
 };
 export const MERCHANT_REGISTRATION_CALLBACK = '/api/owner/registration/callback';
 
+export function cognitoHostedOrigin(domainPrefix:string) {
+  if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domainPrefix)) {
+    throw new Error('Invalid owner sign-in configuration.');
+  }
+  return `https://${domainPrefix}.auth.eu-west-2.amazoncognito.com`;
+}
+
+
 function validStoreName(value:unknown):value is string {
   return typeof value==='string' && value.length>0 && value.length<=80 && value===value.trim() && !/\p{Cc}/u.test(value);
 }
@@ -76,11 +84,10 @@ type HostedOwnerDependencies = Omit<OwnerLoginDependencies,'finishVerifiedSignIn
 function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerDependencies,registration:boolean){
   const origin=new URL(config.appOrigin),context=createOwnerLoginContext(config.context);
   if(origin.protocol!=='https:'||origin.origin!==config.appOrigin||origin.username||origin.password||
-    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(config.domainPrefix)||
     !/^[a-z0-9]{1,128}$/.test(config.clientId)||!config.scopes.includes('openid')||
     config.scopes.some(scope=>!scope||/\s/.test(scope)))throw new Error('Invalid owner sign-in configuration.');
   const redirectUri=origin.origin+(registration?MERCHANT_REGISTRATION_CALLBACK:'/api/owner/auth/callback');
-  const provider=`https://${config.domainPrefix}.auth.eu-west-2.amazoncognito.com`;
+  const provider=cognitoHostedOrigin(config.domainPrefix);
   const clientId=config.clientId,scopes=[...new Set(config.scopes)];
   const fetcher=dependencies.fetcher??fetch,now=dependencies.now??(()=>Math.floor(Date.now()/1000));
   return {

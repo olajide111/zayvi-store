@@ -12,6 +12,7 @@ import { createRemoteOwnerLimitStore, type OwnerLimitRequest } from "./owner-rat
 import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } from "./merchant-session-lifecycle-rpc";
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
+import { createCognitoLoginAssurance } from "./cognito-login-assurance";
 
 export type MerchantPrivateRequest = MerchantRegistrationRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest;
 type Dependencies = Pick<OwnerAuthHttpDependencies, "authorise"> & {
@@ -72,5 +73,6 @@ export function createPreviewMerchantRegistrationLambdaRuntime(
   const invoke = createMerchantLambdaTransport({ ...lambda, deployment: input.deployment });
   return createPreviewMerchantRegistrationRuntime(input, {
     ...dependencies, invoke, identifyConnection: identifyMerchantPreviewConnection,
+    verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, dependencies.verifyLoginAssurance),
   });
 }
