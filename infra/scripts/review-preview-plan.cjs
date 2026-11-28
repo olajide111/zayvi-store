@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const { isDeepStrictEqual } = require('node:util');
 
 const identityTypes = ['aws_cognito_user_pool', 'aws_cognito_user_pool_client', 'aws_cognito_user_pool_domain', 'aws_cognito_resource_server'];
 const identityScopes = new Map([
@@ -35,6 +36,65 @@ const bootstrapResources = new Set([
   'aws_lambda_function.db_bootstrap[0]', 'aws_lambda_invocation.db_bootstrap[0]',
 ]);
 const bootstrapInvocation = 'aws_lambda_invocation.db_bootstrap[0]';
+const merchantFunction = 'aws_lambda_function.merchant_registration["preview"]';
+const merchantAlias = 'aws_lambda_alias.merchant_registration["preview"]';
+const issuerVariable = 'ZAYVI_MERCHANT_PROVIDER_ISSUER';
+const issuerPattern = /^https:\/\/cognito-idp\.eu-west-2\.amazonaws\.com\/eu-west-2_[A-Za-z0-9]+$/;
+const versionFields = new Set(['version', 'last_modified', 'qualified_arn', 'qualified_invoke_arn', 'source_code_size']);
+
+function hasUnknownValue(value) {
+  if (value === true) return true;
+  return !!value && typeof value === 'object' && Object.values(value).some(hasUnknownValue);
+}
+
+function omitFields(values, fields) {
+  return Object.fromEntries(Object.entries(values ?? {}).filter(([key]) => !fields.has(key)));
+}
+
+function environmentWithIssuerRemoved(values) {
+  const environment = values?.environment;
+  if (!Array.isArray(environment) || environment.length !== 1 || !environment[0]?.variables) return null;
+  const { [issuerVariable]: issuer, ...variables } = environment[0].variables;
+  return { issuer, environment: [{ ...environment[0], variables }] };
+}
+
+function reviewMerchantIssuer(plan, changes, blocked) {
+  const lambda = changes.find(item => item.address === merchantFunction && item.type === 'aws_lambda_function');
+  const alias = changes.find(item => item.address === merchantAlias && item.type === 'aws_lambda_alias');
+  if (changes.length !== 2 || !lambda || !alias ||
+      lambda.change.actions.join('/') !== 'update' || alias.change.actions.join('/') !== 'update') {
+    blocked.push('Expected only in-place updates to the dedicated merchant Lambda and its live alias.');
+    return;
+  }
+
+  const issuer = plan.planned_values?.outputs?.preview_merchant_identity?.value?.issuer;
+  const { before, after, after_unknown: lambdaUnknown } = lambda.change;
+  const previous = environmentWithIssuerRemoved(before);
+  const next = environmentWithIssuerRemoved(after);
+  const lambdaFields = new Set([...versionFields, 'environment']);
+  if (typeof issuer !== 'string' || !issuerPattern.test(issuer) ||
+      !previous || !next || previous.issuer === issuer || next.issuer !== issuer ||
+      typeof previous.issuer !== 'string' || !issuerPattern.test(previous.issuer) ||
+      before?.function_name !== 'zayvi-preview-merchant-registration' || after?.publish !== true ||
+      typeof after.source_code_hash !== 'string' || !after.source_code_hash ||
+      !isDeepStrictEqual(previous.environment, next.environment) ||
+      !isDeepStrictEqual(omitFields(before, lambdaFields), omitFields(after, lambdaFields)) ||
+      hasUnknownValue(omitFields(lambdaUnknown, versionFields))) {
+    blocked.push('The merchant Lambda update must change only its issuer to the dedicated Preview merchant pool.');
+  }
+
+  const aliasFields = new Set(['function_version']);
+  const oldAlias = alias.change.before;
+  const newAlias = alias.change.after;
+  if (oldAlias?.name !== 'live' || oldAlias?.function_name !== 'zayvi-preview-merchant-registration' ||
+      !/^\d+$/.test(oldAlias?.function_version ?? '') ||
+      !isDeepStrictEqual(omitFields(oldAlias, aliasFields), omitFields(newAlias, aliasFields)) ||
+      hasUnknownValue(omitFields(alias.change.after_unknown, aliasFields)) ||
+      lambdaUnknown?.version !== true || alias.change.after_unknown?.function_version !== true) {
+    blocked.push('The live alias must advance from its current version to the newly published merchant Lambda version.');
+  }
+}
+
 
 function merchantBootstrap(item) {
   if (item.address !== bootstrapInvocation) return false;
@@ -44,12 +104,17 @@ function merchantBootstrap(item) {
 
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-issuer'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
   const blocked = [], notes = [];
   if (plan.errored || plan.complete === false) blocked.push('Incomplete or errored plan; do not use a targeted or deferred plan for this deployment.');
+  const summary = changes.map(item => ({ address: item.address, actions: item.change.actions }));
+  if (scope === 'merchant-issuer') {
+    reviewMerchantIssuer(plan, changes, blocked);
+    return { changes: summary, blocked, notes };
+  }
   for (const item of changes) {
     const actions = item.change.actions;
     if (scope === 'merchant-db-bootstrap') {
@@ -92,13 +157,13 @@ function review(plan,scope='general') {
   if (scope === 'merchant-db-bootstrap' && !changes.some(merchantBootstrap)) {
     blocked.push('Expected the explicit merchant database bootstrap invocation.');
   }
-  return { changes: changes.map(item => ({ address: item.address, actions: item.change.actions })), blocked: [...new Set(blocked)], notes: [...new Set(notes)] };
+  return { changes: summary, blocked: [...new Set(blocked)], notes: [...new Set(notes)] };
 }
 module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-issuer'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);
