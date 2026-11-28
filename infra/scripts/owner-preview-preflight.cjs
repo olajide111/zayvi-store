@@ -59,6 +59,7 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  if(input.merchant){
   check('self_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===false,'The selected pool must explicitly permit self-service signup.');
   check('verified_email',pool.AutoVerifiedAttributes?.includes('email')&&client.AllowedOAuthScopes?.includes('email'),'Cognito must verify email and the client must request the email scope.');
+  check('merchant_lambda_issuer',lambda?.MerchantIssuer===`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}`,'The published merchant Lambda alias must accept the selected Cognito pool issuer.');
   check('private_merchant_lambda',lambda?.State==='Active'&&lambda?.LastUpdateStatus==='Successful'&&
    lambda?.Runtime==='nodejs22.x'&&lambda?.Version!=='$LATEST'&&/^\d+$/.test(lambda?.Version??'')&&
    lambda?.VpcConfig?.SubnetIds?.length>0,'The dedicated live alias must point to an active, published Lambda in private subnets.');
@@ -99,7 +100,7 @@ async function run(argv,{read=aws,discover=publicDiscovery}={}){
  let lambda=null;
  try{
   const target=input.merchant?['--function-name','zayvi-preview-merchant-registration','--qualifier','live']:['--function-name','zayvi-preview-api'];
-  const projection=input.merchant?'{State:State,LastUpdateStatus:LastUpdateStatus,Runtime:Runtime,Version:Version,VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}':'{VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}';
+  const projection=input.merchant?'{State:State,LastUpdateStatus:LastUpdateStatus,Runtime:Runtime,Version:Version,MerchantIssuer:Environment.Variables.ZAYVI_MERCHANT_PROVIDER_ISSUER,VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}':'{VpcConfig:{SubnetIds:VpcConfig.SubnetIds}}';
   lambda=await read('lambda','get-function-configuration',[...target,'--query',projection]);
  }catch{/* unavailable metadata remains unknown */}
  const discovery=await discover(`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}/.well-known/openid-configuration`);

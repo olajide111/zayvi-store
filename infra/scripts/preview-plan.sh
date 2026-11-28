@@ -5,12 +5,14 @@ umask 077
 review_scope=general
 if [ "$#" -eq 1 ] && [ "$1" = --owner-identity ]; then
   review_scope=owner-identity
+elif [ "$#" -eq 1 ] && [ "$1" = --merchant-identity ]; then
+  review_scope=merchant-identity
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-registration ]; then
   review_scope=merchant-registration
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-db-bootstrap ]; then
   review_scope=merchant-db-bootstrap
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do
@@ -108,9 +110,7 @@ fi
 if [ "$plan_status" -ne 0 ] && [ "$plan_status" -ne 2 ]; then exit "$plan_status"; fi
 printf '\nSaved plan: %s\n' "$plan_path"
 # macOS ships Bash 3.2, where expanding an empty array under nounset fails.
-if [ "$review_scope" = owner-identity ]; then
-  terraform show -json "$plan_path" | node ../scripts/review-preview-plan.cjs --owner-identity
-elif [ "$review_scope" = merchant-registration ] || [ "$review_scope" = merchant-db-bootstrap ]; then
+if [ "$review_scope" != general ]; then
   terraform show -json "$plan_path" | node ../scripts/review-preview-plan.cjs "--$review_scope"
 else
   terraform show -json "$plan_path" | node ../scripts/review-preview-plan.cjs

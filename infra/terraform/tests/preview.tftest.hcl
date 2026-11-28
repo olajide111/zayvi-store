@@ -89,6 +89,54 @@ run "owner_identity_disabled_by_default" {
   }
 }
 
+run "merchant_identity_is_opt_in" {
+  command = plan
+  assert {
+    condition     = length(aws_cognito_user_pool.preview_merchants) == 0 && output.preview_merchant_identity == null
+    error_message = "Ordinary Preview plans must not open merchant self-service signup."
+  }
+}
+
+run "merchant_identity_uses_a_separate_self_service_pool" {
+  command = plan
+  variables {
+    preview_owner_identity = {
+      origin        = "https://preview.zayvi.store"
+      domain_prefix = "zayvi-preview-owners-001961766018"
+    }
+    preview_merchant_identity = {
+      origin        = "https://preview.zayvi.store"
+      domain_prefix = "zayvi-preview-merchants-001961766018"
+    }
+  }
+  assert {
+    condition     = aws_cognito_user_pool.preview_owners[0].admin_create_user_config[0].allow_admin_create_user_only && !aws_cognito_user_pool.preview_merchants[0].admin_create_user_config[0].allow_admin_create_user_only
+    error_message = "Self-service must be restricted to the dedicated merchant pool."
+  }
+  assert {
+    condition     = aws_cognito_user_pool.preview_merchants[0].mfa_configuration == "ON" && aws_cognito_user_pool.preview_merchants[0].software_token_mfa_configuration[0].enabled && contains(aws_cognito_user_pool.preview_merchants[0].auto_verified_attributes, "email")
+    error_message = "Merchant identity requires verified email and software-token MFA."
+  }
+  assert {
+    condition = !aws_cognito_user_pool_client.preview_merchants[0].generate_secret && aws_cognito_user_pool_client.preview_merchants[0].enable_token_revocation && toset(aws_cognito_user_pool_client.preview_merchants[0].allowed_oauth_flows) == toset(["code"]) && toset(aws_cognito_user_pool_client.preview_merchants[0].callback_urls) == toset([
+      "https://preview.zayvi.store/api/owner/registration/callback",
+      "https://preview.zayvi.store/api/owner/auth/callback",
+    ]) && !output.preview_merchant_identity.runtime_ready
+    error_message = "Merchant signup and return callbacks must be exact Preview URLs on a revocable public code-flow client."
+  }
+}
+
+run "merchant_identity_rejects_production_origin" {
+  command = plan
+  variables {
+    preview_merchant_identity = {
+      origin        = "https://zayvi.store"
+      domain_prefix = "zayvi-preview-merchants-001961766018"
+    }
+  }
+  expect_failures = [var.preview_merchant_identity]
+}
+
 run "owner_identity_reviewed_preview_only" {
   command = plan
   variables {
@@ -191,5 +239,24 @@ run "merchant_db_bootstrap_uses_dedicated_action" {
   assert {
     condition     = length(aws_lambda_function.merchant_registration) == 0 && length(aws_cognito_user_pool.preview_owners) == 0
     error_message = "The merchant schema bootstrap must not create the signup Lambda or change Cognito."
+  }
+}
+
+run "merchant_registration_can_use_the_dedicated_pool_without_owner_identity" {
+  command = plan
+  variables {
+    preview_merchant_identity = {
+      origin        = "https://preview.zayvi.store"
+      domain_prefix = "zayvi-preview-merchants-001961766018"
+    }
+    preview_merchant_registration = {
+      proof_secret_arn      = "arn:aws:secretsmanager:eu-west-2:001961766018:secret:zayvi/preview/merchant-registration-proof-abc123"
+      vercel_team_slug      = "merchant-team"
+      use_merchant_identity = true
+    }
+  }
+  assert {
+    condition     = length(aws_cognito_user_pool.preview_owners) == 0 && length(aws_lambda_function.merchant_registration) == 1
+    error_message = "A new merchant Lambda deployment can use the dedicated signup issuer without creating an owner pool."
   }
 }
