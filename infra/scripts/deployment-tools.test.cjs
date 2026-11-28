@@ -183,3 +183,59 @@ test('merchant identity plan only creates the four dedicated Cognito resources',
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('merchant issuer scope only updates the selected issuer and promotes the live alias', () => {
+  const issuerVariable = 'ZAYVI_MERCHANT_PROVIDER_ISSUER';
+  const hostname = 'https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_';
+  const issuer = hostname + 'Merchants';
+  const functionName = 'zayvi-preview-merchant-registration';
+  const lambda = change('aws_lambda_function', ['update'], 'aws_lambda_function.merchant_registration["preview"]');
+  const alias = change('aws_lambda_alias', ['update'], 'aws_lambda_alias.merchant_registration["preview"]');
+  lambda.change.before = {
+    function_name: functionName, publish: true, source_code_hash: 'same-package', version: '6',
+    environment: [{ variables: { [issuerVariable]: hostname + 'Owners', DB_HOST: 'private-test-value' } }],
+  };
+  lambda.change.after = {
+    function_name: functionName, publish: true, source_code_hash: 'same-package',
+    environment: [{ variables: { [issuerVariable]: issuer, DB_HOST: 'private-test-value' } }],
+  };
+  lambda.change.after_unknown = { version: true, last_modified: true, environment: [{ variables: {} }] };
+  alias.change.before = { name: 'live', function_name: functionName, function_version: '6', routing_config: [] };
+  alias.change.after = { name: 'live', function_name: functionName, routing_config: [] };
+  alias.change.after_unknown = { function_version: true };
+
+  const valid = {
+    ...plan(lambda, alias),
+    planned_values: { outputs: { preview_merchant_identity: { value: { issuer } } } },
+  };
+  const result = review(valid, 'merchant-issuer');
+  assert.deepEqual(result.blocked, []);
+  assert.ok(!JSON.stringify(result).includes('private-test-value'));
+  assert.ok(review(valid).blocked.length);
+
+  for (const mutate of [
+    candidate => candidate.resource_changes.pop(),
+    candidate => candidate.resource_changes.push(change('aws_db_instance', ['update'])),
+    candidate => { candidate.resource_changes[0].change.actions = ['delete', 'create']; },
+    candidate => { candidate.resource_changes[0].change.after.source_code_hash = 'different-package'; },
+    candidate => { candidate.resource_changes[0].change.after.environment[0].variables.DB_HOST = 'other-host'; },
+    candidate => { candidate.resource_changes[0].change.after_unknown.role = true; },
+    candidate => { candidate.resource_changes[0].change.after.environment[0].variables[issuerVariable] = hostname + 'Other'; },
+    candidate => { candidate.resource_changes[1].change.after_unknown.function_version = false; },
+    candidate => { candidate.resource_changes[1].change.after.routing_config = [{ additional_version_weights: { 5: 0.1 } }]; },
+    candidate => { delete candidate.planned_values.outputs.preview_merchant_identity; },
+  ]) {
+    const invalid = structuredClone(valid);
+    mutate(invalid);
+    assert.ok(review(invalid, 'merchant-issuer').blocked.length);
+  }
+
+  const fixture = planFixture('001961766018', { args: ['--merchant-issuer'], plan: valid });
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
+    assert.ok(!fixture.result.stdout.includes('private-test-value'));
+    assert.ok(!fixture.trace.includes('terraform apply'));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});

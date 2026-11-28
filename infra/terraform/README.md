@@ -69,7 +69,7 @@ Confirm the domain prefix is available in Cognito. From the repo root, run `bash
 
 ## Private merchant registration
 
-The optional `preview_merchant_registration` configuration provisions the private Lambda, its `live` alias, a Preview-only Vercel role and a dedicated Secrets Manager endpoint. For a new self-service deployment, set `use_merchant_identity = true` inside `preview_merchant_registration` after creating the dedicated merchant pool. The default keeps the existing owner issuer. If the Lambda already exists, review its issuer and published alias update separately from the initial creation plan. Supply the existing proof secret ARN, Vercel team slug and the existing OIDC issuer mode (`team` or `global`) in private Preview inputs. The dedicated secret is named `zayvi/preview/merchant-registration-proof` and contains a randomly generated 32-byte key as 64 hexadecimal characters. Use the AWS-managed Secrets Manager key. Provision the matching value through protected web runtime settings when connecting the registration route.
+The optional `preview_merchant_registration` configuration provisions the private Lambda, its `live` alias, a Preview-only Vercel role and a dedicated Secrets Manager endpoint. For a new self-service deployment, set `use_merchant_identity = true` inside `preview_merchant_registration` after creating the dedicated merchant pool. The default keeps the existing owner issuer. If the Lambda already exists, use the issuer migration below. Supply the existing proof secret ARN, Vercel team slug and the existing OIDC issuer mode (`team` or `global`) in private Preview inputs. The dedicated secret is named `zayvi/preview/merchant-registration-proof` and contains a randomly generated 32-byte key as 64 hexadecimal characters. Use the AWS-managed Secrets Manager key. Provision the matching value through protected web runtime settings when connecting the registration route.
 
 From the repository root, build and review the initial full Preview plan:
 
@@ -78,6 +78,16 @@ bash infra/scripts/preview-plan.sh --merchant-registration
 ```
 
 The initial scope accepts only the new merchant resources. Confirm the existing Cognito, commerce, database and notification resources have no planned changes. This infrastructure does not apply the registration SQL proposals, change the Cognito signup policy or enable routes. If rotating the proof key later, coordinate the web configuration and Lambda version rollout because existing Lambda instances cache the key for their lifetime.
+
+### Switch an existing merchant Lambda to the signup pool
+
+Once the merchant Cognito pool exists, set `use_merchant_identity = true` in the existing private `preview_merchant_registration` variables. If the merchant preflight already confirms the published alias has the correct issuer, no switch is needed.
+
+```bash
+bash infra/scripts/preview-plan.sh --merchant-issuer
+```
+
+This scope requires an in-place issuer change on the merchant Lambda and promotion of the newly published version to `live`. It blocks unrelated resources, changes to the function archive or infrastructure, and an unknown issuer. If the plan reports package drift, review that separately. After applying the reviewed saved plan in AWS Preview, rerun the merchant preflight against the signup pool and confirm the live alias reports the same issuer.
 
 ### Apply the merchant schema separately
 
