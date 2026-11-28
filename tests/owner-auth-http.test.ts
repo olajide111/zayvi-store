@@ -1,7 +1,7 @@
 import {HAMMY_OWNER_LOGIN_CONTEXT} from '../lib/hammy-owner-login-context';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMerchantRegistrationHandlers,createOwnerAuthHandlers,MERCHANT_REGISTRATION_COOKIE,MERCHANT_REGISTRATION_START,OWNER_BINDING_COOKIE,OWNER_SESSION_COOKIE,type OwnerAuthHttpDependencies} from '../lib/owner-auth-http';
+import {createMerchantRegistrationHandlers,createOwnerAuthHandlers,MERCHANT_REGISTRATION_COOKIE,MERCHANT_REGISTRATION_START,MERCHANT_SESSION_COOKIE,OWNER_BINDING_COOKIE,OWNER_SESSION_COOKIE,type OwnerAuthHttpDependencies} from '../lib/owner-auth-http';
 import {createMerchantRegistrationFlow,createOwnerLogin,MERCHANT_REGISTRATION_CALLBACK} from '../lib/owner-login';
 import {createEncryptedOwnerLoginAttempts} from '../lib/owner-login-attempts';
 const origin='https://preview.zayvi.store',binding='b'.repeat(43),session='s'.repeat(43);
@@ -106,18 +106,19 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
 
   const wrongBrowser = await handlers.callback(new Request(callbackUrl, { headers: { cookie: registrationCookie.replace(MERCHANT_REGISTRATION_COOKIE, OWNER_BINDING_COOKIE) } }));
   assert.equal(exchanges, 0);
-  assert(!wrongBrowser.headers.get("set-cookie")!.includes(OWNER_SESSION_COOKIE));
+  assert(!wrongBrowser.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert.equal(rows.size, 1);
 
   const callback = () => new Request(callbackUrl, { headers: { cookie: registrationCookie } });
   const success = await handlers.callback(callback());
   assert.equal(success.headers.get("location"), origin + context.defaultPath);
-  assert.match(success.headers.get("set-cookie")!, new RegExp(OWNER_SESSION_COOKIE + "=" + session));
+  assert.match(success.headers.get("set-cookie")!, new RegExp(MERCHANT_SESSION_COOKIE + "=" + session));
+  assert(!success.headers.get("set-cookie")!.includes(OWNER_SESSION_COOKIE));
   assert.deepEqual(names, ["My Shop"]);
 
   const replay = await handlers.callback(callback());
-  assert.equal(replay.headers.get("location"), origin + "/platform/app?error=registration_failed");
-  assert(!replay.headers.get("set-cookie")!.includes(OWNER_SESSION_COOKIE));
+  assert.equal(replay.headers.get("location"), origin + "/platform/app/onboarding?error=registration_failed");
+  assert(!replay.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert.equal(exchanges, 1);
 
   // Even with matching context, a regular sign-in cannot complete a signup attempt.

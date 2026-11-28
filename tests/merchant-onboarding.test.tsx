@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import MerchantOnboardingPage from "../app/platform/app/onboarding/page";
+import MerchantOnboardingView from "../app/platform/app/onboarding/MerchantOnboardingView";
+
+test("signup recovery shows a generic message and preserves the store brief form", async () => {
+  const page = await MerchantOnboardingPage({
+    searchParams: Promise.resolve({ error: "registration_failed" }),
+  });
+  const markup = renderToStaticMarkup(page);
+  assert.match(markup, /role="alert"/);
+  assert.match(markup, /We couldn’t complete signup/);
+  assert.match(markup, /Save store brief/);
+
+  const unknown = await MerchantOnboardingPage({
+    searchParams: Promise.resolve({ error: ["registration_failed", "provider-details"] }),
+  });
+  assert.doesNotMatch(renderToStaticMarkup(unknown), /role="alert"|provider-details/);
+});
+
+test("registered store view shows the verified name and status without a browser brief form", () => {
+  const markup = renderToStaticMarkup(<MerchantOnboardingView store={{ name: "A < B", status: "draft" }} />);
+  assert.match(markup, /A &lt; B/);
+  assert.match(markup, /<dt>Store status<\/dt><dd>Draft<\/dd>/);
+  assert.doesNotMatch(markup, /Save store brief|Your brief stays in this browser/);
+});

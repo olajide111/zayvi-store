@@ -8,7 +8,7 @@ import type {OwnerSessionRecord} from '../lib/owner-login-completion';
 import {createPrivateMerchantRegistrationDispatcher,type MerchantRegistrationRequest} from '../lib/merchant-registration-rpc';
 import {createPreviewMerchantRegistrationRuntime} from '../lib/merchant-registration-runtime';
 import {createOwnerAttemptDispatcher} from '../lib/owner-attempt-rpc';
-import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,OWNER_SESSION_COOKIE} from '../lib/owner-auth-http';
+import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,MERCHANT_SESSION_COOKIE} from '../lib/owner-auth-http';
 import {MERCHANT_REGISTRATION_CALLBACK} from '../lib/owner-login';
 import {createCognitoLoginAssurance} from '../lib/cognito-login-assurance';
 const config={userPoolId:'eu-west-2_TestPool',clientId:'client123',requiredScopes:['zayvi/store.access']};
@@ -261,13 +261,13 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
   }
   failVerification = true;
   const denied = await handlers.callback(await start());
-  assert(!denied.headers.get("set-cookie")!.includes(OWNER_SESSION_COOKIE));
+  assert(!denied.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert.equal(message, undefined);
 
   failVerification = false;
   const completed = await handlers.callback(await start());
   assert.equal(completed.headers.get("location"), origin + "/platform/app/onboarding");
-  assert(completed.headers.get("set-cookie")!.includes(OWNER_SESSION_COOKIE));
+  assert(completed.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert(message && committed);
   const privateRequest = message as MerchantRegistrationRequest;
   const claims = decodeJwt(privateRequest.proof);

@@ -107,3 +107,6 @@
 @media (max-width: 760px) {
   .onboardingGrid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
 }
+
+.onboardingNotice { max-width: 1040px; margin-top: 24px; padding: 12px 16px; border: 1px solid #aab49d; background: #f4f6ed; }
+.onboardingStoreName { overflow-wrap: anywhere; }

@@ -5,6 +5,7 @@ export const OWNER_BINDING_COOKIE='__Host-zayvi_owner_binding';
 export const MERCHANT_REGISTRATION_COOKIE='__Host-zayvi_merchant_registration';
 export const MERCHANT_REGISTRATION_START='/api/owner/registration/start';
 export const OWNER_SESSION_COOKIE='__Host-zayvi_owner_session';
+export const MERCHANT_SESSION_COOKIE='__Host-zayvi_merchant_session';
 type Action='start'|'callback'|'status'|'logout';
 export type OwnerAuthHttpDependencies={
   flow:ReturnType<typeof createOwnerLogin>;
@@ -96,8 +97,8 @@ function createHostedOwnerHandlers(
         if(!opaque(result.sessionToken)||!context.allows(result.returnTo))throw new Error();
         const session=await dependencies!.sessions.load(result.sessionToken),ttl=session?Math.min(3600,session.expiresAt-Math.floor(Date.now()/1000)):0;
         if(ttl<=0||!Number.isInteger(ttl))throw new Error();
-        h.append('Set-Cookie',setCookie(OWNER_SESSION_COOKIE,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
-      }catch{h.set('Location',new URL(registration?'/platform/app?error=registration_failed':'/owner/sign-in?error=sign_in_failed',origin).toString());}
+        h.append('Set-Cookie',setCookie(registration?MERCHANT_SESSION_COOKIE:OWNER_SESSION_COOKIE,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
+      }catch{h.set('Location',new URL(registration?'/platform/app/onboarding?error=registration_failed':'/owner/sign-in?error=sign_in_failed',origin).toString());}
       return new Response(null,{status:303,headers:h});
     },
     async status(request:Request){
