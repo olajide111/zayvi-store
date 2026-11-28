@@ -1,9 +1,10 @@
 variable "preview_merchant_registration" {
   description = "Opt-in private Preview merchant registration. Use an existing proof secret and an existing Vercel OIDC provider."
   type = object({
-    proof_secret_arn = string
-    vercel_team_slug = string
-    oidc_issuer_mode = optional(string, "team")
+    proof_secret_arn      = string
+    vercel_team_slug      = string
+    oidc_issuer_mode      = optional(string, "team")
+    use_merchant_identity = optional(bool, false)
   })
   default = null
 
@@ -20,6 +21,8 @@ variable "preview_merchant_registration" {
 locals {
   merchant_registration = var.preview_merchant_registration == null ? {} : { preview = var.preview_merchant_registration }
   merchant_lambda_name  = "zayvi-preview-merchant-registration"
+  merchant_pool_id      = try(aws_cognito_user_pool.preview_merchants[0].id, "")
+  legacy_owner_pool_id  = try(aws_cognito_user_pool.preview_owners[0].id, "")
 }
 
 resource "aws_security_group" "merchant_registration" {
@@ -163,15 +166,15 @@ resource "aws_lambda_function" "merchant_registration" {
       DB_HOST                         = aws_db_instance.postgres.address
       DB_PORT                         = tostring(aws_db_instance.postgres.port)
       DB_NAME                         = "zayvi"
-      ZAYVI_MERCHANT_PROVIDER_ISSUER  = try("https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.preview_owners[0].id}", "")
+      ZAYVI_MERCHANT_PROVIDER_ISSUER  = "https://cognito-idp.${var.aws_region}.amazonaws.com/${each.value.use_merchant_identity ? local.merchant_pool_id : local.legacy_owner_pool_id}"
       ZAYVI_MERCHANT_PROOF_SECRET_ARN = each.value.proof_secret_arn
       ZAYVI_MERCHANT_SECRETS_ENDPOINT = "https://${aws_vpc_endpoint.merchant_proof[each.key].dns_entry[0].dns_name}"
     }
   }
   lifecycle {
     precondition {
-      condition     = local.owner_identity_enabled
-      error_message = "Merchant registration requires the configured Preview owner identity pool."
+      condition     = each.value.use_merchant_identity ? local.merchant_identity_enabled : local.owner_identity_enabled
+      error_message = "Merchant registration requires its selected Preview Cognito pool."
     }
   }
   depends_on = [

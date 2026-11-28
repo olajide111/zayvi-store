@@ -165,3 +165,21 @@ test('merchant database bootstrap requires an exact opt-in invocation without un
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('merchant identity plan only creates the four dedicated Cognito resources', () => {
+  const types = ['aws_cognito_user_pool', 'aws_cognito_user_pool_client', 'aws_cognito_user_pool_domain', 'aws_cognito_resource_server'];
+  const resources = types.map(type => change(type, ['create'], type + '.preview_merchants[0]'));
+  assert.equal(review(plan(...resources), 'merchant-identity').blocked.length, 0);
+  assert.ok(review(plan(...resources), 'owner-identity').blocked.length);
+  assert.ok(review(plan(...resources)).blocked.length);
+  assert.ok(review(plan(...resources.slice(1)), 'merchant-identity').blocked.length);
+  const ownerChange = change(types[0], ['update'], types[0] + '.preview_owners[0]');
+  assert.ok(review(plan(...resources, ownerChange), 'merchant-identity').blocked.length);
+  const fixture = planFixture('001961766018', { args: ['--merchant-identity'], plan: plan(...resources) });
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
+    assert.ok(!fixture.trace.includes('terraform apply'));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});

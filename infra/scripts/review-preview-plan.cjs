@@ -1,6 +1,10 @@
 const fs = require('node:fs');
 
-const identityResources=new Map(['aws_cognito_user_pool','aws_cognito_user_pool_client','aws_cognito_user_pool_domain','aws_cognito_resource_server'].map(type=>[`${type}.preview_owners[0]`,type]));
+const identityTypes = ['aws_cognito_user_pool', 'aws_cognito_user_pool_client', 'aws_cognito_user_pool_domain', 'aws_cognito_resource_server'];
+const identityScopes = new Map([
+  ['owner-identity', 'preview_owners'],
+  ['merchant-identity', 'preview_merchants'],
+].map(([scope, name]) => [scope, new Map(identityTypes.map(type => [`${type}.${name}[0]`, type]))]));
 const merchantResources = new Map([
   ['aws_security_group.merchant_registration', 'aws_security_group'],
   ['aws_security_group.merchant_proof_endpoint', 'aws_security_group'],
@@ -39,7 +43,8 @@ function merchantBootstrap(item) {
 }
 
 function review(plan,scope='general') {
-  if(!['general','owner-identity','merchant-registration','merchant-db-bootstrap'].includes(scope))throw new Error('Unknown plan scope');
+  const identityResources = identityScopes.get(scope);
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
@@ -64,9 +69,9 @@ function review(plan,scope='general') {
       continue;
     }
     if (merchantResources.has(item.address)) blocked.push(`${item.address}: use the separate merchant-registration scope review`);
-    if(scope==='owner-identity'){
+    if(identityResources){
       if(identityResources.get(item.address)!==item.type||actions.length!==1||actions[0]!=='create')blocked.push(`${item.address}: identity activation permits only the four new Preview Cognito resources`);
-    }else if(item.type.startsWith('aws_cognito_'))blocked.push(`${item.address}: use the separate owner-identity scope review`);
+    }else if(item.type.startsWith('aws_cognito_'))blocked.push(`${item.address}: use the separate owner or merchant identity scope review`);
     const migration = item.address === 'aws_lambda_invocation.db_bootstrap[0]' && actions.includes('create');
     if (actions.includes('delete') && !migration) blocked.push(`${item.address}: deletion or replacement`);
     if (/^aws_(db_instance|db_subnet_group|vpc|subnet|route_table|security_group|vpc_security_group_|vpc_endpoint|s3_|cloudfront_)/.test(item.type)) blocked.push(`${item.address}: protected database, network or media resource changed`);
@@ -80,7 +85,7 @@ function review(plan,scope='general') {
     }
     if (migration) notes.push('The checksum-protected database bootstrap will run; review its package and migration ledger before apply.');
   }
-  if(scope==='owner-identity'&&(changes.length!==4||[...identityResources.keys()].some(address=>!changes.some(item=>item.address===address))))blocked.push('Expected exactly four Preview owner identity resources; inspect any missing or extra changes.');
+  if(identityResources&&(changes.length!==4||[...identityResources.keys()].some(address=>!changes.some(item=>item.address===address))))blocked.push('Expected exactly four Preview Cognito resources; inspect any missing or extra changes.');
   if (scope === 'merchant-registration' && [...merchantResources.keys()].some(address => !changes.some(item => item.address === address))) {
     blocked.push('The initial merchant registration plan must include every dedicated Preview resource.');
   }
@@ -93,7 +98,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-registration', '--merchant-db-bootstrap'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);

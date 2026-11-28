@@ -54,9 +54,22 @@ After review, apply only the saved plan printed by the helper. Additional alarms
 
 A successful plan is not a backup restore test, an alert-delivery test, a security review or a production release. External seller authentication, tenant identity/RBAC, production payment handling, live credentials, production capacity/failover and recovery objectives need their own release evidence. Do not enable real charges or real fulfilment from this Preview stack.
 
+## Preview merchant identity
+
+If the read-only preflight finds no suitable self-service merchant pool, configure a dedicated Cognito pool in the private Preview variables. Keep the existing owner pool configured for controlled provisioning.
+
+```hcl
+preview_merchant_identity = {
+  origin        = "https://preview.zayvi.store"
+  domain_prefix = "zayvi-preview-merchants-001961766018"
+}
+```
+
+Confirm the domain prefix is available in Cognito. From the repo root, run `bash infra/scripts/preview-plan.sh --merchant-identity`. The scope accepts only creation of the four dedicated merchant Cognito resources. After reviewing and applying the saved plan, use the non-secret IDs from `terraform -chdir=infra/terraform output preview_merchant_identity` in the merchant preflight. The pool verifies email and registers the exact Preview signup and sign-in callbacks. The routes and session-specific MFA checks still need runtime activation.
+
 ## Private merchant registration
 
-The optional `preview_merchant_registration` configuration provisions the private Lambda, its `live` alias, a Preview-only Vercel role and a dedicated Secrets Manager endpoint. It requires the existing London Preview owner identity configuration. Supply the existing proof secret ARN, Vercel team slug and the existing OIDC issuer mode (`team` or `global`) in private Preview inputs. The dedicated secret is named `zayvi/preview/merchant-registration-proof` and contains a randomly generated 32-byte key as 64 hexadecimal characters. Use the AWS-managed Secrets Manager key. Provision the matching value through protected web runtime settings when connecting the registration route.
+The optional `preview_merchant_registration` configuration provisions the private Lambda, its `live` alias, a Preview-only Vercel role and a dedicated Secrets Manager endpoint. For a new self-service deployment, set `use_merchant_identity = true` inside `preview_merchant_registration` after creating the dedicated merchant pool. The default keeps the existing owner issuer. If the Lambda already exists, review its issuer and published alias update separately from the initial creation plan. Supply the existing proof secret ARN, Vercel team slug and the existing OIDC issuer mode (`team` or `global`) in private Preview inputs. The dedicated secret is named `zayvi/preview/merchant-registration-proof` and contains a randomly generated 32-byte key as 64 hexadecimal characters. Use the AWS-managed Secrets Manager key. Provision the matching value through protected web runtime settings when connecting the registration route.
 
 From the repository root, build and review the initial full Preview plan:
 

@@ -39,7 +39,7 @@ test('merchant preflight checks signup, verified email, exact callback and the l
   assert.throws(()=>options(['--merchant']));
   assert.throws(()=>options([...args.slice(0,-1),'https://other.example']));
   const f = fixture();
-  const lambda = { State:'Active', LastUpdateStatus:'Successful', Runtime:'nodejs22.x', Version:'11', VpcConfig:{SubnetIds:['private']} };
+  const lambda = { State:'Active', LastUpdateStatus:'Successful', Runtime:'nodejs22.x', Version:'11', MerchantIssuer:issuer, VpcConfig:{SubnetIds:['private']} };
   const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda);
   assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','self_signup','verified_email']);
   f.client.CallbackURLs.push(input.origin+'/api/owner/registration/callback');
@@ -54,7 +54,8 @@ test('merchant preflight checks signup, verified email, exact callback and the l
     read:async(_service,operation,parameters)=>{
       if(operation==='get-function-configuration'){
         assert.deepEqual(parameters.slice(0,4),['--function-name','zayvi-preview-merchant-registration','--qualifier','live']);
-        assert(!parameters.at(-1).includes('Environment'));
+        assert(parameters.at(-1).includes('MerchantIssuer:Environment.Variables.ZAYVI_MERCHANT_PROVIDER_ISSUER'));
+        assert.equal((parameters.at(-1).match(/Environment/g) ?? []).length,1);
         return lambda;
       }
       return ({'get-caller-identity':{Account:'001961766018'},'describe-user-pool':{UserPool:f.pool},
@@ -64,6 +65,8 @@ test('merchant preflight checks signup, verified email, exact callback and the l
   assert.equal(actual.configurationMatched,true);
   f.discovery.userinfo_endpoint='https://other.example/oauth2/userInfo';
   assert.equal(merchantReport().checks.find(item=>item.id==='userinfo_endpoint').passed,false);
+  lambda.MerchantIssuer = issuer + 'Wrong';
+  assert.equal(merchantReport().checks.find(item=>item.id==='merchant_lambda_issuer').passed,false);
   lambda.Version='$LATEST';
   assert.equal(merchantReport().checks.find(item=>item.id==='private_merchant_lambda').passed,false);
   f.client.CallbackURLs.push('https://other.example/api/owner/registration/callback');
