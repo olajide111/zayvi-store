@@ -184,7 +184,7 @@ test('merchant identity plan only creates the four dedicated Cognito resources',
   }
 });
 
-test('merchant issuer scope only updates the selected issuer and promotes the live alias', () => {
+test('merchant Lambda plan scopes isolate issuer or code changes and promote the live alias', () => {
   const issuerVariable = 'ZAYVI_MERCHANT_PROVIDER_ISSUER';
   const hostname = 'https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_';
   const issuer = hostname + 'Merchants';
@@ -238,4 +238,34 @@ test('merchant issuer scope only updates the selected issuer and promotes the li
   } finally {
     rmSync(fixture.root, { recursive: true, force: true });
   }
+
+  const code = structuredClone(valid);
+  const [codeLambda] = code.resource_changes;
+  codeLambda.change.after.environment = structuredClone(codeLambda.change.before.environment);
+  codeLambda.change.after.source_code_hash = Buffer.alloc(32, 42).toString('base64');
+  assert.deepEqual(review(code, 'merchant-code').blocked, []);
+  assert.ok(review(code, 'merchant-issuer').blocked.length);
+  assert.ok(review(code).blocked.length);
+  assert.ok(review(valid, 'merchant-code').blocked.length);
+
+  for (const mutate of [
+    candidate => { candidate.resource_changes[0].change.after.source_code_hash = codeLambda.change.before.source_code_hash; },
+    candidate => { candidate.resource_changes[0].change.after.environment[0].variables[issuerVariable] = issuer; },
+    candidate => { candidate.resource_changes[0].change.after.role = 'other-role'; },
+    candidate => { candidate.resource_changes[1].change.after_unknown.function_version = false; },
+    candidate => candidate.resource_changes.push(change('aws_db_instance', ['update'])),
+  ]) {
+    const invalid = structuredClone(code);
+    mutate(invalid);
+    assert.ok(review(invalid, 'merchant-code').blocked.length);
+  }
+
+  const codePlan = planFixture('001961766018', { args: ['--merchant-code'], plan: code });
+  try {
+    assert.equal(codePlan.result.status, 0, codePlan.result.stdout + codePlan.result.stderr);
+    assert.ok(!codePlan.trace.includes('terraform apply'));
+  } finally {
+    rmSync(codePlan.root, { recursive: true, force: true });
+  }
+
 });

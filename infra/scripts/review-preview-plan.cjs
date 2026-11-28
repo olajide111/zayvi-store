@@ -58,7 +58,7 @@ function environmentWithIssuerRemoved(values) {
   return { issuer, environment: [{ ...environment[0], variables }] };
 }
 
-function reviewMerchantIssuer(plan, changes, blocked) {
+function reviewMerchantLambdaUpdate(plan, changes, blocked, scope) {
   const lambda = changes.find(item => item.address === merchantFunction && item.type === 'aws_lambda_function');
   const alias = changes.find(item => item.address === merchantAlias && item.type === 'aws_lambda_alias');
   if (changes.length !== 2 || !lambda || !alias ||
@@ -67,20 +67,33 @@ function reviewMerchantIssuer(plan, changes, blocked) {
     return;
   }
 
-  const issuer = plan.planned_values?.outputs?.preview_merchant_identity?.value?.issuer;
   const { before, after, after_unknown: lambdaUnknown } = lambda.change;
-  const previous = environmentWithIssuerRemoved(before);
-  const next = environmentWithIssuerRemoved(after);
-  const lambdaFields = new Set([...versionFields, 'environment']);
-  if (typeof issuer !== 'string' || !issuerPattern.test(issuer) ||
-      !previous || !next || previous.issuer === issuer || next.issuer !== issuer ||
-      typeof previous.issuer !== 'string' || !issuerPattern.test(previous.issuer) ||
+  const lambdaFields = new Set(versionFields);
+  const updateIssuer = scope === 'merchant-issuer';
+  let expectedChange;
+  if (updateIssuer) {
+    const issuer = plan.planned_values?.outputs?.preview_merchant_identity?.value?.issuer;
+    const previous = environmentWithIssuerRemoved(before);
+    const next = environmentWithIssuerRemoved(after);
+    lambdaFields.add('environment');
+    expectedChange = typeof issuer === 'string' && issuerPattern.test(issuer) &&
+      previous && next && previous.issuer !== issuer && next.issuer === issuer &&
+      typeof previous.issuer === 'string' && issuerPattern.test(previous.issuer) &&
+      isDeepStrictEqual(previous.environment, next.environment);
+  } else {
+    lambdaFields.add('source_code_hash');
+    expectedChange = /^[A-Za-z0-9+/]{43}=$/.test(after?.source_code_hash ?? '') &&
+      typeof before?.source_code_hash === 'string' && before.source_code_hash !== after.source_code_hash;
+  }
+
+  if (!expectedChange ||
       before?.function_name !== 'zayvi-preview-merchant-registration' || after?.publish !== true ||
       typeof after.source_code_hash !== 'string' || !after.source_code_hash ||
-      !isDeepStrictEqual(previous.environment, next.environment) ||
       !isDeepStrictEqual(omitFields(before, lambdaFields), omitFields(after, lambdaFields)) ||
       hasUnknownValue(omitFields(lambdaUnknown, versionFields))) {
-    blocked.push('The merchant Lambda update must change only its issuer to the dedicated Preview merchant pool.');
+    blocked.push(updateIssuer
+      ? 'The merchant Lambda update must change only its issuer to the dedicated Preview merchant pool.'
+      : 'The merchant Lambda update must change only the code archive hash.');
   }
 
   const aliasFields = new Set(['function_version']);
@@ -104,15 +117,15 @@ function merchantBootstrap(item) {
 
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-issuer'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-issuer','merchant-code'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
   const blocked = [], notes = [];
   if (plan.errored || plan.complete === false) blocked.push('Incomplete or errored plan; do not use a targeted or deferred plan for this deployment.');
   const summary = changes.map(item => ({ address: item.address, actions: item.change.actions }));
-  if (scope === 'merchant-issuer') {
-    reviewMerchantIssuer(plan, changes, blocked);
+  if (scope === 'merchant-issuer' || scope === 'merchant-code') {
+    reviewMerchantLambdaUpdate(plan, changes, blocked, scope);
     return { changes: summary, blocked, notes };
   }
   for (const item of changes) {
@@ -163,7 +176,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-issuer'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-issuer', '--merchant-code'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);
