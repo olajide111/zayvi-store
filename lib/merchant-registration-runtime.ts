@@ -11,6 +11,7 @@ import { createOwnerAuthLimiter } from "./owner-rate-limit";
 import { createRemoteOwnerLimitStore, type OwnerLimitRequest } from "./owner-rate-limit-rpc";
 import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } from "./merchant-session-lifecycle-rpc";
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
+import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
 
 export type MerchantPrivateRequest = MerchantRegistrationRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest;
 type Dependencies = Pick<OwnerAuthHttpDependencies, "authorise"> & {
@@ -59,15 +60,17 @@ export function createPreviewMerchantRegistrationRuntime(input: Omit<OwnerRuntim
   return createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...dependencies, flow, limit, sessions });
 }
 
-/** Deployment composition. Verified provider and connection assurance remain mandatory. */
+/** Deployment composition. Verified provider assurance remains mandatory. */
 export function createPreviewMerchantRegistrationLambdaRuntime(
   input: Omit<OwnerRuntimeConfig, "binding">,
   lambda: { roleArn: string; functionArn: string },
-  dependencies: Omit<Dependencies, "invoke">,
+  dependencies: Omit<Dependencies, "invoke" | "identifyConnection">,
 ) {
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return createPreviewMerchantRegistrationRuntime(input);
   }
   const invoke = createMerchantLambdaTransport({ ...lambda, deployment: input.deployment });
-  return createPreviewMerchantRegistrationRuntime(input, { ...dependencies, invoke });
+  return createPreviewMerchantRegistrationRuntime(input, {
+    ...dependencies, invoke, identifyConnection: identifyMerchantPreviewConnection,
+  });
 }
