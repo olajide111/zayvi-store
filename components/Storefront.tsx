@@ -21,6 +21,7 @@ import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
+import defaultStyles from "./default-storefront.module.css";
 import ThemedShop from "@/components/themes/ThemedShop";
 import { themeCatalogue } from "@/lib/theme-catalogue";
 import type { resolveReleasedTheme } from "@/lib/released-theme";
@@ -430,12 +431,12 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} defaultDesign={defaultDesign} />
       </div>
 
-      <CategoryGrid onSelect={browseCategory} products={products} />
+      {(!defaultDesign || categories.length > 2) && <CategoryGrid onSelect={browseCategory} products={products} />}
 
-      <section ref={gridRef} aria-labelledby="catalogue-title" className="mx-auto max-w-[1280px] scroll-mt-36 px-4 pt-8 pb-16 sm:px-6">
+      <section ref={gridRef} aria-labelledby="catalogue-title" className={`mx-auto max-w-[1280px] scroll-mt-36 px-4 sm:px-6 ${defaultDesign ? "pt-5 pb-7" : "pt-8 pb-16"}`}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
           <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? "All products" : cat}</h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {(!defaultDesign || categories.length > 2 || cat !== "All") && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {categories.map((c) => (
               <button
                 key={c}
@@ -455,7 +456,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
                 {c}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
 
         <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -466,7 +467,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
               placeholder="Search products or product code"
               className="min-h-11 w-full rounded-lg border border-[#9eafa3] bg-white px-3 pl-9 text-base text-[#172a21]" />
           </label>
-          <label className="flex min-h-11 items-center gap-2 text-sm">Sort by<select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)} className="min-h-11 rounded-lg border border-[#cbd6c6] bg-white px-3"><option value="featured">Catalogue order</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label>
+          {(!defaultDesign || products.length > 1) && <label className="flex min-h-11 items-center gap-2 text-sm">Sort by<select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)} className="min-h-11 rounded-lg border border-[#cbd6c6] bg-white px-3"><option value="featured">Catalogue order</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label>}
           {!catalogueLoading && !catalogueError && (terms.length > 0 || cat !== "All") && (
             <p role="status" className="text-sm text-[#52635b]">{filtered.length} {filtered.length === 1 ? "product" : "products"}</p>
           )}
@@ -482,7 +483,8 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>
         ) : (
           <>
-            <div className={original.browseGrid}>
+            <div className={defaultDesign ? `${original.browseGrid} ${defaultStyles.browse}` : original.browseGrid}
+              data-single-product={defaultDesign && filtered.length === 1 ? "" : undefined}>
               {[...filtered].sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):0).map((p) => (
                 <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} />
               ))}

@@ -11,3 +11,11 @@
 .root[data-store-design=default] :is(.photo, .category img) { background: #eef1f5; }
 .root[data-store-design=default] .cardBottom button { background: #eef1f5; color: #2846c8; border-color: #dce0e9; }
 .root[data-store-design=default] :is(a,button,input,select):focus-visible { outline-color: var(--storefront-focus, #2846c8); }
+.root[data-store-design=default] .section { padding-block: clamp(24px, 3vw, 38px); }
+.root[data-store-design=default] .categories { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.browseGrid[data-single-product] .card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.browseGrid[data-single-product] .photo { aspect-ratio: auto; min-height: 170px; }
+.browseGrid[data-single-product] .photo img { height: clamp(170px, 24vw, 270px); padding: 12px; }
+.browseGrid[data-single-product] .cardInfo { align-self: center; padding: clamp(12px, 3vw, 36px); }
+.browseGrid[data-single-product] .cardBottom { margin-top: 8px; justify-content: flex-start; gap: 12px; }
+.browseGrid[data-single-product] .productName { font-size: clamp(16px, 2vw, 25px); }
