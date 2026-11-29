@@ -20,19 +20,24 @@ import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
+import ThemedShop from "@/components/themes/ThemedShop";
+import { themeCatalogue } from "@/lib/theme-catalogue";
+import type { resolveReleasedTheme } from "@/lib/released-theme";
 
 const STORE_COLOR = "#171714";
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
 
-export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false }: {
+export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false, releasedDesign }: {
   marketCode: ContentMarket;
   marketSettings: StorefrontMarketSettings;
   socialLinks: SocialLinks;
   defaultDesign?: boolean;
+  releasedDesign?: NonNullable<ReturnType<typeof resolveReleasedTheme>>;
 }) {
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [catalogueError, setCatalogueError] = useState("");
+  const [catalogueRetry, setCatalogueRetry] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [verifiedSubtotal, setVerifiedSubtotal] = useState<number | null>(null);
@@ -91,7 +96,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     return () => {
       cancelled = true;
     };
-  }, [marketCode]);
+  }, [marketCode, catalogueRetry]);
 
   useEffect(() => {
     try {
@@ -357,13 +362,44 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     };
   };
 
+  const draft = releasedDesign?.config.draft;
+
   return (
-    <div className={original.root} data-store-design={defaultDesign ? "default" : "original"} style={{minHeight:"100vh"}}>
+    <div className={original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
       <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-white ${defaultDesign ? "bg-[#1e2639]" : "bg-[#142e26]"}`}>
         <span className="py-1">Zayvi Store Preview</span>
         <MarketSwitcher market={marketCode} settings={marketSettings} />
       </div>
 
+      {releasedDesign && draft ? (
+        <ThemedShop
+          key={releasedDesign.releaseId}
+          theme={releasedDesign.theme}
+          market={marketCode}
+          brand={draft.brand}
+          headline={draft.headline}
+          font={draft.font}
+          motion={draft.motion}
+          palette={draft.palette}
+          colourInput={draft.colours}
+          view="home"
+          source="store"
+          shopping={{
+            products: themeCatalogue({ products, market: marketCode, currency: marketCode === "NG" ? "NGN" : "GBP" }),
+            loading: catalogueLoading,
+            error: catalogueError,
+            retry: () => setCatalogueRetry(value => value + 1),
+            cartCount,
+            openCart: () => setCartOpen(true),
+            selectProduct: id => {
+              const product = products.find(item => item.id === id);
+              if (!product) return;
+              if (product.colors.length || product.sizes.length) setQv(product);
+              else addToCart(product);
+            },
+          }}
+        />
+      ) : <>
       <Header
         market={marketCode}
         categories={categories.filter(c=>c!=="All")}
@@ -466,6 +502,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
       <Newsletter market={marketCode} />
       <Footer market={marketCode} socialLinks={socialLinks} onShopAll={() => browseCategory("All")} />
+      </>}
 
       <CartDrawer
         cart={cart}
