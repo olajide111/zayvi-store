@@ -10,6 +10,9 @@ import {HAMMY_BAG_KEY,readHammyBag} from '../lib/hammy-shopping';
 import {defaultStoreHref} from '../lib/default-store-navigation';
 import DefaultStoreShop from '../components/pilots/DefaultStoreShop';
 import {adminGroups} from '../components/admin/admin-navigation';
+import BestSellers from '../components/BestSellers';
+import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
+import type {StorefrontProduct} from '../lib/storefront-products';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
@@ -37,4 +40,33 @@ test('the dashboard opens Default Store and both design routes exist independent
   assert.doesNotMatch(readFileSync(file,'utf8'),/from ['"][^'"]*hammy|require\(['"][^'"]*hammy/);
  }
  const workspace=readFileSync('components/admin/AdminWorkspace.tsx','utf8');assert.match(workspace,/\/pilots\/default\/preview/);assert.match(workspace,/\/pilots\/default\/demo/);
+});
+
+test('sparse Default Store Preview fills open display slots without adding purchasable products', () => {
+ const item: StorefrontProduct = {
+  id: 'live-product', canonicalCode: 'LIVE-001', slug: 'catalogue-item', name: 'Catalogue item',
+  image: '/test-product.webp', price: 5000, currency: 'NGN', marketCode: 'NG',
+  category: 'Travel', emoji: '', desc: '', longDesc: '', features: [], colors: [], sizes: [],
+  status: 'active', lifecycleStatus: 'active', publicationStatus: 'published', availabilityStatus: 'available',
+ };
+ const noop = () => {};
+ const collection = (products: StorefrontProduct[], defaultDesign: boolean) =>
+  renderToStaticMarkup(<BestSellers products={products} onView={noop} onAdd={noop} defaultDesign={defaultDesign} />);
+ const sparse = collection([item], true);
+ const samples = [...sparse.matchAll(/<article[^>]*data-preview-placeholder[^>]*>(.*?)<\/article>/g)];
+ assert.equal(samples.length, 3);
+ assert.equal((sparse.match(/Add to preview cart:/g) ?? []).length, 1);
+ for (const [, sample] of samples) {
+  assert.match(sample, /Sample display/);
+  assert.doesNotMatch(sample, /<(a|button)\b|NGN|GBP|₦|£/);
+ }
+ const moreProducts = Array.from({length: 4}, (_, index) => ({...item, id: `live-product-${index}`}));
+ assert.equal((collection(moreProducts.slice(0, 2), true).match(/data-preview-placeholder/g) ?? []).length, 2);
+ assert.doesNotMatch(collection(moreProducts, true), /data-preview-placeholder/);
+ assert.doesNotMatch(collection([item], false), /data-preview-placeholder/);
+ assert.equal(collection([], true), '');
+
+ const hero = renderToStaticMarkup(<DefaultStorefrontHero products={[item]} loading={false} onShopAll={noop} />);
+ assert.match(hero, /Sample image/);
+ assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
 });

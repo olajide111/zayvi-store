@@ -50,6 +50,23 @@
 
 .loading { padding: 36px; background: #eef1f5; color: #51596c; }
 
+.sampleFeature img { object-fit: cover; }
+.collectionGrid .sampleCard img { object-fit: cover; padding: 0; }
+.sampleCard:hover img { transform: none; }
+.sampleLabel {
+  padding: 12px 16px;
+  color: #51596c;
+  font-size: 13px;
+}
+
+@media (min-width: 881px) {
+  .collectionGrid.collectionGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 880px) {
+  .collectionGrid.collectionGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 640px) {
   .hero { grid-template-columns: 1fr; gap: 24px; padding-bottom: 36px; }
   .feature span { padding: 8px; font-size: 12px; }
