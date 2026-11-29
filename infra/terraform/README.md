@@ -100,6 +100,8 @@ aws cognito-idp create-managed-login-branding --region eu-west-2 \
   --query 'ManagedLoginBranding.ManagedLoginBrandingId' --output text
 ```
 
+Rerun the read-only merchant preflight after assigning the style. Its report checks for an Essentials or Plus pool, an active v2 domain on that pool and a style for the selected app client. The read session needs `cognito-idp:DescribeUserPoolDomain` and `cognito-idp:DescribeManagedLoginBrandingByClient` in addition to the existing preflight permissions. A failed check can mean the setting is missing or the current AWS session cannot read it.
+
 Verify that the hosted merchant login renders, then test whether this pool returns [Cognito's signed authenticator MFA claims](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-step-up-authentication.html) after the first completed signup and a returning login. The tier, domain and style changes leave the app's merchant routes disabled. Verify current-session revocation and store onboarding when connecting the web runtime.
 
 ## Private merchant registration

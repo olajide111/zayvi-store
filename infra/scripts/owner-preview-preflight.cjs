@@ -2,7 +2,7 @@
 // Read-only metadata inspection. Never provisions, changes configuration or prints secret values.
 const {execFileSync}=require('node:child_process');
 const ACCOUNT='001961766018',REGION='eu-west-2';
-const READS=new Set(['sts get-caller-identity','cognito-idp list-user-pools','cognito-idp list-user-pool-clients','cognito-idp describe-user-pool','cognito-idp describe-user-pool-client','cognito-idp get-user-pool-mfa-config','lambda get-function-configuration']);
+const READS=new Set(['sts get-caller-identity','cognito-idp list-user-pools','cognito-idp list-user-pool-clients','cognito-idp describe-user-pool','cognito-idp describe-user-pool-client','cognito-idp get-user-pool-mfa-config','cognito-idp describe-user-pool-domain','cognito-idp describe-managed-login-branding-by-client','lambda get-function-configuration']);
 function aws(service,operation,args=[]){
  if(!READS.has(`${service} ${operation}`))throw new Error('Only approved metadata reads are supported.');
  try{return JSON.parse(execFileSync('aws',[service,operation,...args,'--region',REGION,'--output','json','--no-cli-pager'],{encoding:'utf8',timeout:20000,maxBuffer:2*1024*1024,stdio:['ignore','pipe','pipe'],env:{...process.env,AWS_REGION:REGION,AWS_DEFAULT_REGION:REGION,AWS_PAGER:'',AWS_CLI_AUTO_PROMPT:'off'}}));}
@@ -35,7 +35,10 @@ function lifetime(client,name){
  if(value===undefined)return 3600;
  return typeof value==='number'&&Number.isInteger(value)&&value>0&&factor?value*factor:NaN;
 }
-function inspect(input,pool,client,mfa,discovery,lambda){
+function hostedPrefix(domain){
+ return typeof domain==='string'&&/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domain)?domain:null;
+}
+function inspect(input,pool,client,mfa,discovery,lambda,managedLogin){
  const checks=[];const check=(id,pass,message)=>checks.push({id,passed:pass===true,message});
  const poolArn=`arn:aws:cognito-idp:${REGION}:${ACCOUNT}:userpool/${input.poolId}`;
  check('pool_identity',pool.Id===input.poolId&&pool.Arn===poolArn,'Pool must belong to the selected Preview account and London region.');
@@ -67,11 +70,20 @@ function inspect(input,pool,client,mfa,discovery,lambda){
  }else{
   check('controlled_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===true,'Initial owner access must use controlled provisioning, not open self-signup.');
  }
- const domain=typeof pool.Domain==='string'&&/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(pool.Domain)?`https://${pool.Domain}.auth.${REGION}.amazoncognito.com`:null;
+ const prefix=hostedPrefix(pool.Domain);
+ const domain=prefix?`https://${prefix}.auth.${REGION}.amazoncognito.com`:null;
  const issuer=`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}`;
  check('hosted_domain',!!domain,'Current login implementation requires a Cognito London prefix domain.');
  check('discovery',!!domain&&discovery?.issuer===issuer&&discovery.authorization_endpoint===`${domain}/oauth2/authorize`&&discovery.token_endpoint===`${domain}/oauth2/token`&&discovery.jwks_uri===`${issuer}/.well-known/jwks.json`,'Observed OIDC metadata must match the issuer, JWKS and domain used by the current verifier.');
  if(input.merchant){
+  check('merchant_pool_tier',['ESSENTIALS','PLUS'].includes(pool.UserPoolTier),'Managed login requires the merchant pool to use Essentials or Plus.');
+  check('merchant_managed_login',!!domain&&managedLogin?.domain?.UserPoolId===input.poolId&&
+   managedLogin.domain.ManagedLoginVersion===2&&managedLogin.domain.Status==='ACTIVE',managedLogin?.domain
+    ?'The selected merchant pool must own an active managed-login v2 domain.'
+    :'Domain metadata unavailable. Check the selected domain and cognito-idp:DescribeUserPoolDomain access.');
+  check('merchant_login_branding',managedLogin?.branding?.hasStyle===true,managedLogin?.branding
+    ?'The exact merchant app client must have a managed-login style.'
+    :'Style metadata unavailable. Check whether the app client has a style and whether this session can call cognito-idp:DescribeManagedLoginBrandingByClient.');
   check('userinfo_endpoint',!!domain&&discovery?.userinfo_endpoint===`${domain}/oauth2/userInfo`,'The published userInfo endpoint must match the pinned merchant login domain.');
  }
  return {account:ACCOUNT,region:REGION,poolId:input.poolId,clientId:input.clientId,origin:input.origin,
@@ -79,6 +91,7 @@ function inspect(input,pool,client,mfa,discovery,lambda){
   databaseLambdaInVpc:Array.isArray(lambda?.VpcConfig?.SubnetIds)?lambda.VpcConfig.SubnetIds.length>0:null,
   pending:['Review public token/JWKS connectivity and the typed private-database boundary. Cognito PrivateLink does not support hosted OAuth domain endpoints.','Implement and verify current provider revocation/MFA assurance and a durable limiter. Pool MFA settings alone are not evidence of a completed MFA challenge.','Review/apply the new database migrations, provision the exact owner membership and mount/guard the owner routes.','Complete live browser, provider-outage and RDS role/locking checks.'],
   ...(input.merchant?{pending:[
+   'Confirm the hosted screen and signed authenticator MFA evidence on both signup and returning sign-in.',
    'Confirm merchant SQL checksums and registrar permissions on Preview RDS.',
    'Connect the trusted hosting and Cognito assurance adapters, then test signup, MFA, sign-in and onboarding end to end.',
   ]}:{}),
@@ -105,7 +118,19 @@ async function run(argv,{read=aws,discover=publicDiscovery}={}){
   lambda=await read('lambda','get-function-configuration',[...target,'--query',projection]);
  }catch{/* unavailable metadata remains unknown */}
  const discovery=await discover(`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}/.well-known/openid-configuration`);
- return inspect(input,pool,client,mfa,discovery,lambda);
+ const managedLogin={};
+ const prefix=hostedPrefix(pool.Domain);
+ if(input.merchant&&prefix){
+  try{
+   managedLogin.domain=(await read('cognito-idp','describe-user-pool-domain',['--domain',prefix,
+    '--query','DomainDescription.{UserPoolId:UserPoolId,ManagedLoginVersion:ManagedLoginVersion,Status:Status}']));
+  }catch{/* Missing or unreadable configuration fails the matching check. */}
+  try{
+   managedLogin.branding=await read('cognito-idp','describe-managed-login-branding-by-client',['--user-pool-id',input.poolId,
+    '--client-id',input.clientId,'--query','{hasStyle:ManagedLoginBranding.ManagedLoginBrandingId != `null`}']);
+  }catch{/* Missing or unreadable configuration fails the matching check. */}
+ }
+ return inspect(input,pool,client,mfa,discovery,lambda,managedLogin);
 }
 module.exports={run,inspect,options};
 if(require.main===module)run(process.argv.slice(2)).then(report=>{
