@@ -10,4 +10,4 @@
 .root[data-store-design=default] :is(.card, .category) { border-color: #dce0e9; border-radius: 0; }
 .root[data-store-design=default] :is(.photo, .category img) { background: #eef1f5; }
 .root[data-store-design=default] .cardBottom button { background: #eef1f5; color: #2846c8; border-color: #dce0e9; }
-.root[data-store-design=default] :is(a,button,input,select):focus-visible { outline-color: #2846c8; }
+.root[data-store-design=default] :is(a,button,input,select):focus-visible { outline-color: var(--storefront-focus, #2846c8); }

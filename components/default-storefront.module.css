@@ -50,6 +50,88 @@
 
 .loading { padding: 36px; background: #eef1f5; color: #51596c; }
 
+.campaign {
+  --storefront-focus: #fff;
+  background: #2846c8;
+  color: #fff;
+}
+
+.campaignInner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  max-width: 1280px;
+  padding: clamp(36px, 6vw, 72px) clamp(20px, 4vw, 56px);
+  margin: 0 auto;
+}
+
+.campaign h2 {
+  font-size: clamp(36px, 5vw, 68px);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -.06em;
+}
+
+.campaign h2 em { font: italic 400 1em Georgia, serif; }
+
+.campaignShop {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  padding: 0 18px;
+  margin-top: 24px;
+  background: #fff;
+  color: #223baf;
+  font-weight: 650;
+}
+
+.campaignProduct {
+  display: block;
+  overflow: hidden;
+  background: #f2f4f9;
+  color: #1e2639;
+  border-radius: 120px 0 0 0;
+}
+
+.campaignProduct img {
+  display: block;
+  width: 100%;
+  height: clamp(180px, 28vw, 330px);
+  padding: 20px;
+  object-fit: contain;
+}
+
+.campaignProduct span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  font-size: 14px;
+}
+
+.darkFooter {
+  --storefront-focus: #fff;
+  --footer-background: #1e2639;
+  --footer-heading: #fff;
+  --footer-link: #e1e5ee;
+  --footer-border: #465169;
+  --footer-copyright: #c7cedc;
+  margin-top: clamp(28px, 4vw, 56px);
+}
+
+.footerBrand {
+  display: inline-block;
+  margin-bottom: 16px;
+  color: #fff;
+  font-size: clamp(36px, 4.8vw, 54px);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: -.07em;
+}
+
 .sampleFeature img { object-fit: cover; }
 .collectionGrid .sampleCard img { object-fit: cover; padding: 0; }
 .sampleCard:hover img { transform: none; }
