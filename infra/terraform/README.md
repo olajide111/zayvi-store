@@ -83,7 +83,7 @@ From the repository root, build and review the initial full Preview plan:
 bash infra/scripts/preview-plan.sh --merchant-registration
 ```
 
-The initial scope accepts only the new merchant resources. Confirm the existing Cognito, commerce, database and notification resources have no planned changes. This infrastructure does not apply the registration SQL proposals, change the Cognito signup policy or enable routes. If rotating the proof key later, coordinate the web configuration and Lambda version rollout because existing Lambda instances cache the key for their lifetime.
+The scope accepts only creation of missing dedicated merchant resources. If an apply stops partway, preserve the existing state and generate a fresh plan. The review accepts the dedicated resources already in state only when they have no planned changes. Confirm the existing Cognito, commerce, database and notification resources have no planned changes. This infrastructure does not apply the registration SQL proposals, change the Cognito signup policy or enable routes. If rotating the proof key later, coordinate the web configuration and Lambda version rollout because existing Lambda instances cache the key for their lifetime.
 
 ### Switch an existing merchant Lambda to the signup pool
 

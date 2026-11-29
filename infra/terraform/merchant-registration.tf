@@ -94,9 +94,12 @@ resource "aws_vpc_endpoint" "merchant_proof" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { AWS = aws_iam_role.merchant_registration[each.key].arn }
+      Principal = "*"
       Action    = "secretsmanager:GetSecretValue"
       Resource  = each.value.proof_secret_arn
+      Condition = {
+        ArnEquals = { "aws:PrincipalArn" = aws_iam_role.merchant_registration[each.key].arn }
+      }
     }]
   })
 }

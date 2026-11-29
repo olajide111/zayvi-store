@@ -177,7 +177,7 @@ function review(plan,scope='general') {
     if (merchantBootstrap(item)) blocked.push(`${item.address}: use the separate merchant-db-bootstrap scope review`);
     if (scope === 'merchant-registration') {
       if (merchantResources.get(item.address) !== item.type || actions.length !== 1 || actions[0] !== 'create') {
-        blocked.push(`${item.address}: initial merchant registration permits only dedicated Preview resource creation`);
+        blocked.push(`${item.address}: merchant registration permits only creation of missing dedicated Preview resources`);
       }
       continue;
     }
@@ -199,8 +199,15 @@ function review(plan,scope='general') {
     if (migration) notes.push('The checksum-protected database bootstrap will run; review its package and migration ledger before apply.');
   }
   if(identityResources&&(changes.length!==4||[...identityResources.keys()].some(address=>!changes.some(item=>item.address===address))))blocked.push('Expected exactly four Preview Cognito resources; inspect any missing or extra changes.');
-  if (scope === 'merchant-registration' && [...merchantResources.keys()].some(address => !changes.some(item => item.address === address))) {
-    blocked.push('The initial merchant registration plan must include every dedicated Preview resource.');
+  if (scope === 'merchant-registration') {
+    const planned = new Map(resources.filter(item => item.mode === 'managed').map(item => [item.address, item]));
+    for (const [address, type] of merchantResources) {
+      const item = planned.get(address);
+      const action = item?.change.actions.join('/');
+      if (item?.type !== type || !['create', 'no-op'].includes(action) || item?.previous_address || item?.change.importing) {
+        blocked.push(`${address}: expected a dedicated resource to be created or already present without changes`);
+      }
+    }
   }
   if (scope === 'merchant-db-bootstrap' && !changes.some(merchantBootstrap)) {
     blocked.push('Expected the explicit merchant database bootstrap invocation.');
