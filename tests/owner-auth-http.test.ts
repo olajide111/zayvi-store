@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {createMerchantRegistrationHandlers,createOwnerAuthHandlers,MERCHANT_REGISTRATION_COOKIE,MERCHANT_REGISTRATION_START,MERCHANT_SESSION_COOKIE,OWNER_BINDING_COOKIE,OWNER_SESSION_COOKIE,type OwnerAuthHttpDependencies} from '../lib/owner-auth-http';
 import {createMerchantRegistrationFlow,createOwnerLogin,MERCHANT_REGISTRATION_CALLBACK} from '../lib/owner-login';
 import {createEncryptedOwnerLoginAttempts} from '../lib/owner-login-attempts';
+import {GET as registrationCallbackRoute} from '../app/api/owner/registration/callback/route';
+import {GET as signInCallbackRoute} from '../app/api/merchant/auth/callback/route';
 const origin='https://preview.zayvi.store',binding='b'.repeat(43),session='s'.repeat(43);
 function fixture(){
  const calls:string[]=[];let revoked=false,denied=false,limited=false;
@@ -13,6 +15,36 @@ function fixture(){
  return {handlers:createOwnerAuthHandlers({origin,enabled:true,context:HAMMY_OWNER_LOGIN_CONTEXT},deps),calls,deny(){denied=true;},limit(){limited=true;}};
 }
 const post=(path:string,requestOrigin=origin)=>new Request(`${origin}${path}`,{method:'POST',headers:{origin:requestOrigin,cookie:`${OWNER_SESSION_COOKIE}=${session}`}});
+test('mounted merchant callbacks are unavailable on Preview and hidden on other deployments', async context => {
+  const previousVercel = process.env.VERCEL;
+  const previousEnvironment = process.env.VERCEL_ENV;
+  context.after(() => {
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousEnvironment === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousEnvironment;
+  });
+
+  process.env.VERCEL = '1';
+  for (const [route, path] of [
+    [registrationCallbackRoute, MERCHANT_REGISTRATION_CALLBACK],
+    [signInCallbackRoute, '/api/merchant/auth/callback'],
+  ] as const) {
+    process.env.VERCEL_ENV = 'preview';
+    const callback = new Request(`${origin}${path}?code=private-code&state=private-state`);
+    const preview = await route(callback);
+    assert.equal(preview.status, 503);
+    assert.equal(preview.headers.get('cache-control'), 'no-store');
+    assert.equal(preview.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(preview.headers.get('set-cookie'), null);
+    assert.equal(preview.headers.get('location'), null);
+    assert.doesNotMatch(await preview.text(), /private-code|private-state/);
+    assert.equal((await route(new Request(`https://example.com${path}`))).status, 404);
+
+    process.env.VERCEL_ENV = 'production';
+    assert.equal((await route(callback)).status, 404);
+  }
+});
 test('owner HTTP is disabled unless explicitly configured',async()=>{
  const handlers=createOwnerAuthHandlers({origin,context:HAMMY_OWNER_LOGIN_CONTEXT});const response=await handlers.start(post('/api/owner/auth/start'));assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store');assert(!response.headers.has('set-cookie'));
 });
