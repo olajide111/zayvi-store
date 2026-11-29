@@ -19,14 +19,16 @@ import CartDrawer, { type CartItem } from "@/components/CartDrawer";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
+import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 
 const STORE_COLOR = "#171714";
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
 
-export default function Storefront({ marketCode, marketSettings, socialLinks }: {
+export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false }: {
   marketCode: ContentMarket;
   marketSettings: StorefrontMarketSettings;
   socialLinks: SocialLinks;
+  defaultDesign?: boolean;
 }) {
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [catalogueLoading, setCatalogueLoading] = useState(true);
@@ -356,8 +358,8 @@ export default function Storefront({ marketCode, marketSettings, socialLinks }: 
   };
 
   return (
-    <div className={original.root} style={{minHeight:"100vh"}}>
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#142e26] px-3 py-1 text-xs text-white">
+    <div className={original.root} data-store-design={defaultDesign ? "default" : "original"} style={{minHeight:"100vh"}}>
+      <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-white ${defaultDesign ? "bg-[#1e2639]" : "bg-[#142e26]"}`}>
         <span className="py-1">Zayvi Store Preview</span>
         <MarketSwitcher market={marketCode} settings={marketSettings} />
       </div>
@@ -374,17 +376,21 @@ export default function Storefront({ marketCode, marketSettings, socialLinks }: 
         scrolled={scrolled}
       />
 
-      <Hero
+      {defaultDesign ? <DefaultStorefrontHero
+        products={products}
+        loading={catalogueLoading}
+        onShopAll={() => browseCategory("All")}
+      /> : <Hero
         products={products}
         loading={catalogueLoading}
         onShopAll={() => browseCategory("All")}
         onBestSellers={scrollToBest}
-      />
+      />}
 
       <TrustBar market={marketCode} />
 
       <div ref={bestRef} className="scroll-mt-36">
-        <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} />
+        <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} defaultDesign={defaultDesign} />
       </div>
 
       <CategoryGrid onSelect={browseCategory} products={products} />
