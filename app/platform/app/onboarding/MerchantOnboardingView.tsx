@@ -5,7 +5,7 @@ import styles from "../../platform.module.css";
 
 type Props =
   | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never }
-  | { store?: never; failedAction?: "signup" | "sign in" };
+  | { store?: never; failedAction?: "signup" | "sign in" | "unavailable" };
 
 export default function MerchantOnboardingView({ store, failedAction }: Props) {
   return (
@@ -19,7 +19,9 @@ export default function MerchantOnboardingView({ store, failedAction }: Props) {
       </p>
       {failedAction && (
         <p className={styles.onboardingNotice} role="alert">
-          We couldn’t complete {failedAction === "signup" ? "signup" : "sign-in"}. You can still review your store brief below.
+          {failedAction === "unavailable"
+            ? "Merchant account access is currently unavailable in Preview."
+            : `We couldn’t complete ${failedAction === "signup" ? "signup" : "sign-in"}.`} You can still review your store brief below.
         </p>
       )}
       <div className={styles.onboardingGrid}>

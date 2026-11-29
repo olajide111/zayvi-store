@@ -39,10 +39,20 @@ test('mounted merchant callbacks are unavailable on Preview and hidden on other 
     assert.equal(preview.headers.get('set-cookie'), null);
     assert.equal(preview.headers.get('location'), null);
     assert.doesNotMatch(await preview.text(), /private-code|private-state/);
+
+    const browser = new Request(callback, { headers: { 'sec-fetch-mode': 'navigate' } });
+    const recovery = await route(browser);
+    assert.equal(recovery.status, 303);
+    assert.equal(recovery.headers.get('location'), origin + '/platform/app/onboarding?error=merchant_unavailable');
+    assert.equal(recovery.headers.get('cache-control'), 'no-store');
+    assert.equal(recovery.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(recovery.headers.get('set-cookie'), null);
+    assert.equal(await recovery.text(), '');
     assert.equal((await route(new Request(`https://example.com${path}`))).status, 404);
 
     process.env.VERCEL_ENV = 'production';
     assert.equal((await route(callback)).status, 404);
+    assert.equal((await route(browser)).status, 404);
   }
 });
 test('owner HTTP is disabled unless explicitly configured',async()=>{

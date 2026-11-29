@@ -25,9 +25,23 @@ function previewOnly(handler: (request: Request) => Promise<Response>) {
   };
 }
 
+function withBrowserRecovery(handler: (request: Request) => Promise<Response>) {
+  return previewOnly(async (request) => {
+    const response = await handler(request);
+    if (response.status !== 503 || request.headers.get("sec-fetch-mode") !== "navigate") {
+      return response;
+    }
+
+    const headers = new Headers(response.headers);
+    headers.delete("content-type");
+    headers.set("Location", origin + onboardingPath + "?error=merchant_unavailable");
+    return new Response(null, { status: 303, headers });
+  });
+}
+
 export const merchantRegistrationStart = previewOnly(registration.start);
-export const merchantRegistrationCallback = previewOnly(registration.callback);
+export const merchantRegistrationCallback = withBrowserRecovery(registration.callback);
 export const merchantSignInStart = previewOnly(signIn.start);
-export const merchantSignInCallback = previewOnly(signIn.callback);
+export const merchantSignInCallback = withBrowserRecovery(signIn.callback);
 export const merchantSignInStatus = previewOnly(signIn.status);
 export const merchantSignInLogout = previewOnly(signIn.logout);

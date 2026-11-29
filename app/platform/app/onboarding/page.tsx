@@ -13,6 +13,7 @@ export default async function MerchantOnboardingPage({
 }) {
   const { error } = await searchParams;
   const failedAction = error === "registration_failed" ? "signup" :
-    error === "merchant_sign_in_failed" ? "sign in" : undefined;
+    error === "merchant_sign_in_failed" ? "sign in" :
+    error === "merchant_unavailable" ? "unavailable" : undefined;
   return <MerchantOnboardingView failedAction={failedAction} />;
 }
