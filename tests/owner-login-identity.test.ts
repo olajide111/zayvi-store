@@ -44,6 +44,27 @@ test('MFA-looking token claims cannot replace trusted active-session assurance',
 
 const verifiedEmail = { email: "merchant@example.test", email_verified: true };
 
+test("managed Cognito authenticator MFA requires matching signed level-four token claims", async () => {
+  const levelFour = { acr: "urn:cognito:loa:4", amr: ["pwd", "otp", "mfa"] };
+  const assurance = createCognitoLoginAssurance("zayvi-preview", async (_session, _pair, evidence) => ({
+    active: true,
+    mfaVerified: evidence.authenticatorMfa,
+  }), async () => Response.json({ sub: subject }));
+  const verify = createMerchantRegistrationIdentityVerifier(config, assurance, resolver);
+
+  for (const claims of [
+    {},
+    { ...levelFour, acr: "urn:cognito:loa:1" },
+    { ...levelFour, amr: ["pwd", "email_otp", "mfa"] },
+    { ...levelFour, amr: ["pwd", "otp", "mfa", "fed"] },
+  ]) {
+    await assert.rejects(verify(await tokens({ ...verifiedEmail, ...claims }, levelFour), nonce));
+    await assert.rejects(verify(await tokens({ ...verifiedEmail, ...levelFour }, claims), nonce));
+  }
+  await assert.rejects(verify(await tokens({ ...verifiedEmail, ...levelFour }, levelFour, true), nonce));
+  assert.equal((await verify(await tokens({ ...verifiedEmail, ...levelFour }, levelFour), nonce)).identity.mfaVerified, true);
+});
+
 test("only a signed, verified email from the matched ID token can register", async () => {
   let assuranceChecks = 0;
   const verify = createMerchantRegistrationIdentityVerifier(config, async () => {

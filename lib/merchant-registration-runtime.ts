@@ -102,7 +102,7 @@ export function createPreviewMerchantRegistrationRuntime(
 export function createPreviewMerchantRegistrationLambdaRuntime(
   input: Omit<OwnerRuntimeConfig, "binding">,
   lambda: { roleArn: string; functionArn: string },
-  dependencies: Omit<Dependencies, "invoke" | "identifyConnection">,
+  dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance">,
 ) {
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return createPreviewMerchantRegistrationRuntime(input);
@@ -110,6 +110,9 @@ export function createPreviewMerchantRegistrationLambdaRuntime(
   const invoke = createMerchantLambdaTransport({ ...lambda, deployment: input.deployment });
   return createPreviewMerchantRegistrationRuntime(input, {
     ...dependencies, invoke, identifyConnection: identifyMerchantPreviewConnection,
-    verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, dependencies.verifyLoginAssurance),
+    verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, async (_session, _tokens, evidence) => ({
+      active: true, // The adapter has just checked the access token against Cognito userInfo.
+      mfaVerified: evidence.authenticatorMfa,
+    })),
   });
 }

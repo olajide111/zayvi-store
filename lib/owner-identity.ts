@@ -1,6 +1,6 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
 import type {OwnerLoginTokens} from './owner-login';
-import {createRemoteJWKSet,jwtVerify,type JWTVerifyGetKey} from 'jose';
+import {createRemoteJWKSet,jwtVerify,type JWTPayload,type JWTVerifyGetKey} from 'jose';
 import {TenantAccessError,type IdentityProviderAdapter} from './tenant-access';
 
 export type VerifiedOwnerSession = {
@@ -23,6 +23,13 @@ export type OwnerSessionVerifier = (session: VerifiedOwnerSession) => Promise<{
 }>;
 const userSubject=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const denied=()=>new TenantAccessError('UNAUTHENTICATED','A verified owner sign-in is required.');
+
+function hasCognitoAuthenticatorMfa(payload: JWTPayload) {
+  const methods = payload.amr;
+  return payload.acr === 'urn:cognito:loa:4' && Array.isArray(methods) &&
+    methods.includes('pwd') && methods.includes('otp') && methods.includes('mfa') &&
+    !methods.includes('fed');
+}
 /**
  * Prepared Cognito access-token adapter. Creating it provisions no AWS resources
  * and does not replace the existing admin session. Session revocation/assurance
@@ -65,7 +72,8 @@ function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKeys?: JWT
             (!audience&&payload.aud!==undefined)||typeof payload.scope!=='string')throw denied();
         const granted=new Set(payload.scope.split(/\s+/));
         if (!scopes.every(scope=>granted.has(scope)))throw denied();
-        return {session:{issuer,subject:payload.sub,tokenId:payload.jti,sessionId:payload.origin_jti,authenticationTime:payload.auth_time},expiresAt:payload.exp};
+        return {session:{issuer,subject:payload.sub,tokenId:payload.jti,sessionId:payload.origin_jti,authenticationTime:payload.auth_time},
+          expiresAt:payload.exp,authenticatorMfa:hasCognitoAuthenticatorMfa(payload)};
       } catch {
         // Never expose raw JWTs, library diagnostics or provider responses.
         throw denied();
@@ -94,7 +102,7 @@ function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKeys?: JWT
         const email = typeof payload.email === 'string' && payload.email.length <= 254 &&
           /^[^\s@]+@[^\s@]+$/.test(payload.email) && payload.email_verified === true
           ? payload.email : null;
-        return {expiresAt:payload.exp,email};
+        return {expiresAt:payload.exp,email,authenticatorMfa:hasCognitoAuthenticatorMfa(payload)};
       }catch{throw denied();}
     },
   };
@@ -120,7 +128,8 @@ export type VerifiedOwnerLogin = {
   expiresAt:number;
 };
 type LoginAssuranceVerifier = (session:VerifiedOwnerSession,
-  tokens:Pick<OwnerLoginTokens,'accessToken'|'idToken'>)=>Promise<{active:boolean;mfaVerified:boolean}>;
+  tokens:Pick<OwnerLoginTokens,'accessToken'|'idToken'>,
+  evidence:Readonly<{authenticatorMfa:boolean}>)=>Promise<{active:boolean;mfaVerified:boolean}>;
 
 function createLoginTokenVerifier(config:OwnerIdentityConfig,verifySession:LoginAssuranceVerifier,trustedKeys?:JWTVerifyGetKey){
   if(typeof verifySession!=='function')throw new Error('Owner session verification is required.');
@@ -131,7 +140,8 @@ function createLoginTokenVerifier(config:OwnerIdentityConfig,verifySession:Login
       const id=await verifier.verifyIdToken(tokens.idToken,nonce,tokens.accessToken,access.session);
       const expiresAt=Math.min(access.expiresAt,id.expiresAt);
       if(expiresAt<=Math.floor(Date.now()/1000)||(requireEmail&&id.email===null))throw denied();
-      const assurance=await verifySession({...access.session},{accessToken:tokens.accessToken,idToken:tokens.idToken});
+      const assurance=await verifySession({...access.session},{accessToken:tokens.accessToken,idToken:tokens.idToken},
+        {authenticatorMfa:access.authenticatorMfa&&id.authenticatorMfa});
       if(assurance.active!==true||assurance.mfaVerified!==true)throw denied();
       const login:VerifiedOwnerLogin={
         identity:{issuer:access.session.issuer,subject:access.session.subject,authenticationTime:access.session.authenticationTime,mfaVerified:true},

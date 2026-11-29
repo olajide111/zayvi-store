@@ -36,7 +36,7 @@ export function createCognitoLoginAssurance(
   if (typeof verifyMfaAssurance !== "function") throw new Error("Verified Cognito MFA assurance is required.");
   const endpoint = cognitoHostedOrigin(domainPrefix) + "/oauth2/userInfo";
 
-  return async (session, tokens) => {
+  return async (session, tokens, evidence) => {
     try {
       const response = await fetcher(endpoint, {
         method: "GET",
@@ -52,7 +52,7 @@ export function createCognitoLoginAssurance(
 
       const user = await readUserInfo(response);
       if (user?.sub !== session.subject) return denied;
-      const assurance = await verifyMfaAssurance(session, tokens);
+      const assurance = await verifyMfaAssurance(session, tokens, evidence);
       return { active: assurance.active === true, mfaVerified: assurance.mfaVerified === true };
     } catch {
       return denied;
