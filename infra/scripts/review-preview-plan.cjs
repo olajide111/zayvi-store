@@ -140,6 +140,50 @@ function reviewMerchantCallbacks(plan, changes, blocked) {
   }
 }
 
+function reviewMerchantManagedLogin(plan, resources, changes, blocked) {
+  const poolType = 'aws_cognito_user_pool';
+  const domainType = 'aws_cognito_user_pool_domain';
+  const addresses = new Map([
+    [poolType, `${poolType}.preview_merchants[0]`],
+    [domainType, `${domainType}.preview_merchants[0]`],
+  ]);
+  if (!changes.length || changes.some(item =>
+    item.address !== addresses.get(item.type) || item.change.actions.join('/') !== 'update')) {
+    blocked.push('Expected only in-place updates to the existing Preview merchant pool and domain.');
+    return;
+  }
+
+  const identity = plan.planned_values?.outputs?.preview_merchant_identity?.value;
+  const pool = resources.find(item => item.address === addresses.get(poolType));
+  const domain = resources.find(item => item.address === addresses.get(domainType));
+  const poolId = pool?.change.before?.id;
+  const domainPrefix = domain?.change.before?.domain;
+  if (!/^eu-west-2_[A-Za-z0-9]+$/.test(poolId ?? '') ||
+      pool.change.before.name !== 'zayvi-preview-merchants' ||
+      !domainPrefix || domain.change.before.user_pool_id !== poolId ||
+      identity?.user_pool_id !== poolId || identity?.domain_prefix !== domainPrefix ||
+      identity?.origin !== 'https://preview.zayvi.store') {
+    blocked.push('The planned pool and domain must match the existing Preview merchant identity.');
+    return;
+  }
+
+  for (const [item, type, field, oldValue, newValue] of [
+    [pool, poolType, 'user_pool_tier', 'LITE', 'ESSENTIALS'],
+    [domain, domainType, 'managed_login_version', 1, 2],
+  ]) {
+    const { actions, before, after, after_unknown: unknown, importing } = item.change;
+    const action = actions.join('/');
+    const allowedFields = new Set([field]);
+    if (item.mode !== 'managed' || item.type !== type || item.previous_address || importing ||
+        after?.[field] !== newValue || hasUnknownValue(unknown) ||
+        !isDeepStrictEqual(omitFields(before, allowedFields), omitFields(after, allowedFields)) ||
+        !((action === 'update' && before[field] === oldValue) ||
+          (action === 'no-op' && before[field] === newValue))) {
+      blocked.push(`${item.address}: permit only ${field} moving from ${oldValue} to ${newValue} or already at ${newValue}.`);
+    }
+  }
+}
+
 function merchantBootstrap(item) {
   if (item.address !== bootstrapInvocation) return false;
   try { return JSON.parse(item.change.after?.input).action === 'merchant-registration-bootstrap'; }
@@ -148,7 +192,7 @@ function merchantBootstrap(item) {
 
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-issuer','merchant-code','merchant-callbacks'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
@@ -157,6 +201,10 @@ function review(plan,scope='general') {
   const summary = changes.map(item => ({ address: item.address, actions: item.change.actions }));
   if (scope === 'merchant-callbacks') {
     reviewMerchantCallbacks(plan, changes, blocked);
+    return { changes: summary, blocked, notes };
+  }
+  if (scope === 'merchant-managed-login') {
+    reviewMerchantManagedLogin(plan, resources, changes, blocked);
     return { changes: summary, blocked, notes };
   }
   if (scope === 'merchant-issuer' || scope === 'merchant-code') {
@@ -218,7 +266,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-issuer', '--merchant-code', '--merchant-callbacks'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);

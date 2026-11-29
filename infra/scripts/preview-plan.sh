@@ -9,6 +9,8 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-identity ]; then
   review_scope=merchant-identity
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-callbacks ]; then
   review_scope=merchant-callbacks
+elif [ "$#" -eq 1 ] && [ "$1" = --merchant-managed-login ]; then
+  review_scope=merchant-managed-login
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-issuer ]; then
   review_scope=merchant-issuer
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-code ]; then
@@ -18,7 +20,7 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-registration ]; then
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-db-bootstrap ]; then
   review_scope=merchant-db-bootstrap
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-issuer | --merchant-code | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-issuer | --merchant-code | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do

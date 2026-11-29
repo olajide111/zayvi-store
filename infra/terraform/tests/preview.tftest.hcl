@@ -118,12 +118,47 @@ run "merchant_identity_uses_a_separate_self_service_pool" {
     error_message = "Merchant identity requires verified email and software-token MFA."
   }
   assert {
+    condition     = aws_cognito_user_pool.preview_merchants[0].user_pool_tier == "LITE" && aws_cognito_user_pool_domain.preview_merchants[0].managed_login_version == 1
+    error_message = "The merchant identity uses Lite and the classic hosted UI unless managed login is explicitly enabled."
+  }
+  assert {
     condition = !aws_cognito_user_pool_client.preview_merchants[0].generate_secret && aws_cognito_user_pool_client.preview_merchants[0].enable_token_revocation && toset(aws_cognito_user_pool_client.preview_merchants[0].allowed_oauth_flows) == toset(["code"]) && toset(aws_cognito_user_pool_client.preview_merchants[0].callback_urls) == toset([
       "https://preview.zayvi.store/api/owner/registration/callback",
       "https://preview.zayvi.store/api/merchant/auth/callback",
     ]) && !output.preview_merchant_identity.runtime_ready
     error_message = "Merchant signup and return callbacks must be exact Preview URLs on a revocable public code-flow client."
   }
+}
+
+run "merchant_managed_login_applies_only_to_the_dedicated_pool" {
+  command = plan
+  variables {
+    enable_preview_merchant_managed_login = true
+    preview_merchant_identity = {
+      origin        = "https://preview.zayvi.store"
+      domain_prefix = "zayvi-preview-merchants-001961766018"
+    }
+    preview_owner_identity = {
+      origin        = "https://preview.zayvi.store"
+      domain_prefix = "zayvi-preview-owners-001961766018"
+    }
+  }
+  assert {
+    condition     = aws_cognito_user_pool.preview_merchants[0].user_pool_tier == "ESSENTIALS" && aws_cognito_user_pool_domain.preview_merchants[0].managed_login_version == 2 && !output.preview_merchant_identity.runtime_ready
+    error_message = "Managed login requires Essentials and version 2 while merchant runtime activation stays separate."
+  }
+  assert {
+    condition     = aws_cognito_user_pool.preview_owners[0].user_pool_tier == "LITE" && aws_cognito_user_pool_domain.preview_owners[0].managed_login_version == 1
+    error_message = "The owner pool and domain must retain their existing tier and hosted UI."
+  }
+}
+
+run "merchant_managed_login_requires_merchant_identity" {
+  command = plan
+  variables {
+    enable_preview_merchant_managed_login = true
+  }
+  expect_failures = [var.enable_preview_merchant_managed_login]
 }
 
 run "merchant_identity_rejects_production_origin" {
