@@ -9,7 +9,7 @@ import {DEFAULT_STORE_BAG_KEY,readDefaultStoreBag,addDefaultStoreLine,updateDefa
 import {HAMMY_BAG_KEY,readHammyBag} from '../lib/hammy-shopping';
 import {defaultStoreHref} from '../lib/default-store-navigation';
 import DefaultStoreShop from '../components/pilots/DefaultStoreShop';
-import {adminGroups} from '../components/admin/admin-navigation';
+import {adminGroups,customerPreview} from '../components/admin/admin-navigation';
 import BestSellers from '../components/BestSellers';
 import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
 import type {StorefrontProduct} from '../lib/storefront-products';
@@ -41,6 +41,15 @@ test('the dashboard opens Default Store and both design routes exist independent
   assert.doesNotMatch(readFileSync(file,'utf8'),/from ['"][^'"]*hammy|require\(['"][^'"]*hammy/);
  }
  const workspace=readFileSync('components/admin/AdminWorkspace.tsx','utf8');assert.match(workspace,/\/pilots\/default\/preview/);assert.match(workspace,/\/pilots\/default\/demo/);
+});
+
+test('admin storefront shortcuts use the same customer Preview across desktop and mobile', () => {
+ assert.equal(customerPreview.href, 'https://preview.zayvi.store/');
+ for (const file of ['components/admin/AdminWorkspace.tsx','components/admin/AdminMobileNav.tsx','app/admin/themes/releases/page.tsx']) {
+  const markup = readFileSync(file, 'utf8');
+  assert.match(markup, /href=\{customerPreview\.href\}/);
+  assert.match(markup, /\{customerPreview\.title\}/);
+ }
 });
 
 test('sparse Default Store Preview fills open display slots without adding purchasable products', () => {

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, X } from "lucide-react";
+import { Ellipsis, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AdminSignOut from "./AdminSignOut";
 import AdminPageSearch from "./AdminPageSearch";
-import { adminGroups, adminPrimary, isAdminRouteActive } from "./admin-navigation";
+import { adminGroups, adminPrimary, customerPreview, isAdminRouteActive } from "./admin-navigation";
 import {useModalDialog} from '@/hooks/useModalDialog';
 
 const tabClass = "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[10px] font-semibold leading-tight";
@@ -111,6 +111,10 @@ export default function AdminMobileNav() {
               </div>
             </div>
           ))}
+          <a href={customerPreview.href} target="_blank" rel="noopener noreferrer"
+            onClick={() => setMenuPath(null)} className="flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold hover:bg-[#f1f5f2]">
+            <ExternalLink size={16} aria-hidden="true" /> {customerPreview.title}
+          </a>
           <AdminSignOut className="mt-2 border-t border-[#dfe6e1] text-[#215241]" />
         </div>
       </nav>

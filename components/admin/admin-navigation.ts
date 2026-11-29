@@ -9,6 +9,11 @@ import {
 export type AdminNavigationItem={title:string;href:`/admin${string}`;icon:LucideIcon;label?:string};
 export type AdminNavigationGroup={label:string;items:readonly AdminNavigationItem[]};
 
+export const customerPreview = {
+  title: "Open customer Preview",
+  href: "https://preview.zayvi.store/",
+} as const;
+
 export const adminPrimary = [
   { label: "Home", title: "Overview", href: "/admin/dashboard", icon: House },
   { label: "Orders", title: "Orders", href: "/admin/orders", icon: Package },
