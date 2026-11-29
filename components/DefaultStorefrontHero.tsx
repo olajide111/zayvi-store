@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { productPath } from "@/lib/storefront-market";
 import type { StorefrontProduct } from "@/lib/storefront-products";
@@ -29,6 +30,12 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll }: 
               <span>{product.name}<ArrowUpRight size={15} aria-hidden="true" /></span>
             </Link>
           ))}
+          {featured.length === 1 && (
+            <div className={`${styles.feature} ${styles.sampleFeature}`} data-preview-placeholder>
+              <Image src="/demo-photos/textiles-display.webp" alt="" width={900} height={1350} sizes="(max-width: 640px) 40vw, 20vw" />
+              <span>Sample image</span>
+            </div>
+          )}
         </div>
       ) : loading ? <p className={styles.loading} role="status">Loading the current collection…</p> : null}
     </section>
