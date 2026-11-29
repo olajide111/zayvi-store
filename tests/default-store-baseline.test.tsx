@@ -14,10 +14,24 @@ import BestSellers from '../components/BestSellers';
 import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
 import DefaultStorefrontCampaign from '../components/DefaultStorefrontCampaign';
 import Storefront from '../components/Storefront';
+import Header from '../components/Header';
 import type {StorefrontProduct} from '../lib/storefront-products';
 import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
+
+test('Default Store keeps a single category in the Shop menu and restores the category row as the catalogue grows', () => {
+ const noop = () => {};
+ const renderHeader = (categories: string[]) => renderToStaticMarkup(<Header defaultDesign
+  market="NG" categories={categories} cartCount={1} scrolled={false}
+  onCartOpen={noop} onSearch={noop} onShopAll={noop} onBestSellers={noop} onCategory={noop}/>);
+ const single = renderHeader(['Travel']);
+ assert.match(single, /Travel/);
+ assert.match(single, /Featured/);
+ assert.match(single, /aria-label="Cart, 1 item"/);
+ assert.doesNotMatch(single, /aria-label="Product categories"/);
+ assert.match(renderHeader(['Travel', 'Home']), /aria-label="Product categories"/);
+});
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
  assert.equal(DEFAULT_STORE_PILOT.name,'Default Store');assert.equal(DEFAULT_STORE_PILOT.version,1);
  assert.notEqual(DEFAULT_STORE_PILOT,HAMMY_PILOT);assert.notEqual(DEFAULT_STORE_PILOT.colours,HAMMY_PILOT.colours);

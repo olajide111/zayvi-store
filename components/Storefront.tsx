@@ -412,6 +412,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         onCategory={browseCategory}
         onSearch={openSearch}
         scrolled={scrolled}
+        defaultDesign={defaultDesign}
       />
 
       {defaultDesign ? <DefaultStorefrontHero
@@ -440,9 +441,11 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
             {categories.map((c) => (
               <button
                 key={c}
+                type="button"
                 aria-pressed={cat === c}
                 onClick={() => setCat(c)}
-                style={{
+                className={defaultDesign ? defaultStyles.catalogueFilter : undefined}
+                style={defaultDesign ? undefined : {
                   padding: "6px 14px",
                   borderRadius: 20,
                   border: cat === c ? `2px solid ${STORE_COLOR}` : "1px solid #e5e5e5",
@@ -465,9 +468,9 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
             <Search aria-hidden="true" size={18} className="pointer-events-none absolute top-3.5 left-3 text-[#52635b]" />
             <input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)}
               placeholder="Search products or product code"
-              className="min-h-11 w-full rounded-lg border border-[#9eafa3] bg-white px-3 pl-9 text-base text-[#172a21]" />
+              className={`min-h-11 w-full rounded-lg border border-[#9eafa3] bg-white px-3 pl-9 text-base text-[#172a21]${defaultDesign ? ` ${defaultStyles.catalogueField}` : ""}`} />
           </label>
-          {(!defaultDesign || products.length > 1) && <label className="flex min-h-11 items-center gap-2 text-sm">Sort by<select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)} className="min-h-11 rounded-lg border border-[#cbd6c6] bg-white px-3"><option value="featured">Catalogue order</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label>}
+          {(!defaultDesign || products.length > 1) && <label className="flex min-h-11 items-center gap-2 text-sm">Sort by<select aria-label="Sort products" value={sort} onChange={e=>setSort(e.target.value)} className={`min-h-11 rounded-lg border border-[#cbd6c6] bg-white px-3${defaultDesign ? ` ${defaultStyles.catalogueField}` : ""}`}><option value="featured">Catalogue order</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A–Z</option></select></label>}
           {!catalogueLoading && !catalogueError && (terms.length > 0 || cat !== "All") && (
             <p role="status" className="text-sm text-[#52635b]">{filtered.length} {filtered.length === 1 ? "product" : "products"}</p>
           )}
