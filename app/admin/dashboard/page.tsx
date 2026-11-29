@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import StoreBuildStatus from "@/components/admin/StoreBuildStatus";
+import { customerPreview } from "@/components/admin/admin-navigation";
+import type { StoreSetup } from "@/lib/store-setup";
 import SalesValueChart from '@/components/admin/SalesValueChart';
 import type {AnalyticsReport} from '@/lib/analytics-report';
 import {
@@ -340,6 +342,55 @@ function InventoryPanel({ sources, market }: { sources: Record<MarketCode, Sourc
   );
 }
 
+const setupLinks = [
+  { title: "Store design", href: "/admin/themes" },
+  { title: "Products", href: "/admin/products" },
+  { title: "Selling countries", href: "/admin/markets" },
+] as const;
+
+function DashboardSetup({ source }: { source: Source<{ profile: StoreSetup | null }> }) {
+  const needsProfile = source.status === "ready" && !source.data.profile?.name?.trim();
+  let description = "Checking your saved business details…";
+  if (source.status === "unavailable") description = "Your saved setup status is unavailable.";
+  if (source.status === "ready") {
+    description = needsProfile
+      ? "Save your business details to start setting up your store."
+      : "Business details saved. Review your design, products and selling countries before launch.";
+  }
+
+  return (
+    <section
+      aria-labelledby="dashboard-setup-heading"
+      className="mb-4 rounded-[22px] border border-[#d9e5dc] bg-[#e9f1eb] px-4 py-4 sm:mb-5 sm:px-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-3">
+        <div className="min-w-0">
+          <h2 id="dashboard-setup-heading" className="text-lg font-semibold tracking-tight">Store setup</h2>
+          <p className="mt-1 text-sm leading-5 text-[#41564a]" role="status">{description}</p>
+        </div>
+        <Link
+          href={needsProfile ? "/admin/get-started" : "/admin/launch"}
+          prefetch={false}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#215241] px-3.5 text-sm font-semibold text-white hover:bg-[#173b2e]"
+        >
+          {needsProfile ? "Add business details" : "Open launch checklist"}
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-5 border-t border-[#d4e1d7] pt-1">
+        {setupLinks.map(({ title, href }) => (
+          <li key={href}><Link href={href} prefetch={false} className={quietLink + " underline underline-offset-4"}>{title}</Link></li>
+        ))}
+        <li>
+          <a href={customerPreview.href} className={quietLink + " underline underline-offset-4"}>
+            {customerPreview.title} <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 export default function AdminDashboard() {
   const [revision, setRevision] = useState(0);
   const [market, setMarket] = useState<MarketFilter>("all");
@@ -347,7 +398,8 @@ export default function AdminDashboard() {
   const analytics = useDashboardSource<Analytics>("/api/admin/analytics", revision);
   const stockGB = useDashboardSource<StockWatch>("/api/admin/replenishment?market=GB", revision);
   const stockNG = useDashboardSource<StockWatch>("/api/admin/replenishment?market=NG", revision);
-  const loading = [operations, analytics, stockGB, stockNG].some((source) => source.status === "loading");
+  const setup = useDashboardSource<{ profile: StoreSetup | null }>("/api/admin/store-setup", revision);
+  const loading = [operations, analytics, stockGB, stockNG, setup].some((source) => source.status === "loading");
 
   return (
     <main className="min-h-screen bg-[#f2f5f1] font-sans text-[#172a21]">
@@ -380,6 +432,7 @@ export default function AdminDashboard() {
             Operations audit <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
+        <DashboardSetup source={setup} />
         <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <OperationsPanel source={operations} />
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
@@ -409,7 +462,7 @@ export default function AdminDashboard() {
           <InventoryPanel sources={{ GB: stockGB, NG: stockNG }} market={market} />
         </div>
       </div>
-      <StoreBuildStatus />
+      <StoreBuildStatus showStoreSetup={false} />
     </main>
   );
 }
