@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import AdminMobileNav from "./AdminMobileNav";
 import AdminSignOut from "./AdminSignOut";
 import AdminPageSearch from "./AdminPageSearch";
-import { adminGroups, adminPrimary, isAdminRouteActive } from "./admin-navigation";
+import { adminGroups, adminPrimary, customerPreview, isAdminRouteActive } from "./admin-navigation";
 
 type Destination = { title: string; href: string; icon: LucideIcon };
 
@@ -69,9 +69,9 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
             ))}
           </div>
         </nav>
-        <Link href="/" target="_blank" rel="noopener noreferrer" className="flex min-h-11 shrink-0 items-center gap-2.5 border-t border-white/15 px-5 text-sm text-[#dfebe3] hover:bg-white/10">
-          <ExternalLink size={15} aria-hidden="true" /> View storefront
-        </Link>
+        <a href={customerPreview.href} target="_blank" rel="noopener noreferrer" className="flex min-h-11 shrink-0 items-center gap-2.5 border-t border-white/15 px-5 text-sm text-[#dfebe3] hover:bg-white/10">
+          <ExternalLink size={15} aria-hidden="true" /> {customerPreview.title}
+        </a>
         <AdminSignOut className="shrink-0 border-t border-white/15 px-3 text-[#dfebe3] hover:bg-white/10" />
       </aside>
       <div id="admin-content" tabIndex={-1} className="min-w-0 lg:ml-52 xl:ml-56">

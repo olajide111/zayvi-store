@@ -5,6 +5,7 @@ import {ALL_STUDIO_THEMES} from '@/lib/theme-registry';
 import {validateThemeDraft} from '@/lib/theme-draft';
 import {requestDesignHistory,type DesignVersion} from '@/lib/design-history';
 import {requestPreviewRelease,releaseActionBlocked,type PreviewRelease} from '@/lib/theme-release-review';
+import {customerPreview} from '@/components/admin/admin-navigation';
 export default function ThemeReleases(){
  const [release,setRelease]=useState<PreviewRelease|null>(null),[versions,setVersions]=useState<DesignVersion[]>([]),[selected,setSelected]=useState(''),[reason,setReason]=useState(''),[notice,setNotice]=useState('Loading Preview release…'),[busy,setBusy]=useState(true),[review,setReview]=useState<'publish'|'rollback'|null>(null);
  async function refresh(signal?:AbortSignal){
@@ -37,7 +38,11 @@ export default function ThemeReleases(){
  }
  const currentLabel=!release?'Not loaded':!release.enabled?'Unavailable while releases are disabled':currentVersion?`${themeName(currentVersion.themeId)} · Version ${currentVersion.version}`:release.current?`Saved version ${release.current}`:'No release recorded';
  return <main className="mx-auto max-w-6xl space-y-5 p-5"><Link href="/admin/launch" className="underline">Back to setup</Link><h1 className="text-3xl font-semibold">Preview theme releases</h1><p>Review saved designs, record a Preview release, or restore a previously released version. This does not launch a seller or enable checkout.</p><p role="status">{notice}</p>
- <div className="flex flex-wrap gap-5"><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void refresh()}>Refresh release data</button><Link href="/admin/themes/released" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">Open released storefront (new tab)</Link></div>
+ <div className="flex flex-wrap gap-5">
+  <button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void refresh()}>Refresh release data</button>
+  <Link href="/admin/themes/released" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">Inspect released design</Link>
+  <a href={customerPreview.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">{customerPreview.title}</a>
+ </div>
  <section className="rounded-xl border bg-white p-5"><h2 className="font-semibold">Current Preview design</h2><p className="mt-2">{currentLabel}</p></section>
  <fieldset disabled={busy} className="space-y-5"><legend className="sr-only">Preview release selection</legend><label className="block">Saved design<select className="ml-3 min-h-11 rounded border p-2" value={selected} onChange={event=>{setSelected(event.target.value);setReview(null);}}><option value="">Choose a version</option>{versions.map(item=><option key={item.id} value={item.id}>{themeName(item.themeId)} · Version {item.version}</option>)}</select></label>
  {!busy&&release&&!versions.length&&<p>No saved design versions yet. <Link className="underline" href="/admin/themes">Open a theme and save a version first.</Link></p>}
