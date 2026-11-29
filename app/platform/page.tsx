@@ -15,8 +15,6 @@ const features = [
   { icon: BarChart3, title: "See how each market sells", detail: "Review order volume and sales trends, with GBP and NGN reported separately." },
 ];
 
-const pilotEmail = "mailto:hello@zayvi.store?subject=Zayvi%20merchant%20pilot";
-
 export default function PlatformHome() {
   return (
     <>
@@ -26,7 +24,7 @@ export default function PlatformHome() {
           <h1 id="platform-title">Your shop.<br />Your way to sell<span>.</span></h1>
           <p className={styles.lead}>Build a storefront that feels like your brand and manage orders, stock and sales in one merchant workspace.</p>
           <div className={styles.actions}>
-            <a className={styles.primary} href={pilotEmail}>Join the pilot <ArrowRight size={17} aria-hidden /></a>
+            <Link className={styles.primary} href="/platform/app#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
             <a className={styles.textLink} href="#how-it-works">How it works <ArrowDownRight size={16} aria-hidden /></a>
           </div>
         </div>
@@ -57,7 +55,7 @@ export default function PlatformHome() {
           <p className={styles.kicker}>Themes and industries</p>
           <h2>A storefront built around your products</h2>
           <p>Explore catalogue layouts for fashion, home and speciality retail. Pilot merchants can see how a theme works with their own products before publishing.</p>
-          <Link className={styles.textLink} href="/platform/app#store-setup">See how to set up your store <ArrowRight size={17} aria-hidden /></Link>
+          <Link className={styles.textLink} href="/admin/pilots/default/demo">Explore the starter storefront <ArrowRight size={17} aria-hidden /></Link>
         </div>
       </section>
 
@@ -68,6 +66,7 @@ export default function PlatformHome() {
           <li><h3>Set up your shop</h3><p>Add products, configure delivery and preview a theme.</p></li>
           <li><h3>Test your selling workflow</h3><p>Review a test order, its fulfilment and the sales report before launch.</p></li>
         </ol>
+        <Link className={styles.textLink} href="/platform/app#store-setup">See the store setup steps <ArrowRight size={17} aria-hidden /></Link>
       </section>
       <section id="help" className={styles.faq}>
         <h2>Pilot questions</h2>
