@@ -73,6 +73,35 @@ bash infra/scripts/preview-plan.sh --merchant-callbacks
 
 The scope permits just an in-place callback URL update on the merchant Cognito client. Review the saved plan in authenticated Preview, apply it, then rerun the merchant preflight. Skip this update when both merchant callbacks already match. The routes and session-specific MFA checks still need runtime activation.
 
+### Switch the existing merchant pool to managed login
+
+Review [Cognito Essentials pricing](https://aws.amazon.com/cognito/pricing/) before selecting the new tier. In the private Preview inputs, set `enable_preview_merchant_managed_login = true` alongside the existing merchant identity. Keep this setting in those inputs after apply. Generate a full saved plan from the repo root:
+
+```bash
+bash infra/scripts/preview-plan.sh --merchant-managed-login
+```
+
+The scope allows an in-place change from Lite to Essentials on the merchant pool and from classic hosted UI (version 1) to managed login (version 2) on its existing domain. Both changes are expected on the first run. If one update succeeds before an error, generate a fresh plan that covers the remaining change. Review the full saved plan before applying.
+
+After apply, verify the pool tier and domain version. If the existing merchant client has no managed-login style, assign the default style with a separate [Cognito branding operation](https://docs.aws.amazon.com/cognito/latest/developerguide/managed-login-branding.html). Use the exact merchant pool and client IDs from `terraform -chdir=infra/terraform output preview_merchant_identity`. Run these commands in the authenticated Preview AWS session:
+
+```bash
+aws cognito-idp describe-managed-login-branding-by-client --region eu-west-2 \
+  --user-pool-id "$merchant_pool_id" --client-id "$merchant_client_id" \
+  --query 'ManagedLoginBranding.ManagedLoginBrandingId' --output text
+```
+
+If Cognito returns `ResourceNotFoundException` for that verified client, create the default style. If a style already exists, keep it.
+
+```bash
+aws cognito-idp create-managed-login-branding --region eu-west-2 \
+  --user-pool-id "$merchant_pool_id" --client-id "$merchant_client_id" \
+  --use-cognito-provided-values \
+  --query 'ManagedLoginBranding.ManagedLoginBrandingId' --output text
+```
+
+Verify that the hosted merchant login renders, then test whether this pool returns [Cognito's signed authenticator MFA claims](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-step-up-authentication.html) after the first completed signup and a returning login. The tier, domain and style changes leave the app's merchant routes disabled. Verify current-session revocation and store onboarding when connecting the web runtime.
+
 ## Private merchant registration
 
 The optional `preview_merchant_registration` configuration provisions the private Lambda, its `live` alias, a Preview-only Vercel role and a dedicated Secrets Manager endpoint. For a new self-service deployment, set `use_merchant_identity = true` inside `preview_merchant_registration` after creating the dedicated merchant pool. The default keeps the existing owner issuer. If the Lambda already exists, use the issuer migration below. Supply the existing proof secret ARN, Vercel team slug and the existing OIDC issuer mode (`team` or `global`) in private Preview inputs. The dedicated secret is named `zayvi/preview/merchant-registration-proof` and contains a randomly generated 32-byte key as 64 hexadecimal characters. Use the AWS-managed Secrets Manager key. Provision the matching value through protected web runtime settings when connecting the registration route.

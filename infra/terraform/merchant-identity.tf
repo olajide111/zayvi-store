@@ -16,6 +16,17 @@ variable "preview_merchant_identity" {
   }
 }
 
+variable "enable_preview_merchant_managed_login" {
+  description = "Opt into the Essentials tier and managed login for the dedicated Preview merchant pool."
+  type        = bool
+  default     = false
+  nullable    = false
+  validation {
+    condition     = !var.enable_preview_merchant_managed_login || var.preview_merchant_identity != null
+    error_message = "Configure the dedicated Preview merchant identity before enabling managed login."
+  }
+}
+
 locals {
   merchant_identity_enabled = var.preview_merchant_identity != null
   merchant_preview_origin   = try(var.preview_merchant_identity.origin, "")
@@ -25,7 +36,7 @@ locals {
 resource "aws_cognito_user_pool" "preview_merchants" {
   count                    = local.merchant_identity_enabled ? 1 : 0
   name                     = "zayvi-preview-merchants"
-  user_pool_tier           = "LITE"
+  user_pool_tier           = var.enable_preview_merchant_managed_login ? "ESSENTIALS" : "LITE"
   deletion_protection      = "ACTIVE"
   mfa_configuration        = "ON"
   username_attributes      = ["email"]
@@ -115,7 +126,7 @@ resource "aws_cognito_user_pool_domain" "preview_merchants" {
   count                 = local.merchant_identity_enabled ? 1 : 0
   domain                = local.merchant_preview_domain
   user_pool_id          = aws_cognito_user_pool.preview_merchants[0].id
-  managed_login_version = 1 # Classic hosted UI is supported by the Lite tier.
+  managed_login_version = var.enable_preview_merchant_managed_login ? 2 : 1
   lifecycle {
     prevent_destroy = true
   }

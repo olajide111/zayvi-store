@@ -341,3 +341,50 @@ test('merchant callback plan allows only an in-place update of the dedicated cli
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('merchant managed login permits only the Essentials tier and managed login version changes', () => {
+  const poolId = 'eu-west-2_Merchants';
+  const domainPrefix = 'zayvi-preview-merchants-001961766018';
+  const pool = change('aws_cognito_user_pool', ['update'], 'aws_cognito_user_pool.preview_merchants[0]');
+  const domain = change('aws_cognito_user_pool_domain', ['update'], 'aws_cognito_user_pool_domain.preview_merchants[0]');
+  pool.change.before = { id: poolId, name: 'zayvi-preview-merchants', user_pool_tier: 'LITE', mfa_configuration: 'ON' };
+  pool.change.after = { ...pool.change.before, user_pool_tier: 'ESSENTIALS' };
+  domain.change.before = { user_pool_id: poolId, domain: domainPrefix, managed_login_version: 1 };
+  domain.change.after = { ...domain.change.before, managed_login_version: 2 };
+  const valid = {
+    ...plan(pool, domain),
+    planned_values: { outputs: { preview_merchant_identity: { value: {
+      user_pool_id: poolId, domain_prefix: domainPrefix, origin: 'https://preview.zayvi.store',
+    } } } },
+  };
+  assert.deepEqual(review(valid, 'merchant-managed-login').blocked, []);
+  assert.ok(review(valid).blocked.length);
+  const recovery = structuredClone(valid);
+  recovery.resource_changes[0].change.actions = ['no-op'];
+  recovery.resource_changes[0].change.before.user_pool_tier = 'ESSENTIALS';
+  assert.deepEqual(review(recovery, 'merchant-managed-login').blocked, []);
+
+  for (const mutate of [
+    candidate => { candidate.resource_changes.pop(); },
+    candidate => { candidate.resource_changes[0].change.after.user_pool_tier = 'PLUS'; },
+    candidate => { candidate.resource_changes[0].change.after.mfa_configuration = 'OFF'; },
+    candidate => { candidate.resource_changes[0].change.after_unknown = { mfa_configuration: true }; },
+    candidate => { candidate.resource_changes[0].previous_address = 'aws_cognito_user_pool.preview_owners[0]'; },
+    candidate => { candidate.resource_changes[1].change.actions = ['delete', 'create']; },
+    candidate => { candidate.resource_changes[1].change.after.domain = 'different-domain'; },
+    candidate => { candidate.resource_changes[1].change.before.user_pool_id = 'eu-west-2_OtherPool'; },
+    candidate => candidate.resource_changes.push(change('aws_lambda_function', ['update'])),
+  ]) {
+    const invalid = structuredClone(valid);
+    mutate(invalid);
+    assert.ok(review(invalid, 'merchant-managed-login').blocked.length);
+  }
+
+  const fixture = planFixture('001961766018', { args: ['--merchant-managed-login'], plan: valid });
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
+    assert.ok(!fixture.trace.includes('terraform apply'));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
