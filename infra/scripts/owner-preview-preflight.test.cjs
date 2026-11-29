@@ -40,7 +40,12 @@ test('merchant preflight checks signup, verified email, exact callback and the l
   assert.throws(()=>options([...args.slice(0,-1),'https://other.example']));
   const f = fixture();
   const lambda = { State:'Active', LastUpdateStatus:'Successful', Runtime:'nodejs22.x', Version:'11', MerchantIssuer:issuer, VpcConfig:{SubnetIds:['private']} };
-  const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda);
+  f.pool.UserPoolTier = 'ESSENTIALS';
+  const managedLogin = {
+    domain: { UserPoolId:input.poolId, ManagedLoginVersion:2, Status:'ACTIVE' },
+    branding: { hasStyle:true },
+  };
+  const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda,managedLogin);
   assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','self_signup','verified_email']);
   const signupCallback = input.origin+'/api/owner/registration/callback';
   const merchantSignInCallback = input.origin+'/api/merchant/auth/callback';
@@ -62,11 +67,31 @@ test('merchant preflight checks signup, verified email, exact callback and the l
         assert.equal((parameters.at(-1).match(/Environment/g) ?? []).length,1);
         return lambda;
       }
+      if(operation==='describe-user-pool-domain'){
+        assert.equal(parameters[1],f.pool.Domain);
+        return managedLogin.domain;
+      }
+      if(operation==='describe-managed-login-branding-by-client'){
+        assert.deepEqual(parameters.slice(0,4),['--user-pool-id',input.poolId,'--client-id',input.clientId]);
+        return managedLogin.branding;
+      }
       return ({'get-caller-identity':{Account:'001961766018'},'describe-user-pool':{UserPool:f.pool},
         'describe-user-pool-client':{UserPoolClient:f.client},'get-user-pool-mfa-config':f.mfa})[operation];
     },
   });
   assert.equal(actual.configurationMatched,true);
+  f.pool.UserPoolTier = 'LITE';
+  assert.equal(merchantReport().checks.find(item=>item.id==='merchant_pool_tier').passed,false);
+  f.pool.UserPoolTier = 'ESSENTIALS';
+  managedLogin.domain.ManagedLoginVersion = 1;
+  assert.equal(merchantReport().checks.find(item=>item.id==='merchant_managed_login').passed,false);
+  managedLogin.domain.ManagedLoginVersion = 2;
+  managedLogin.domain.UserPoolId = 'eu-west-2_Wrong';
+  assert.equal(merchantReport().checks.find(item=>item.id==='merchant_managed_login').passed,false);
+  managedLogin.domain.UserPoolId = input.poolId;
+  managedLogin.branding = undefined;
+  assert.equal(merchantReport().checks.find(item=>item.id==='merchant_login_branding').passed,false);
+  managedLogin.branding = { hasStyle:true };
   f.discovery.userinfo_endpoint='https://other.example/oauth2/userInfo';
   assert.equal(merchantReport().checks.find(item=>item.id==='userinfo_endpoint').passed,false);
   lambda.MerchantIssuer = issuer + 'Wrong';
