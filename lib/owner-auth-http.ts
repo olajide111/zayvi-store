@@ -88,7 +88,10 @@ function createHostedOwnerHandlers(
     merchantSignIn?'/platform/app/onboarding?error=merchant_sign_in_failed':'/owner/sign-in?error=sign_in_failed';
   const json=(body:unknown,status:number)=>Response.json(body,{status,headers:headers()});
   async function gate(action:Action,request:Request,method:string){
-    if(!config.enabled||!dependencies)return json({error:'Owner sign-in is not available yet.'},503);
+    if(!config.enabled||!dependencies)return json({
+      error:registration?'Merchant signup is not available yet.':
+        merchantSignIn?'Merchant sign-in is not available yet.':'Owner sign-in is not available yet.',
+    },503);
     if(request.method!==method)return json({error:'Method not allowed.'},405);
     const url=new URL(request.url);
     if(url.origin!==origin.origin||(method==='POST'&&request.headers.get('origin')!==origin.origin)||
