@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useEffect,useState} from 'react';
 import {validateThemeDraft} from '@/lib/theme-draft';
 import {draftSaveBlocked} from '@/lib/theme-draft-session';
@@ -36,6 +37,6 @@ export default function StoreDraftHistory({themeId,initialBaseVersion,draft,disa
  <p role="status" className="my-2 text-sm">{notice}</p>
  {review&&<div className="my-3 space-y-2 rounded-xl border bg-white p-4"><h3 className="font-semibold">Review version {review.version}</h3><p className="text-sm">{String(review.draft.brand||'Unnamed store')} · {new Date(review.createdAt).toLocaleString('en-GB')}</p><p className="text-sm">{String(review.draft.headline||'No custom headline')}</p><p className="text-sm">Loading replaces the current editor settings, including unsaved edits. It does not delete a saved version or publish a storefront.</p><div className="flex flex-wrap gap-3"><button type="button" className="min-h-11 rounded border px-3" disabled={busy||disabled} onClick={()=>restore(review)}>Load version {review.version} into editor</button><button type="button" className="min-h-11 underline" onClick={()=>setReview(null)}>Keep current editor</button></div></div>}
  {history&&!versions.length&&<p className="my-3 text-sm">No saved versions for this theme yet. Save your first version when your design is ready.</p>}
- {!!versions.length&&<ul>{versions.map(version=><li key={version.id} className="my-2 flex flex-wrap items-center gap-2 rounded border p-3 text-sm"><span>Version {version.version} · {new Date(version.createdAt).toLocaleString('en-GB')}</span><button type="button" className="min-h-11 underline" disabled={busy||disabled} onClick={()=>setReview(version)}>Review version {version.version}</button></li>)}</ul>}
+ {!!versions.length&&<ul>{versions.map(version=><li key={version.id} className="my-2 flex flex-wrap items-center gap-2 rounded border p-3 text-sm"><span>Version {version.version} · {new Date(version.createdAt).toLocaleString('en-GB')}</span><button type="button" className="min-h-11 underline" disabled={busy||disabled} onClick={()=>setReview(version)}>Review version {version.version}</button><Link className="inline-flex min-h-11 items-center underline" href={{pathname:'/admin/themes/releases',query:{version:version.id}}}>Review Preview release</Link></li>)}</ul>}
  </section>;
 }

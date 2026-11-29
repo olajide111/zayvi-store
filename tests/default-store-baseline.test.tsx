@@ -13,6 +13,7 @@ import {adminGroups} from '../components/admin/admin-navigation';
 import BestSellers from '../components/BestSellers';
 import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
 import type {StorefrontProduct} from '../lib/storefront-products';
+import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
@@ -69,4 +70,20 @@ test('sparse Default Store Preview fills open display slots without adding purch
  const hero = renderToStaticMarkup(<DefaultStorefrontHero products={[item]} loading={false} onShopAll={noop} />);
  assert.match(hero, /Sample image/);
  assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
+});
+
+test('store setup starts at Default Store and preserves a saved choice outside the recommended industry', () => {
+ const profile = {name:'Zayvi',industry:'Food',otherIndustry:'',style:'Either' as const,themeId:''};
+ const renderPicker = (themeId: string) => renderToStaticMarkup(
+  <StoreThemePicker profile={{...profile,themeId}} disabled={false} onChange={()=>{}}/>
+ );
+ const starter = renderPicker('');
+ assert.match(starter, /<option value="" selected="">Default Store/);
+ assert.match(starter, /<optgroup label="Recommended for Food">/);
+ assert.match(starter, /href="\/admin\/themes\?industry=Food"/);
+ assert.match(starter, /href="\/admin\/pilots\/default\/demo"/);
+
+ const saved = renderPicker('camden');
+ assert.match(saved, /<option value="camden" selected="">Camden/);
+ assert.match(saved, /href="\/admin\/themes\/camden\?from=setup"/);
 });

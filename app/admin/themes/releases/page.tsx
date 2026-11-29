@@ -11,7 +11,12 @@ export default function ThemeReleases(){
   setBusy(true);setReview(null);setNotice('Loading Preview release and saved designs…');
   try{
    const [current,history]=await Promise.all([requestPreviewRelease({signal}),requestDesignHistory({signal})]);if(signal?.aborted)return;
-   setRelease(current);setVersions(history.versions);setSelected(id=>history.versions.some(version=>version.id===id)?id:'');
+   const requested=new URLSearchParams(window.location.search).getAll('version');
+   const linkedVersion=requested.length===1?history.versions.find(version=>version.id===requested[0]):undefined;
+   setRelease(current);setVersions(history.versions);setSelected(id=>{
+    if(history.versions.some(version=>version.id===id))return id;
+    return signal?linkedVersion?.id??'':'';
+   });
    setNotice(current.enabled?'Choose a saved design, inspect its catalogue preview and review the release action.':'Preview releases are disabled. You can inspect saved designs; no release action is available.');
   }catch(error){if(!signal?.aborted){setRelease(null);setVersions([]);setSelected('');setNotice(error instanceof Error?error.message:'Release data unavailable. Refresh to retry.');}}
   finally{if(!signal?.aborted)setBusy(false);}
