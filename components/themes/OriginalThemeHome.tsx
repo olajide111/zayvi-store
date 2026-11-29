@@ -9,13 +9,14 @@ import palette from './original-theme.module.css';
 type Props = {
   products: StudioProduct[];
   headline: string;
+  addLabel?: string;
   onOpen: (product: StudioProduct) => void;
   onAdd: (product: StudioProduct) => void;
   onBrowse: (category?: string) => void;
 };
 
 /** Original's product montage and category-led shopping, with the studio's safe preview bag. */
-export default function OriginalThemeHome({ products, headline, onOpen, onAdd, onBrowse }: Props) {
+export default function OriginalThemeHome({ products, headline, addLabel = 'Add to preview bag', onOpen, onAdd, onBrowse }: Props) {
   const categories = [...new Set(products.map(product => product.category).filter(Boolean))];
   const price = (product: StudioProduct) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: product.currency }).format(product.price);
   return <div className={palette.original}>
@@ -27,6 +28,6 @@ export default function OriginalThemeHome({ products, headline, onOpen, onAdd, o
       const matching = products.filter(product => product.category === category);
       return <button className={s.category} key={category} onClick={() => onBrowse(category)}><CatalogueImage src={matching.find(product => product.image)?.image || ''} alt="" fallback={category} loading="lazy" /><div><span>{category}<small>{matching.length} {matching.length === 1 ? 'product' : 'products'}</small></span><span aria-hidden="true"><ThemeIcon name="external"/></span></div></button>;
     })}</div></section>}
-    <section className={s.section} id="original-current-edit" aria-labelledby="original-edit-heading"><div className={s.sectionHead}><div><p className={s.eyebrow}>TAKE A CLOSER LOOK</p><h2 id="original-edit-heading">The current edit.</h2></div><button className={s.secondary} onClick={() => onBrowse()}>View all products</button></div><div className={s.productGrid}>{products.slice(0, 4).map(product => <article key={product.id} className={s.card}><button className={s.photo} onClick={() => onOpen(product)} aria-label={`View ${product.name}`}><CatalogueImage src={product.image} alt={product.name} fallback={product.name} loading="lazy" /></button><div className={s.cardInfo}><span className={s.categoryLabel}>{product.category}</span><button className={s.productName} onClick={() => onOpen(product)}>{product.name}</button><div className={s.cardBottom}><span className={s.price}>{price(product)}</span><button onClick={() => onAdd(product)}>Add to preview bag</button></div></div></article>)}</div>{!products.length && <p>No publicly available products in this market.</p>}</section>
+    <section className={s.section} id="original-current-edit" aria-labelledby="original-edit-heading"><div className={s.sectionHead}><div><p className={s.eyebrow}>TAKE A CLOSER LOOK</p><h2 id="original-edit-heading">The current edit.</h2></div><button className={s.secondary} onClick={() => onBrowse()}>View all products</button></div><div className={s.productGrid}>{products.slice(0, 4).map(product => <article key={product.id} className={s.card}><button className={s.photo} onClick={() => onOpen(product)} aria-label={`View ${product.name}`}><CatalogueImage src={product.image} alt={product.name} fallback={product.name} loading="lazy" /></button><div className={s.cardInfo}><span className={s.categoryLabel}>{product.category}</span><button className={s.productName} onClick={() => onOpen(product)}>{product.name}</button><div className={s.cardBottom}><span className={s.price}>{price(product)}</span><button onClick={() => onAdd(product)}>{addLabel}</button></div></div></article>)}</div>{!products.length && <p>No publicly available products in this market.</p>}</section>
   </div>;
 }
