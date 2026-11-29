@@ -137,6 +137,23 @@ test('merchant scope accepts complete dedicated creation and rejects unrelated c
   const replacement = { ...resources[0], change: { actions: ['delete', 'create'] } };
   assert.ok(review(plan(replacement, ...resources.slice(1)), 'merchant-registration').blocked.length);
 
+  const retained = resources.slice(0, 10).map(resource => ({
+    ...resource, change: { ...resource.change, actions: ['no-op'] },
+  }));
+  const recovery = plan(...retained, ...resources.slice(10));
+  assert.deepEqual(review(recovery, 'merchant-registration').blocked, []);
+  assert.equal(review(recovery, 'merchant-registration').changes.length, 5);
+  assert.ok(review(plan(...retained.slice(1), ...resources.slice(10)), 'merchant-registration').blocked.length);
+  const drifted = { ...retained[0], change: { ...retained[0].change, actions: ['update'] } };
+  assert.ok(review(plan(drifted, ...retained.slice(1), ...resources.slice(10)), 'merchant-registration').blocked.length);
+  assert.ok(review({ ...recovery, complete: false }, 'merchant-registration').blocked.length);
+
+  const endpoint = source.match(/resource "aws_vpc_endpoint" "merchant_proof" \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(endpoint, /Principal\s*=\s*"\*"/);
+  assert.match(endpoint, /ArnEquals\s*=\s*\{\s*"aws:PrincipalArn"\s*=\s*aws_iam_role\.merchant_registration\[each\.key\]\.arn\s*\}/);
+  assert.match(endpoint, /Action\s*=\s*"secretsmanager:GetSecretValue"/);
+  assert.match(endpoint, /Resource\s*=\s*each\.value\.proof_secret_arn/);
+
   const fixture = planFixture('001961766018', { args: ['--merchant-registration'], plan: plan(...resources) });
   try {
     assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
