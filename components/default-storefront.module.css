@@ -54,20 +54,21 @@
   --storefront-focus: #fff;
   background: #2846c8;
   color: #fff;
+  width: calc(100% - clamp(32px, 6vw, 80px));
+  max-width: 1200px;
+  margin-inline: auto;
 }
 
 .campaignInner {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   align-items: center;
-  gap: clamp(28px, 5vw, 72px);
-  max-width: 1280px;
-  padding: clamp(36px, 6vw, 72px) clamp(20px, 4vw, 56px);
-  margin: 0 auto;
+  gap: clamp(18px, 3.5vw, 42px);
+  padding: clamp(22px, 3vw, 38px) clamp(18px, 4vw, 48px);
 }
 
 .campaign h2 {
-  font-size: clamp(36px, 5vw, 68px);
+  font-size: clamp(30px, 3.8vw, 49px);
   font-weight: 750;
   line-height: 1.02;
   letter-spacing: -.06em;
@@ -81,7 +82,7 @@
   gap: 14px;
   min-height: 48px;
   padding: 0 18px;
-  margin-top: 24px;
+  margin-top: 16px;
   background: #fff;
   color: #223baf;
   font-weight: 650;
@@ -92,14 +93,14 @@
   overflow: hidden;
   background: #f2f4f9;
   color: #1e2639;
-  border-radius: 120px 0 0 0;
+  border-radius: 64px 0 0 0;
 }
 
 .campaignProduct img {
   display: block;
   width: 100%;
-  height: clamp(180px, 28vw, 330px);
-  padding: 20px;
+  height: clamp(130px, 17vw, 210px);
+  padding: 12px;
   object-fit: contain;
 }
 
@@ -108,7 +109,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 12px 18px;
+  padding: 9px 14px;
   font-size: 14px;
 }
 
