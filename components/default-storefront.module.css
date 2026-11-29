@@ -1,3 +1,48 @@
+.navigation.navigation {
+  color: #1e2639;
+  border-color: #dce0e9;
+}
+
+.wordmark.wordmark {
+  font-size: clamp(21px, 2.5vw, 31px);
+  letter-spacing: -.065em;
+}
+
+.wordmarkAccent { color: #2846c8; }
+.navigation .navigationCart { background: #eef1f7; }
+.navigation .navigationCount { background: #2846c8; }
+
+.navigation :is(a:not(.wordmark), button, summary):hover {
+  background-color: #eef1f7;
+  color: #223baf;
+}
+
+.navigation summary:focus-visible {
+  outline: 3px solid #2846c8;
+  outline-offset: 2px;
+}
+
+.catalogueField.catalogueField {
+  border-color: #aab3c7;
+  color: #1e2639;
+}
+
+.catalogueFilter {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #c7cedc;
+  border-radius: 4px;
+  color: #1e2639;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.catalogueFilter[aria-pressed="true"] {
+  background: #eef1f7;
+  border-color: #2846c8;
+  color: #223baf;
+}
+
 .hero {
   max-width: 1280px;
   margin: 0 auto;
