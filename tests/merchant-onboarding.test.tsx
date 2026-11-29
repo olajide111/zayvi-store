@@ -18,6 +18,13 @@ test("signup recovery shows a generic message and preserves the store brief form
   });
   assert.match(renderToStaticMarkup(returning), /We couldn’t complete sign-in/);
 
+  const unavailable = await MerchantOnboardingPage({
+    searchParams: Promise.resolve({ error: "merchant_unavailable" }),
+  });
+  const unavailableMarkup = renderToStaticMarkup(unavailable);
+  assert.match(unavailableMarkup, /Merchant account access is currently unavailable in Preview/);
+  assert.match(unavailableMarkup, /Save store brief/);
+
   const unknown = await MerchantOnboardingPage({
     searchParams: Promise.resolve({ error: ["registration_failed", "provider-details"] }),
   });
