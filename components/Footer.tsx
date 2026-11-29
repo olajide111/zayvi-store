@@ -4,14 +4,17 @@ import Link from "next/link";
 import type { SocialLinks } from "@/lib/social-links";
 import FooterSocialLinks from "./FooterSocialLinks";
 import { contentUrl, type ContentMarket } from "@/lib/storefront-content";
+import { marketPath } from "@/lib/storefront-market";
+import styles from "./default-storefront.module.css";
 
 type Props = {
   market: ContentMarket;
   socialLinks: SocialLinks;
   onShopAll: () => void;
+  defaultDesign?: boolean;
 };
 
-export default function Footer({ market, socialLinks, onShopAll }: Props) {
+export default function Footer({ market, socialLinks, onShopAll, defaultDesign = false }: Props) {
   const cols = [
     {
       title: "Shop",
@@ -42,7 +45,8 @@ export default function Footer({ market, socialLinks, onShopAll }: Props) {
   ];
 
   return (
-    <footer style={{ background: "#fff", borderTop: "1px solid #eee", padding: "48px 24px 32px" }}>
+    <footer className={defaultDesign ? styles.darkFooter : undefined}
+      style={{ background: "var(--footer-background, #fff)", borderTop: "1px solid var(--footer-border, #eee)", padding: "48px 24px 32px" }}>
       <div
         style={{
           maxWidth: 1100,
@@ -52,29 +56,35 @@ export default function Footer({ market, socialLinks, onShopAll }: Props) {
           gap: 32,
         }}
       >
+        {defaultDesign && (
+          <div>
+            <Link href={marketPath("/", market)} className={styles.footerBrand}>ZAYVI.</Link>
+            <FooterSocialLinks links={socialLinks} dark />
+          </div>
+        )}
         {cols.map((col) => (
           <div key={col.title}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#111", marginBottom: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "var(--footer-heading, #111)", marginBottom: 14 }}>
               {col.title}
             </div>
             {col.items.map((item) => {
-              const className = "block py-1 text-left text-[13px] text-[#52635b] hover:underline";
+              const className = "block py-1 text-left text-[13px] text-[color:var(--footer-link,#52635b)] hover:underline";
               return "href" in item
                 ? <Link key={item.label} href={item.href} className={className}>{item.label}</Link>
                 : <button key={item.label} type="button" onClick={item.action} className={className}>{item.label}</button>;
             })}
           </div>
         ))}
-        <FooterSocialLinks links={socialLinks} />
+        {!defaultDesign && <FooterSocialLinks links={socialLinks} />}
       </div>
       <div
         style={{
           maxWidth: 1100,
           margin: "32px auto 0",
           paddingTop: 24,
-          borderTop: "1px solid #f0f0f0",
+          borderTop: "1px solid var(--footer-border, #f0f0f0)",
           fontSize: 12,
-          color: "#999",
+          color: "var(--footer-copyright, #999)",
           textAlign: "center",
         }}
       >

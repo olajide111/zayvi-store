@@ -12,6 +12,8 @@ import DefaultStoreShop from '../components/pilots/DefaultStoreShop';
 import {adminGroups,customerPreview} from '../components/admin/admin-navigation';
 import BestSellers from '../components/BestSellers';
 import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
+import DefaultStorefrontCampaign from '../components/DefaultStorefrontCampaign';
+import Storefront from '../components/Storefront';
 import type {StorefrontProduct} from '../lib/storefront-products';
 import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
@@ -95,4 +97,25 @@ test('store setup starts at Default Store and preserves a saved choice outside t
  const saved = renderPicker('camden');
  assert.match(saved, /<option value="camden" selected="">Camden/);
  assert.match(saved, /href="\/admin\/themes\/camden\?from=setup"/);
+});
+
+test('the customer Default Store uses the blue campaign and dark footer while keeping market links', () => {
+ const props = {marketCode:'NG' as const,marketSettings:{defaultMarket:'NG' as const,enabledMarkets:['NG' as const],showSwitcher:false},
+  socialLinks:{facebook:'https://www.facebook.com/zayvi'}};
+ const defaultShop = renderToStaticMarkup(<Storefront {...props} defaultDesign/>);
+ assert.match(defaultShop, /Less standing still/);
+ assert.match(defaultShop, /<footer class="darkFooter"/);
+ assert.match(defaultShop, /Returns Policy/);
+ assert.match(defaultShop, /market=NG/);
+ assert.match(defaultShop, /facebook.com\/zayvi/);
+ assert.doesNotMatch(defaultShop, /Good questions/);
+ const originalShop = renderToStaticMarkup(<Storefront {...props}/>);
+ assert.match(originalShop, /Good questions/);
+ assert.doesNotMatch(originalShop, /darkFooter|Less standing still/);
+
+ const campaign = renderToStaticMarkup(<DefaultStorefrontCampaign
+  product={{id:'actual-product',name:'Travel Bottle',image:'/travel.webp',marketCode:'NG'}} onShopAll={()=>{}}/>);
+ assert.match(campaign, /\/product\/actual-product\?market=NG/);
+ assert.match(campaign, /Travel Bottle/);
+ assert.doesNotMatch(campaign, /Sportswear|Footwear/);
 });

@@ -20,6 +20,7 @@ import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
+import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
 import ThemedShop from "@/components/themes/ThemedShop";
 import { themeCatalogue } from "@/lib/theme-catalogue";
 import type { resolveReleasedTheme } from "@/lib/released-theme";
@@ -500,8 +501,10 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         )}
       </section>
 
-      <Newsletter market={marketCode} />
-      <Footer market={marketCode} socialLinks={socialLinks} onShopAll={() => browseCategory("All")} />
+      {defaultDesign ? (
+        <DefaultStorefrontCampaign product={products.find(product => product.image)} onShopAll={() => browseCategory("All")} />
+      ) : <Newsletter market={marketCode} />}
+      <Footer market={marketCode} socialLinks={socialLinks} onShopAll={() => browseCategory("All")} defaultDesign={defaultDesign} />
       </>}
 
       <CartDrawer
