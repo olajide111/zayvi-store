@@ -1,4 +1,4 @@
-import {resolveReleasedTheme,previewThemeStorefrontEnabled} from '../lib/released-theme';
+import {hasNoReleasedTheme,resolveReleasedTheme,previewThemeStorefrontEnabled} from '../lib/released-theme';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateThemeRelease,previewReleasesEnabled} from '../lib/theme-release';
@@ -42,4 +42,12 @@ test('released rendering refuses invalid configurations and production activatio
  assert.equal(previewThemeStorefrontEnabled({VERCEL_ENV:'preview'}),false);
  assert.equal(resolveReleasedTheme({enabled:true,current:a,design:{themeId:'unregistered',draft:{}}}),null);
  assert.equal(resolveReleasedTheme({enabled:false,current:a,design:{themeId:'canvas',draft:draft.draft}}),null);
+});
+
+test('the starting design is available when the release service reports no published version', () => {
+ assert.equal(hasNoReleasedTheme({enabled:true,current:null,design:null}),true);
+ assert.equal(hasNoReleasedTheme({enabled:false,current:null}),true);
+ assert.equal(hasNoReleasedTheme({enabled:true,current:a,design:null}),false);
+ assert.equal(hasNoReleasedTheme({enabled:true}),false);
+ assert.equal(hasNoReleasedTheme(null),false);
 });

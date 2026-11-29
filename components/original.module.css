@@ -4,3 +4,10 @@
 @media(prefers-reduced-motion:reduce){.photo img{transition:none}.card:hover img{transform:none}}
 
 .productName{overflow-wrap:anywhere}.hero a:focus-visible,.card :is(a,button):focus-visible,.category:focus-visible,.primary:focus-visible,.secondary:focus-visible{outline:3px solid #a86638;outline-offset:4px}
+
+.root[data-store-design=default] { background: #fff; color: #1e2639; }
+.root[data-store-design=default] .section h2 { font-family: inherit; font-weight: 650; }
+.root[data-store-design=default] :is(.card, .category) { border-color: #dce0e9; border-radius: 0; }
+.root[data-store-design=default] :is(.photo, .category img) { background: #eef1f5; }
+.root[data-store-design=default] .cardBottom button { background: #eef1f5; color: #2846c8; border-color: #dce0e9; }
+.root[data-store-design=default] :is(a,button,input,select):focus-visible { outline-color: #2846c8; }
