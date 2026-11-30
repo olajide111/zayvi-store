@@ -163,3 +163,13 @@ bash infra/scripts/preview-plan.sh --merchant-runtime-release
 The plan must update only the two existing Lambda archives, replace the invocation for the same database and advance the merchant `live` alias. Review the full saved plan and compare both archive digests locally before applying. After apply, check for `merchant-registration/merchant-session-tokens.sql` in the bootstrap result and compare the live merchant Lambda code digest with the packaged archive. The invocation and alias rollout may run independently, so verify both before enabling web routes.
 
 If a previous apply partly succeeded, inspect state and build a fresh plan for the remaining changes using the appropriate existing scope. Do not reuse a stale saved plan.
+
+### Activate the Preview merchant workspace
+
+First-product drafts use the existing catalogue tables and application database role. Deploy the merchant Lambda with the **merchant-code** plan above. Once the AWS live alias matches the packaged code, use an existing Preview merchant account to open **Store setup → Open store workspace**. Save one product and reload the workspace to verify it remains in the merchant’s catalogue as a draft. Delivery, payment setup and publishing remain separate.
+
+### Brand the Preview merchant sign-in
+
+1. Request and validate an ACM certificate for `login-preview.zayvi.store` in **US East (N. Virginia)**. Keep its ARN as `preview_merchant_login_certificate_arn` in your private Preview Terraform inputs. Keep the existing managed login flag enabled.
+2. After the merchant Lambda release, run `bash infra/scripts/preview-plan.sh --merchant-branded-login`. Review and apply the saved plan containing the new custom domain. Read the DNS hostname and CloudFront target with `terraform -chdir=infra/terraform output -json preview_merchant_login_dns` and add the corresponding DNS record with your DNS provider.
+3. In the dedicated Preview Cognito pool, update the merchant app client's existing managed-login style with the Zayvi logo and colours. Confirm the new HTTPS domain is available, then set `ZAYVI_MERCHANT_BRANDED_LOGIN=true` on Vercel for Preview branch `zayvi-admin-dashboard` and redeploy it. Verify registration, sign-in and sign-out using the new address. The flag defaults to the AWS-hosted address.

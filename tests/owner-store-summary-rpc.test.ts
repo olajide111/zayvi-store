@@ -8,15 +8,19 @@ import {createStoreDatabaseAdapters,type StoreDatabaseClient} from '../lib/store
 import {createTenantMembershipDirectory} from '../lib/tenant-membership-directory';
 import {createPostgresOwnerSessions,createPostgresOwnerSessionLifecycle} from '../lib/owner-sessions';
 import {createOwnerLoginCompletion} from '../lib/owner-login-completion';
-import {createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
  const db=new PGlite();await db.waitReady;
  try{
   await db.exec(readFileSync('database/migrations/0001_multi_tenant_foundation.sql','utf8').replace('CREATE EXTENSION IF NOT EXISTS pgcrypto;',''));
+  for(const file of ['0002_storefront_theme_versions.sql','0003_catalogue_market_foundation.sql']){
+   await db.exec(readFileSync(`database/migrations/${file}`,'utf8'));
+  }
   await db.exec(`CREATE ROLE zayvi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;GRANT USAGE ON SCHEMA public TO zayvi_app;
-   GRANT SELECT ON tenants,tenant_memberships,stores TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
+   GRANT SELECT ON tenants,tenant_memberships,stores TO zayvi_app;
+   GRANT SELECT,INSERT ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
    INSERT INTO stores(id,tenant_id,name,slug) VALUES('${storeId}','${tenantId}','Hammy Store','hammy');`);
@@ -75,6 +79,35 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(dispatch({...last,proof}),OwnerOperationUnavailable);
    let attempts=0;const lost=createRemoteOwnerStoreSummary(config,secret,{loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),async invoke(input){attempts++;await dispatch(input);throw new Error('private transport');}});
    await assert.rejects(lost(token),error=>error instanceof OwnerOperationUnavailable&&!error.message.includes('transport'));assert.equal(attempts,1);
+  });
+  await t.test('first product writes only an unpublished listing for the session-bound store and preserves it on retry',async()=>{
+   const productPrivate=createPrivateMerchantFirstProduct(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   let proof:unknown;
+   const products=createRemoteMerchantFirstProduct(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    async invoke(input){
+     proof=input;
+     return input.operation==='merchant.product.first.read'?productPrivate.read(input):productPrivate.create(input);
+    },
+   });
+   const token=await login();
+   assert.equal(await products.read(token),null);
+   const draft={name:'Travel pouch',industry:'Fashion',market:'GB',price:'12.90',description:'Made for short trips.',fulfilment:'own_stock'} as const;
+   assert.deepEqual(await products.create(token,draft),draft);
+   assert.deepEqual(await products.create(token,{...draft,name:'A second product'}),draft);
+   await assert.rejects(productPrivate.read(proof),OwnerOperationUnavailable);
+   assert.deepEqual(await products.read(token),draft);
+   await db.exec('RESET ROLE');
+   try{
+    const rows=(await db.query(`SELECT cp.lifecycle_status, tcp.status,tcp.store_id, tpm.publication_status
+     FROM catalogue_products cp JOIN tenant_catalogue_products tcp ON tcp.product_id=cp.id
+     JOIN tenant_product_markets tpm ON tpm.tenant_catalogue_product_id=tcp.id`)).rows;
+    assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
+   }finally{await db.exec('SET ROLE zayvi_app');}
+   await sessions.revoke(token);
+   await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

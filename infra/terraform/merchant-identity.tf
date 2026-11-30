@@ -146,3 +146,32 @@ output "preview_merchant_identity" {
     runtime_ready        = false
   } : null
 }
+
+variable "preview_merchant_login_certificate_arn" {
+  description = "Issued ACM certificate in us-east-1 covering login-preview.zayvi.store. Null keeps only the existing Cognito prefix."
+  type        = string
+  default     = null
+  validation {
+    condition = var.preview_merchant_login_certificate_arn == null ? true : (
+      var.enable_preview_merchant_managed_login &&
+      can(regex("^arn:aws:acm:us-east-1:001961766018:certificate/[0-9a-f-]{36}$", var.preview_merchant_login_certificate_arn))
+    )
+    error_message = "Branded Preview sign-in needs managed login and a certificate issued in the Preview AWS account in us-east-1."
+  }
+}
+
+resource "aws_cognito_user_pool_domain" "preview_merchants_branded" {
+  count                 = var.preview_merchant_login_certificate_arn == null ? 0 : 1
+  domain                = "login-preview.zayvi.store"
+  user_pool_id          = aws_cognito_user_pool.preview_merchants[0].id
+  managed_login_version = 2
+  certificate_arn       = var.preview_merchant_login_certificate_arn
+}
+
+output "preview_merchant_login_dns" {
+  description = "DNS name and CloudFront target for the optional branded Preview sign-in."
+  value = var.preview_merchant_login_certificate_arn == null ? null : {
+    hostname = aws_cognito_user_pool_domain.preview_merchants_branded[0].domain
+    target   = aws_cognito_user_pool_domain.preview_merchants_branded[0].cloudfront_distribution
+  }
+}

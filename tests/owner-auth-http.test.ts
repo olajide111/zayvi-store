@@ -194,7 +194,11 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
   const merchantUrl = new URL((await merchant.begin()).authorizationUrl);
   assert.equal(merchantUrl.searchParams.get("prompt"), "login");
   assert.equal(merchantUrl.searchParams.get("redirect_uri"), origin + "/api/merchant/auth/callback");
-  const owner = createOwnerLogin(config, signInDependencies);
+  const branded = createMerchantSignIn({...config,useBrandedMerchantLogin:true}, signInDependencies);
+  const brandedUrl = new URL((await branded.begin()).authorizationUrl);
+  assert.equal(brandedUrl.origin, "https://login-preview.zayvi.store");
+  assert.equal(brandedUrl.searchParams.get("redirect_uri"), origin + "/api/merchant/auth/callback");
+  const owner = createOwnerLogin({...config,useBrandedMerchantLogin:true}, signInDependencies);
   assert.equal(new URL((await owner.begin()).authorizationUrl).searchParams.has("prompt"), false);
   await assert.rejects(owner.complete(new URLSearchParams({ code: "code", state: new URL(direct.authorizationUrl).searchParams.get("state")! }), direct.browserBinding));
   assert.equal(exchanges, 1);

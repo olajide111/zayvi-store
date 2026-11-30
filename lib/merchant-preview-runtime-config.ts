@@ -6,7 +6,7 @@ const merchantDomainPrefix = "zayvi-preview-merchants-001961766018";
 const merchantClientId = "1ftq5s1goblb1aj2k4cablonu5";
 
 export function merchantPreviewLogoutUrl() {
-  const url = new URL("/logout", cognitoHostedOrigin(merchantDomainPrefix));
+  const url = new URL("/logout", cognitoHostedOrigin(merchantDomainPrefix, process.env.ZAYVI_MERCHANT_BRANDED_LOGIN === "true"));
   url.searchParams.set("client_id", merchantClientId);
   url.searchParams.set("logout_uri", merchantPreviewOrigin + "/platform/app");
   return url.toString();
@@ -43,6 +43,7 @@ export function getMerchantPreviewRuntime(env: Record<string, string | undefined
       origin: merchantPreviewOrigin,
       context: merchantRegistrationContext,
       domainPrefix: merchantDomainPrefix,
+      useBrandedMerchantLogin: env.ZAYVI_MERCHANT_BRANDED_LOGIN === "true",
       provider: {
         userPoolId: "eu-west-2_74NzlOPt6",
         clientId: merchantClientId,

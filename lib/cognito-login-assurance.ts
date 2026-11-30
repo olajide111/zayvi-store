@@ -34,9 +34,10 @@ export function createCognitoLoginAssurance(
   domainPrefix: string,
   verifyMfaAssurance: VerifyLoginAssurance,
   fetcher: typeof fetch = fetch,
+  useBrandedMerchantLogin = false,
 ): VerifyLoginAssurance {
   if (typeof verifyMfaAssurance !== "function") throw new Error("Verified Cognito MFA assurance is required.");
-  const endpoint = cognitoHostedOrigin(domainPrefix) + "/oauth2/userInfo";
+  const endpoint = cognitoHostedOrigin(domainPrefix, useBrandedMerchantLogin) + "/oauth2/userInfo";
 
   return async (session, tokens, evidence) => {
     try {
@@ -71,10 +72,10 @@ export function createCognitoCurrentSessionAssurance(
   provider: OwnerIdentityConfig,
   domainPrefix: string,
   loadAccessToken: (session: StoredOwnerSession, sessionToken?: string) => Promise<string | null>,
-  { identityKeys, fetcher = fetch }: { identityKeys?: JWTVerifyGetKey; fetcher?: typeof fetch } = {},
+  { identityKeys, fetcher = fetch, useBrandedMerchantLogin }: { identityKeys?: JWTVerifyGetKey; fetcher?: typeof fetch; useBrandedMerchantLogin?: boolean } = {},
 ) {
   if (typeof loadAccessToken !== "function") throw new Error("Merchant access token storage is required.");
-  const endpoint = cognitoHostedOrigin(domainPrefix) + "/oauth2/userInfo";
+  const endpoint = cognitoHostedOrigin(domainPrefix, useBrandedMerchantLogin) + "/oauth2/userInfo";
   const { verifyAccessTokenSession } = createOwnerTokenVerifier(provider, identityKeys);
 
   return async (stored: StoredOwnerSession, sessionToken?: string) => {

@@ -3,16 +3,11 @@
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
+import { merchantFulfilmentOptions as fulfilmentOptions } from "@/lib/merchant-first-product";
 import styles from "../../platform.module.css";
 
 const draftStorageKey = "zayvi-merchant-setup-brief-v1";
 const draftEvent = "zayvi-merchant-setup-brief";
-const fulfilmentOptions = {
-  own_stock: "I hold my own stock",
-  supplier_fulfilled: "My suppliers fulfil orders",
-  hybrid: "Both",
-} as const;
-
 type Draft = {
   storeName: string;
   industry: (typeof BUSINESS_TYPES)[number];
@@ -45,13 +40,18 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export default function StoreSetupGuide({ linkedStoreName }: { linkedStoreName?: string }) {
+export function useMatchingStoreBrief(linkedStoreName?: string) {
   const persisted = useSyncExternalStore(subscribe, storedValue, () => undefined);
-  const [message, setMessage] = useState("");
   let saved: Draft | null = null;
   try { if (persisted) saved = parseDraft(JSON.parse(persisted)); }
   catch { /* Ignore stale or malformed browser drafts. */ }
   const draft = !linkedStoreName || saved?.storeName === linkedStoreName ? saved : null;
+  return { persisted, draft };
+}
+
+export default function StoreSetupGuide({ linkedStoreName }: { linkedStoreName?: string }) {
+  const { persisted, draft } = useMatchingStoreBrief(linkedStoreName);
+  const [message, setMessage] = useState("");
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

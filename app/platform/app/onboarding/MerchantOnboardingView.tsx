@@ -16,11 +16,12 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
       <h1>{store ? "Set up your store" : accountEnabled ? "Open your merchant workspace" : "Prepare your store"}<span>.</span></h1>
       <p className={styles.lead}>
         {store
-          ? <>You’re signed in to <strong>{store.name}</strong>. Start with your store brief below.</>
+          ? <>You’re signed in to <strong>{store.name}</strong>. Open your workspace to start your catalogue.</>
           : accountEnabled
             ? "Sign in to continue with your store, or create an account to start a new one."
             : "Plan your store details and save your brief in this browser."}
       </p>
+      {store && <div className={styles.actions}><Link className={styles.primary} href="/platform/app/workspace">Open store workspace</Link></div>}
       {failedAction && (
         <p className={styles.onboardingNotice} role="alert">
           {failedAction === "unavailable"

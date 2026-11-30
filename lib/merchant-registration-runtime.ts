@@ -14,10 +14,12 @@ import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } fro
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
 import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } from "./cognito-login-assurance";
-import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
+import { createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest;
+export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest;
+type MerchantRuntimeConfig = Omit<OwnerRuntimeConfig, "binding"> & { useBrandedMerchantLogin?: boolean };
+
 type Dependencies = {
   keys: { attemptEncryption: Uint8Array; registrationProof: Uint8Array; limiterHash: Uint8Array };
   invoke(message: MerchantPrivateRequest): Promise<unknown>;
@@ -32,15 +34,16 @@ type Dependencies = {
 
 /** Compose signup and registered-merchant session lookup on the web host without a database client. */
 export function createPreviewMerchantRegistrationRuntime(
-  input: Omit<OwnerRuntimeConfig, "binding">,
+  input: MerchantRuntimeConfig,
   dependencies?: Dependencies,
 ): ReturnType<typeof createMerchantRegistrationHandlers> & {
+  firstProduct: ReturnType<typeof createRemoteMerchantFirstProduct>;
   readStore(token: string | undefined): Promise<OwnerStoreSummary>;
   finishReturningSignIn: ReturnType<typeof createRemoteMerchantLoginCompletion>;
   signIn: ReturnType<typeof createMerchantSignInHandlers>;
 } {
   const context = { ...input.context, allowedPaths: [...input.context.allowedPaths] };
-  const { origin } = input;
+  const { origin, useBrandedMerchantLogin } = input;
   const signInContext = { ...context, key: "merchant-returning-sign-in" };
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return {
@@ -48,6 +51,10 @@ export function createPreviewMerchantRegistrationRuntime(
       signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: false }),
       async finishReturningSignIn(): Promise<never> {
         throw new OwnerOperationUnavailable();
+      },
+      firstProduct: {
+        async read() { throw new OwnerOperationUnavailable(); },
+        async create() { throw new OwnerOperationUnavailable(); },
       },
       async readStore(): Promise<never> {
         throw new OwnerOperationUnavailable();
@@ -76,7 +83,7 @@ export function createPreviewMerchantRegistrationRuntime(
     { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken, reportCompletionFailure: signupFailure },
   );
   const flowConfig = {
-    appOrigin: origin, context, domainPrefix: input.domainPrefix, clientId: input.provider.clientId,
+    appOrigin: origin, context, domainPrefix: input.domainPrefix, clientId: input.provider.clientId, useBrandedMerchantLogin,
     scopes: [...new Set(["openid", "email", ...input.provider.requiredScopes, ...(input.additionalScopes ?? [])])],
   };
   const flow = createMerchantRegistrationFlow(flowConfig, { attempts, fetcher: dependencies.providerExchange, reportCallbackFailure: signupFailure, finishVerifiedRegistration });
@@ -88,24 +95,26 @@ export function createPreviewMerchantRegistrationRuntime(
     key: limiterHash, identify: dependencies.identifyConnection, store: createRemoteOwnerLimitStore(invoke),
   });
   const sessions = createRemoteMerchantSessionLifecycle({ deployment: input.deployment, providerIssuer }, invoke);
-  const readStore = createRemoteMerchantStoreSummary({ deployment: input.deployment, providerIssuer }, registrationProof, {
-    loadSession: sessions.load, verifyCurrentAssurance: dependencies.verifyCurrentAssurance, invoke,
-  });
+  const summaryConfig = { deployment: input.deployment, providerIssuer };
+  const storeAccess = { loadSession: sessions.load, verifyCurrentAssurance: dependencies.verifyCurrentAssurance, invoke };
+  const readStore = createRemoteMerchantStoreSummary(summaryConfig, registrationProof, storeAccess);
+  const firstProduct = createRemoteMerchantFirstProduct(summaryConfig, registrationProof, storeAccess);
   const httpDependencies = {
     limit, sessions,
     async authorise(token: string) { await readStore(token); },
   };
   return {
-    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...httpDependencies, flow, reportSessionFailure: () => signupFailure("session_lookup") }),
-    signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true }, { ...httpDependencies, flow: signInFlow, reportSessionFailure: () => signInFailure("session_lookup") }),
+    ...createMerchantRegistrationHandlers({ origin, context, enabled: true, useBrandedMerchantLogin }, { ...httpDependencies, flow, reportSessionFailure: () => signupFailure("session_lookup") }),
+    signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true, useBrandedMerchantLogin }, { ...httpDependencies, flow: signInFlow, reportSessionFailure: () => signInFailure("session_lookup") }),
     readStore,
+    firstProduct,
     finishReturningSignIn,
   };
 }
 
 /** Deployment composition. Verified provider assurance remains mandatory. */
 export function createPreviewMerchantRegistrationLambdaRuntime(
-  input: Omit<OwnerRuntimeConfig, "binding">,
+  input: MerchantRuntimeConfig,
   lambda: { roleArn: string; functionArn: string },
   dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance" | "verifyCurrentAssurance" | "retainAccessToken"> & {
     tokenEncryption: Uint8Array;
@@ -127,10 +136,10 @@ export function createPreviewMerchantRegistrationLambdaRuntime(
     retainAccessToken: tokenStore.save, identifyConnection: identifyMerchantPreviewConnection,
     verifyCurrentAssurance: createCognitoCurrentSessionAssurance(input.provider, input.domainPrefix,
       async (_session, sessionToken) => sessionToken ? tokenStore.read(sessionToken) : null,
-      { identityKeys: dependencies.identityKeys }),
+      { identityKeys: dependencies.identityKeys, useBrandedMerchantLogin: input.useBrandedMerchantLogin }),
     verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, async (_session, _tokens, evidence) => ({
       active: true, // The adapter has just checked the access token against Cognito userInfo.
       mfaVerified: evidence.authenticatorMfa,
-    })),
+    }), undefined, input.useBrandedMerchantLogin),
   });
 }

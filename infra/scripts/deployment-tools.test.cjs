@@ -427,3 +427,22 @@ test('merchant managed login permits only the Essentials tier and managed login 
     rmSync(fixture.root, { recursive: true, force: true });
   }
 });
+
+test('branded sign-in scope adds only the fixed domain on the existing merchant pool', () => {
+  const pool = change('aws_cognito_user_pool', ['no-op'], 'aws_cognito_user_pool.preview_merchants[0]');
+  pool.change.after = { id: 'eu-west-2_Merchants', name: 'zayvi-preview-merchants' };
+  const domain = change('aws_cognito_user_pool_domain', ['create'], 'aws_cognito_user_pool_domain.preview_merchants_branded[0]');
+  domain.change.after = {
+    domain: 'login-preview.zayvi.store',
+    user_pool_id: pool.change.after.id,
+    certificate_arn: 'arn:aws:acm:us-east-1:001961766018:certificate/11111111-1111-1111-1111-111111111111',
+    managed_login_version: 2,
+  };
+  assert.deepEqual(review(plan(pool, domain), 'merchant-branded-login').blocked, []);
+  assert.ok(review(plan(pool, domain, change('aws_lambda_function', ['update'])), 'merchant-branded-login').blocked.length);
+  for (const changes of [{ domain: 'login.zayvi.store' }, { user_pool_id: 'eu-west-2_Owner' }, { managed_login_version: 1 }]) {
+    const other = structuredClone(domain);
+    Object.assign(other.change.after, changes);
+    assert.ok(review(plan(pool, other), 'merchant-branded-login').blocked.length);
+  }
+});

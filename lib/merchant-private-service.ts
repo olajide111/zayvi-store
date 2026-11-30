@@ -9,7 +9,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -33,10 +33,12 @@ export function createMerchantPrivateService(
   const limit = createOwnerLimitDispatcher(createPostgresOwnerLimitStore(lookup));
   const tokens = createMerchantSessionTokenDispatcher(config, lookup);
   const lifecycle = createMerchantSessionDispatcher(config, lookup);
-  const readStore = createPrivateMerchantStoreSummary(config, proofKey, {
+  const storeAccess = {
     ...database, membershipDirectory: directory,
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
-  });
+  };
+  const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
+  const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
 
   return async (event: unknown): Promise<unknown> => {
     if (event && typeof event === "object" && "operation" in event) {
@@ -52,6 +54,10 @@ export function createMerchantPrivateService(
           return register(event);
         case "merchant.store.summary":
           return readStore(event);
+        case "merchant.product.first.read":
+          return firstProduct.read(event);
+        case "merchant.product.first.create":
+          return firstProduct.create(event);
         case "merchant.token.save":
         case "merchant.token.read":
           return tokens(event);
