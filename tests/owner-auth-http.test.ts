@@ -140,7 +140,7 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
     async limit() { return true; },
   });
   assert.equal((await handlers.start(startRequest("storeName=My+Shop", "https://other.example"))).status, 403);
-  for (const invalid of ["storeName=", "storeName=one&storeName=two", "storeName=one&returnTo=%2Fadmin", "storeName=" + "x".repeat(1100)]) {
+  for (const invalid of ["storeName=", "storeName=one&storeName=two", "storeName=one&returnTo=%2Fadmin", "storeName=one&mode=unknown", "storeName=one&mode=resume&mode=resume", "storeName=" + "x".repeat(1100)]) {
     assert.equal((await handlers.start(startRequest(invalid))).status, 400);
   }
   assert.equal(rows.size, 0);
@@ -175,6 +175,16 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
   assert.equal(replay.headers.get("location"), origin + "/platform/app/onboarding?error=registration_failed");
   assert(!replay.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert.equal(exchanges, 1);
+
+  const resumed = await handlers.start(startRequest("storeName=My+Shop&mode=resume"));
+  assert.equal(resumed.status, 303);
+  const resumeUrl = new URL(resumed.headers.get("location")!);
+  assert.equal(resumeUrl.pathname, "/oauth2/authorize");
+  assert.equal(resumeUrl.searchParams.get("prompt"), "login");
+  assert.equal(resumeUrl.searchParams.get("acr_values"), "urn:cognito:loa:4");
+  assert.equal(resumeUrl.searchParams.get("redirect_uri"), origin + MERCHANT_REGISTRATION_CALLBACK);
+  assert.equal(resumeUrl.searchParams.get("code_challenge_method"), "S256");
+  assert(!resumeUrl.searchParams.has("storeName"));
 
   // Even with matching context, a regular sign-in cannot complete a signup attempt.
   const direct = await flow.begin("Another Shop");

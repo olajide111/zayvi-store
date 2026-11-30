@@ -48,13 +48,13 @@ export function createMerchantSignInHandlers(config:OwnerHttpConfig,dependencies
 
 export function createMerchantRegistrationHandlers(config:OwnerHttpConfig,dependencies?:RegistrationHttpDependencies){
   const handlers=createHostedOwnerHandlers(config,dependencies,dependencies&&(async request=>{
-    const storeName=await readRegistrationStoreName(request);
-    return storeName===null?null:dependencies.flow.begin(storeName);
+    const input=await readRegistrationInput(request);
+    return input ? dependencies.flow.begin(input.name,input.resume) : null;
   }),'merchant-registration');
   return {start:handlers.start,callback:handlers.callback};
 }
 
-async function readRegistrationStoreName(request:Request){
+async function readRegistrationInput(request:Request){
   if(request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/x-www-form-urlencoded'||!request.body)return null;
   const reader=request.body.getReader(),decoder=new TextDecoder();
   let size=0,body='';
@@ -68,7 +68,10 @@ async function readRegistrationStoreName(request:Request){
     }
     const form=new URLSearchParams(body+decoder.decode());
     const names=form.getAll('storeName'),name=names[0]?.trim();
-    return names.length===1&&form.size===1&&name&&name.length<=80&&!/\p{Cc}/u.test(name)?name:null;
+    const modes=form.getAll('mode');
+    const resume=modes.length===1&&modes[0]==='resume';
+    if(names.length!==1||form.size!==(resume?2:1)||!name||name.length>80||/\p{Cc}/u.test(name))return null;
+    return {name,resume};
   }finally{reader.releaseLock();}
 }
 
@@ -108,7 +111,7 @@ function createHostedOwnerHandlers(
         const result=await begin!(request);
         if(!result)return json({error:'Enter a store name of up to 80 characters.'},400);
         const destination=new URL(result.authorizationUrl);
-        if(destination.protocol!=='https:'||!destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com')||!opaque(result.browserBinding)||(registration&&destination.pathname!=='/signup')||(merchantSignIn&&destination.pathname!=='/oauth2/authorize'))throw new Error();
+        if(destination.protocol!=='https:'||!destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com')||!opaque(result.browserBinding)||(registration&&!['/signup','/oauth2/authorize'].includes(destination.pathname))||(merchantSignIn&&destination.pathname!=='/oauth2/authorize'))throw new Error();
         const h=headers();h.set('Location',destination.toString());h.append('Set-Cookie',setCookie(bindingCookie,result.browserBinding,600));return new Response(null,{status:303,headers:h});
       }catch{return json({error:'Sign-in could not start. Please try again.'},503);}
     },

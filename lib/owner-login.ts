@@ -85,7 +85,7 @@ export function createMerchantRegistrationFlow(config:OwnerLoginConfig,dependenc
       return dependencies.finishVerifiedRegistration(tokens,nonce,storeName);
     },
   },MERCHANT_REGISTRATION_CALLBACK);
-  return {begin:(storeName:string)=>flow.begin(undefined,storeName),complete:flow.complete};
+  return {begin:(storeName:string,resume=false)=>flow.begin(undefined,storeName,resume),complete:flow.complete};
 }
 
 type HostedOwnerDependencies = Omit<OwnerLoginDependencies,'finishVerifiedSignIn'> & {
@@ -103,16 +103,20 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
   const clientId=config.clientId,scopes=[...new Set(config.scopes)];
   const fetcher=dependencies.fetcher??fetch,now=dependencies.now??(()=>Math.floor(Date.now()/1000));
   return {
-    async begin(returnTo=context.defaultPath,storeName?:string){
+    async begin(returnTo=context.defaultPath,storeName?:string,resume=false){
       const registrationStoreName=typeof storeName==='string'?storeName.trim():undefined;
       if(!context.allows(returnTo)||(registration&&!validStoreName(registrationStoreName)))throw new OwnerLoginError();
       const state=secret(),browserBinding=secret(),verifier=secret(),nonce=secret(),createdAt=now();
       if(!Number.isInteger(createdAt)||createdAt<=0)throw new OwnerLoginError();
       const attempt={contextKey:context.key,stateHash:hash(state),browserHash:hash(browserBinding),verifier,nonce,createdAt,expiresAt:createdAt+600,returnTo,...(registration?{registrationStoreName}:{})};
       try{await dependencies.attempts.create(attempt);}catch{throw new OwnerLoginError();}
-      const url=new URL(registration?'/signup':'/oauth2/authorize',provider);
+      const url=new URL(registration&&!resume?'/signup':'/oauth2/authorize',provider);
       url.search=new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:redirectUri,scope:scopes.join(' '),
         state,nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
+      if(registration&&resume){
+        url.searchParams.set('prompt','login');
+        url.searchParams.set('acr_values','urn:cognito:loa:4');
+      }
       // The HTTP adapter must set browserBinding in an HttpOnly, Secure, SameSite=Lax,
       // host-only cookie with Path=/ and Max-Age=600. Never return it in page JSON.
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};
