@@ -1,4 +1,5 @@
 import {createOwnerLoginContext,type OwnerLoginContext} from './owner-login-context';
+import { BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN } from './merchant-login-origin';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 
 export type OwnerLoginAttempt = {
@@ -19,7 +20,7 @@ export interface OwnerLoginAttempts {
   consume(stateHash: string,browserHash: string,now: number): Promise<OwnerLoginAttempt|null>;
 }
 export type OwnerLoginTokens = {accessToken:string;idToken:string;refreshToken?:string;expiresIn:number};
-export type OwnerLoginConfig = {domainPrefix:string;clientId:string;appOrigin:string;scopes:readonly string[];context:OwnerLoginContext};
+export type OwnerLoginConfig = {domainPrefix:string;clientId:string;appOrigin:string;scopes:readonly string[];context:OwnerLoginContext; useBrandedMerchantLogin?: boolean};
 export type OwnerLoginDependencies = {
   attempts: OwnerLoginAttempts;
   fetcher?: typeof fetch;
@@ -36,10 +37,11 @@ export const MERCHANT_SIGN_IN_CALLBACK = '/api/merchant/auth/callback';
 const OWNER_AUTH_CALLBACK = '/api/owner/auth/callback';
 export const MERCHANT_REGISTRATION_CALLBACK = '/api/owner/registration/callback';
 
-export function cognitoHostedOrigin(domainPrefix:string) {
+export function cognitoHostedOrigin(domainPrefix:string, brandedMerchantLogin = false) {
   if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domainPrefix)) {
     throw new Error('Invalid owner sign-in configuration.');
   }
+  if (brandedMerchantLogin) return BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN;
   return `https://${domainPrefix}.auth.eu-west-2.amazoncognito.com`;
 }
 
@@ -99,7 +101,7 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
     !/^[a-z0-9]{1,128}$/.test(config.clientId)||!config.scopes.includes('openid')||
     config.scopes.some(scope=>!scope||/\s/.test(scope)))throw new Error('Invalid owner sign-in configuration.');
   const redirectUri=origin.origin+callbackPath;
-  const provider=cognitoHostedOrigin(config.domainPrefix);
+  const provider=cognitoHostedOrigin(config.domainPrefix,callbackPath!==OWNER_AUTH_CALLBACK&&config.useBrandedMerchantLogin);
   const clientId=config.clientId,scopes=[...new Set(config.scopes)];
   const fetcher=dependencies.fetcher??fetch,now=dependencies.now??(()=>Math.floor(Date.now()/1000));
   return {

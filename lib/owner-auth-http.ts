@@ -1,3 +1,4 @@
+import {BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN} from './merchant-login-origin';
 import {createOwnerLoginContext,type OwnerLoginContext} from './owner-login-context';
 import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
 import type {StoredOwnerSession} from './owner-sessions';
@@ -33,7 +34,7 @@ function cookie(request:Request,name:string){
 const setCookie=(name:string,value:string,maxAge:number)=>`${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 const headers=()=>new Headers({'Cache-Control':'no-store','Pragma':'no-cache','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
 /** Prepared Web handlers; no routes are mounted by this module. Disabled by default. */
-type OwnerHttpConfig={origin:string;enabled?:boolean;context:OwnerLoginContext};
+type OwnerHttpConfig={origin:string;enabled?:boolean;context:OwnerLoginContext;useBrandedMerchantLogin?:boolean};
 type RegistrationHttpDependencies=Omit<OwnerAuthHttpDependencies,'flow'> & {
   flow:ReturnType<typeof createMerchantRegistrationFlow>;
 };
@@ -111,7 +112,10 @@ function createHostedOwnerHandlers(
         const result=await begin!(request);
         if(!result)return json({error:'Enter a store name of up to 80 characters.'},400);
         const destination=new URL(result.authorizationUrl);
-        if(destination.protocol!=='https:'||!destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com')||!opaque(result.browserBinding)||(registration&&!['/signup','/oauth2/authorize'].includes(destination.pathname))||(merchantSignIn&&destination.pathname!=='/oauth2/authorize'))throw new Error();
+        const allowedProvider=(registration||merchantSignIn)&&config.useBrandedMerchantLogin
+          ? destination.origin===BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN
+          : destination.hostname.endsWith('.auth.eu-west-2.amazoncognito.com');
+        if(destination.protocol!=='https:'||destination.username||destination.password||destination.port||!allowedProvider||!opaque(result.browserBinding)||(registration&&!['/signup','/oauth2/authorize'].includes(destination.pathname))||(merchantSignIn&&destination.pathname!=='/oauth2/authorize'))throw new Error();
         const h=headers();h.set('Location',destination.toString());h.append('Set-Cookie',setCookie(bindingCookie,result.browserBinding,600));return new Response(null,{status:303,headers:h});
       }catch{return json({error:'Sign-in could not start. Please try again.'},503);}
     },

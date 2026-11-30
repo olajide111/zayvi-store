@@ -183,3 +183,21 @@
 .onboardingRecovery { margin-top: 18px; border-top: 1px solid var(--line); }
 .onboardingRecovery summary { padding-block: 13px; cursor: pointer; font-weight: 650; }
 .onboardingChecklist ol { margin-top: 16px; padding-inline-start: 1.4em; list-style: decimal; }
+
+.onboardingForm textarea {
+  width: 100%;
+  min-height: 96px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid #aab49d;
+  background: #fff;
+  resize: vertical;
+}
+.merchantProductPreview { display: grid; gap: 8px; padding: 18px; overflow-wrap: anywhere; }
+.merchantProductPlaceholder {
+  display: grid;
+  min-height: 130px;
+  place-items: center;
+  border: 1px dashed #aab49d;
+  font-size: .875rem;
+}

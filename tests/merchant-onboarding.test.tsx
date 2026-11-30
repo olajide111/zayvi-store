@@ -36,6 +36,7 @@ test("registered store view shows the linked store, its draft status and the pla
   assert.match(markup, /A &lt; B/);
   assert.match(markup, /<dt>Store status<\/dt><dd>Draft<\/dd>/);
   assert.match(markup, /action="\/api\/merchant\/auth\/logout"/);
+  assert.match(markup, /Open store workspace/);
   assert.match(markup, /Save store brief/);
   assert.match(markup, /This brief saves on this browser/);
   assert.doesNotMatch(markup, /Create merchant account|Sign in to your merchant account/);
