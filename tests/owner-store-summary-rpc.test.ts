@@ -8,7 +8,7 @@ import {createStoreDatabaseAdapters,type StoreDatabaseClient} from '../lib/store
 import {createTenantMembershipDirectory} from '../lib/tenant-membership-directory';
 import {createPostgresOwnerSessions,createPostgresOwnerSessionLifecycle} from '../lib/owner-sessions';
 import {createOwnerLoginCompletion} from '../lib/owner-login-completion';
-import {createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -24,6 +24,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
    INSERT INTO stores(id,tenant_id,name,slug) VALUES('${storeId}','${tenantId}','Hammy Store','hammy');`);
+  await db.exec(readFileSync('database/migrations/0029_store_setup.sql','utf8'));
   for(const file of ['identity-membership-directory.sql','owner-login-attempts.sql','owner-sessions.sql'])await db.exec(readFileSync(`database/proposals/${file}`,'utf8'));
   await db.query('INSERT INTO zayvi_identity.membership_directory VALUES($1,$2,$3,$4)',[providerIssuer,subject,tenantId,member]);await db.exec('SET ROLE zayvi_app');
   const queries:string[]=[];
@@ -108,6 +109,36 @@ test('signed private store read checks current PostgreSQL access in the data tra
    }finally{await db.exec('SET ROLE zayvi_app');}
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
+  });
+  await t.test('merchant delivery saves against the first-product market and rejects stale edits',async()=>{
+   const merchantDelivery=createPrivateMerchantDelivery(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const delivery=createRemoteMerchantDelivery(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>request.operation==='merchant.delivery.read'?merchantDelivery.read(request):merchantDelivery.save(request),
+   });
+   const token=await login();
+   assert.deepEqual(await delivery.read(token),{market:'GB',settings:null});
+   await admin(`UPDATE stores SET setup_profile='{"existing":true}'::jsonb WHERE id='${storeId}'`);
+   const initial={area:'London',fee:'3.50',minimumDays:2,maximumDays:4,revision:null};
+   const saved=await delivery.save(token,initial);
+   assert.ok(!('conflict' in saved)&&saved.settings);
+   assert.equal(saved.market,'GB');
+   assert.equal(saved.settings.fee,'3.50');
+   assert.deepEqual(await delivery.read(token),saved);
+   assert.deepEqual(await delivery.save(token,{...initial,fee:'0'}),{conflict:true});
+   assert.deepEqual(await delivery.read(token),saved);
+   const updated=await delivery.save(token,{...initial,revision:saved.settings.revision,fee:'0'});
+   assert.ok(!('conflict' in updated)&&updated.settings);
+   assert.equal(updated.settings.fee,'0.00');
+   assert.notEqual(updated.settings.revision,saved.settings.revision);
+   await db.exec('RESET ROLE');
+   try {
+    assert.equal((await db.query<{existing:string}>(`SELECT setup_profile->>'existing' AS existing FROM stores WHERE id='${storeId}'`)).rows[0].existing,'true');
+   } finally { await db.exec('SET ROLE zayvi_app'); }
+   await sessions.revoke(token);
+   await assert.rejects(delivery.save(token,initial),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

@@ -68,24 +68,27 @@ export function createStoreDatabaseAdapters(pool: StoreDatabasePool) {
       }
     },
   };
-  const stores: StoreDirectory = {
-    async findStore(tenantId, storeId) {
-      const client = current(tenantId);
-      if (!uuid.test(storeId)) throw new Error('A valid store identity is required.');
-      const rows = (await client.query(`SELECT id, tenant_id, status FROM public.stores
-        WHERE tenant_id = $1::uuid AND id = $2::uuid FOR SHARE`, [tenantId, storeId])).rows;
-      if (rows.length !== 1) return null;
-      const row = rows[0];
-      if (typeof row.id !== 'string' || typeof row.tenant_id !== 'string' ||
-          !['draft', 'active', 'paused', 'archived'].includes(String(row.status))) {
-        throw new Error('Invalid store record.');
-      }
-      return {id: row.id, tenantId: row.tenant_id, status: row.status} as StoreRecord;
-    },
-  };
+  function storeDirectory(lock: "SHARE" | "NO KEY UPDATE"): StoreDirectory {
+    return {
+      async findStore(tenantId, storeId) {
+        const client = current(tenantId);
+        if (!uuid.test(storeId)) throw new Error('A valid store identity is required.');
+        const rows = (await client.query(`SELECT id, tenant_id, status FROM public.stores
+          WHERE tenant_id = $1::uuid AND id = $2::uuid FOR ${lock}`, [tenantId, storeId])).rows;
+        if (rows.length !== 1) return null;
+        const row = rows[0];
+        if (typeof row.id !== 'string' || typeof row.tenant_id !== 'string' ||
+            !['draft', 'active', 'paused', 'archived'].includes(String(row.status))) {
+          throw new Error('Invalid store record.');
+        }
+        return {id: row.id, tenantId: row.tenant_id, status: row.status} as StoreRecord;
+      },
+    };
+  }
   return {
     transactions,
-    stores,
+    stores: storeDirectory("SHARE"),
+    storesForUpdate: storeDirectory("NO KEY UPDATE"),
     /** All protected database work must use this same transaction client and be awaited. */
     async withTenantClient<T>(tenantId: string, work: (client: StoreDatabaseClient) => Promise<T>): Promise<T> {
       return work(current(tenantId));
