@@ -193,17 +193,17 @@ function merchantBootstrap(item) {
   catch { return false; }
 }
 
-function reviewMerchantRuntimeRelease(plan, changes, blocked) {
+function reviewMerchantRuntimeRelease(plan, changes, blocked, recovery = false) {
   const bootstrap = changes.find(item => item.address === bootstrapFunction && item.type === 'aws_lambda_function');
   const invocation = changes.find(item => item.address === bootstrapInvocation && item.type === 'aws_lambda_invocation');
-  if (changes.length !== 4 || changes.some(item => item.mode !== 'managed' || item.previous_address || item.change.importing) ||
+  if (changes.length !== (recovery ? 2 : 4) || changes.some(item => item.mode !== 'managed' || item.previous_address || item.change.importing) ||
       !bootstrap || !invocation || bootstrap.change.actions.join('/') !== 'update' ||
-      invocation.change.actions.join('/') !== 'delete/create') {
+      invocation.change.actions.join('/') !== (recovery ? 'create' : 'delete/create')) {
     blocked.push('Expected exactly the existing database runner, its invocation, the merchant Lambda and its live alias.');
     return;
   }
 
-  reviewMerchantLambdaUpdate(plan, changes.filter(item => item !== bootstrap && item !== invocation), blocked, 'merchant-code');
+  if (!recovery) reviewMerchantLambdaUpdate(plan, changes.filter(item => item !== bootstrap && item !== invocation), blocked, 'merchant-code');
   const { before, after, after_unknown: unknown } = bootstrap.change;
   const archiveFields = new Set([...versionFields, 'source_code_hash']);
   const runnerName = 'zayvi-preview-db-bootstrap';
@@ -218,18 +218,22 @@ function reviewMerchantRuntimeRelease(plan, changes, blocked) {
   const newInvocation = invocation.change.after;
   const oldTriggers = oldInvocation?.triggers;
   const newTriggers = newInvocation?.triggers;
-  if (!merchantBootstrap(invocation) || oldInvocation?.function_name !== runnerName ||
-      newInvocation?.function_name !== runnerName || oldInvocation?.input !== newInvocation?.input ||
-      oldInvocation?.qualifier !== newInvocation?.qualifier || oldTriggers?.merchant_bootstrap !== 'true' ||
-      newTriggers?.merchant_bootstrap !== 'true' || !oldTriggers?.database_id ||
-      oldTriggers.database_id !== newTriggers?.database_id ||
-      oldTriggers.package_sha256 !== before?.source_code_hash || newTriggers.package_sha256 !== digest ||
+  const previousMatches = recovery
+    ? oldInvocation === null && newTriggers?.database_id === 'db-ZJTBUY6XS6HUOBXVNKDGAUNOJQ'
+    : oldInvocation?.function_name === runnerName &&
+      oldInvocation?.input === newInvocation?.input && oldInvocation?.qualifier === newInvocation?.qualifier &&
+      oldTriggers?.merchant_bootstrap === 'true' && Boolean(oldTriggers.database_id) &&
+      oldTriggers.database_id === newTriggers?.database_id && oldTriggers.package_sha256 === before?.source_code_hash;
+  if (!merchantBootstrap(invocation) || !previousMatches || newInvocation?.function_name !== runnerName ||
+      newTriggers?.merchant_bootstrap !== 'true' || newTriggers?.package_sha256 !== digest ||
+      (recovery && ((newInvocation.qualifier ?? '$LATEST') !== '$LATEST' ||
+        (newInvocation.lifecycle_scope ?? 'CREATE_ONLY') !== 'CREATE_ONLY')) ||
       hasUnknownValue(omitFields(invocation.change.after_unknown, new Set(['id', 'result', 'terraform_key'])))) {
     blocked.push('The merchant migration invocation must keep its action and database and use the reviewed new runner archive.');
   }
 }
 
-function reviewMerchantCheckoutRelease(plan, changes, blocked) {
+function reviewMerchantCheckoutRelease(plan, changes, blocked, recovery) {
   const webhook = changes.find(item => item.address === kredalWebhookFunction);
   if (!webhook || webhook.type !== 'aws_lambda_function' || webhook.mode !== 'managed' ||
       webhook.previous_address || webhook.change.importing || webhook.change.actions.join('/') !== 'update') {
@@ -237,7 +241,19 @@ function reviewMerchantCheckoutRelease(plan, changes, blocked) {
     return;
   }
 
-  reviewMerchantRuntimeRelease(plan, changes.filter(item => item !== webhook), blocked);
+  if (recovery) {
+    const live = plan.resource_changes?.find(item => item.address === merchantAlias);
+    const merchant = plan.resource_changes?.find(item => item.address === merchantFunction);
+    const version = live?.change.after?.function_version;
+    if (live?.change.actions.join('/') !== 'no-op' || merchant?.change.actions.join('/') !== 'no-op' ||
+        live.change.after?.name !== 'live' || !/^\d+$/.test(version ?? '') ||
+        live.change.after?.function_name !== 'zayvi-preview-merchant-registration' ||
+        merchant.change.after?.function_name !== 'zayvi-preview-merchant-registration' ||
+        merchant.change.after?.version !== version || !/^[A-Za-z0-9+/]{43}=$/.test(merchant.change.after?.source_code_hash ?? '')) {
+      blocked.push('Recovery requires the existing Preview merchant Lambda and live alias to already match the reviewed version.');
+    }
+  }
+  reviewMerchantRuntimeRelease(plan, changes.filter(item => item !== webhook), blocked, recovery);
   const { before, after, after_unknown: unknown } = webhook.change;
   const beforeEnv = before?.environment;
   const afterEnv = after?.environment;
@@ -259,7 +275,7 @@ function reviewMerchantCheckoutRelease(plan, changes, blocked) {
 
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
@@ -288,8 +304,8 @@ function review(plan,scope='general') {
     reviewMerchantManagedLogin(plan, resources, changes, blocked);
     return { changes: summary, blocked, notes };
   }
-  if (scope === 'merchant-checkout-release') {
-    reviewMerchantCheckoutRelease(plan, changes, blocked);
+  if (scope === 'merchant-checkout-release' || scope === 'merchant-checkout-recovery') {
+    reviewMerchantCheckoutRelease(plan, changes, blocked, scope === 'merchant-checkout-recovery');
     notes.push('Verify the checkout database migration and merchant Lambda before testing the Preview webhook.');
     return { changes: summary, blocked, notes };
   }
@@ -357,7 +373,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);
