@@ -40,7 +40,13 @@ export function getMerchantPreviewRuntime(env: Record<string, string | undefined
     }, {
       roleArn: "arn:aws:iam::001961766018:role/zayvi-preview-merchant-registration-vercel",
       functionArn: "arn:aws:lambda:eu-west-2:001961766018:function:zayvi-preview-merchant-registration:live",
-    }, { keys: { attemptEncryption, registrationProof, limiterHash }, tokenEncryption });
+    }, {
+      keys: { attemptEncryption, registrationProof, limiterHash },
+      tokenEncryption,
+      reportFailure(flow, stage) {
+        console.warn(JSON.stringify({ event: "merchant_auth_callback_failed", flow, stage }));
+      },
+    });
     if (env === process.env) runtime = configured;
     return configured;
   } catch {

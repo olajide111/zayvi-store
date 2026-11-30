@@ -5,10 +5,11 @@ import {createHash} from 'node:crypto';
 import {createOwnerLogin,OwnerLoginError,type OwnerLoginAttempt} from '../lib/owner-login';
 const config={domainPrefix:'zayvi-preview',clientId:'testclient123',appOrigin:'https://preview.zayvi.store',scopes:['openid','zayvi/store.access'],context:HAMMY_OWNER_LOGIN_CONTEXT};
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
-function fixture(options:{fetcher?:typeof fetch;finishFails?:boolean}={}){
+function fixture(options:{fetcher?:typeof fetch;finishFails?:boolean;failureStages?:string[]}={}){
  let clock=1000,exchanges=0,completed=0;const attempts=new Map<string,OwnerLoginAttempt>();
  const flow=createOwnerLogin(config,{
   now:()=>clock,
+  reportCallbackFailure:stage=>options.failureStages?.push(stage),
   attempts:{async create(attempt){attempts.set(attempt.stateHash,{...attempt});},async consume(stateHash,browserHash,now){const row=attempts.get(stateHash);if(!row||row.browserHash!==browserHash||row.expiresAt<=now)return null;attempts.delete(stateHash);return row;}},
   fetcher:options.fetcher??(async(url,init)=>{
    exchanges++;assert.equal(url,'https://zayvi-preview.auth.eu-west-2.amazoncognito.com/oauth2/token');assert.equal(init?.method,'POST');assert.equal(init?.redirect,'error');assert(init?.signal);
@@ -46,4 +47,14 @@ test('bad token responses are never used to create sessions',async()=>{
 test('untrusted redirects and provider URLs cannot enter the flow',async()=>{
  const f=fixture();for(const path of ['https://attacker.example','//attacker.example','/admin','/admin/pilots/hammy?returnTo=https://attacker.example','/admin/pilots/hammy/../payments'])await assert.rejects(f.flow.begin(path),OwnerLoginError);
  for(const override of [{appOrigin:'http://preview.zayvi.store'},{appOrigin:'https://preview.zayvi.store/path'},{domainPrefix:'attacker.example'},{scopes:['profile']}])assert.throws(()=>createOwnerLogin({...config,...override},{attempts:{create:async()=>{},consume:async()=>null},finishVerifiedSignIn:async()=>({sessionToken:'x'.repeat(43)})}));
+});
+
+test('callback diagnostics report a fixed stage without including provider error details', async () => {
+ const failureStages:string[]=[];
+ const f=fixture({failureStages,fetcher:async()=>{throw new Error('private provider material');}});
+ const start=await f.begin();
+ await assert.rejects(f.flow.complete(start.params,undefined),OwnerLoginError);
+ await assert.rejects(f.flow.complete(start.params,start.browserBinding),OwnerLoginError);
+ await assert.rejects(f.flow.complete(start.params,start.browserBinding),OwnerLoginError);
+ assert.deepEqual(failureStages,['callback_parameters','token_exchange','browser_attempt']);
 });

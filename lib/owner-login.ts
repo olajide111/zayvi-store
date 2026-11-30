@@ -24,6 +24,7 @@ export type OwnerLoginDependencies = {
   attempts: OwnerLoginAttempts;
   fetcher?: typeof fetch;
   now?: ()=>number;
+  reportCallbackFailure?(stage: 'callback_parameters' | 'provider_redirect' | 'browser_attempt' | 'token_exchange' | 'merchant_completion'):void;
   /** Verify both tokens, nonce, shared subject, revocation and MFA, then store a server session.
    * Must resolve authorised membership before returning an opaque session handle; no admin-password cookie. */
   finishVerifiedSignIn(tokens:OwnerLoginTokens,expectedNonce:string):Promise<{sessionToken:string}>;
@@ -117,17 +118,20 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};
     },
     async complete(parameters:URLSearchParams,browserBinding:string|undefined){
+      let stage: Parameters<NonNullable<OwnerLoginDependencies['reportCallbackFailure']>>[0] = 'callback_parameters';
       try {
         const state=parameters.get('state'),code=parameters.get('code'),error=parameters.get('error');
         if(parameters.getAll('state').length!==1||!opaque(state)||!opaque(browserBinding)||
           parameters.getAll('code').length>1||parameters.getAll('error').length>1||
           (!!code===!!error)||(!error&&(!code||code.length>4096)))throw new OwnerLoginError();
+        stage=error?'provider_redirect':'browser_attempt';
         const current=now();
         const attempt=await dependencies.attempts.consume(hash(state),hash(browserBinding),current);
         if(!attempt||attempt.contextKey!==context.key||!matches(attempt.stateHash,hash(state))||!matches(attempt.browserHash,hash(browserBinding))||
           attempt.expiresAt<=current||attempt.createdAt>current||attempt.expiresAt-attempt.createdAt!==600||
           !opaque(attempt.verifier)||!opaque(attempt.nonce)||!context.allows(attempt.returnTo)||
           (registration?!validStoreName(attempt.registrationStoreName):attempt.registrationStoreName!==undefined)||error)throw new OwnerLoginError();
+        stage='token_exchange';
         const response=await fetcher(`${provider}/oauth2/token`,{
           method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
           headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
@@ -138,11 +142,15 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
         if(!data||data.token_type!=='Bearer'||!token(data.access_token)||!token(data.id_token)||
           !Number.isInteger(data.expires_in)||data.expires_in<=0||data.expires_in>3600||
           (data.refresh_token!==undefined&&!token(data.refresh_token)))throw new OwnerLoginError();
+        stage='merchant_completion';
         const session=await dependencies.finish({accessToken:data.access_token,idToken:data.id_token,
           ...(data.refresh_token?{refreshToken:data.refresh_token}:{}),expiresIn:data.expires_in},attempt.nonce,attempt.registrationStoreName);
         if(!opaque(session.sessionToken))throw new OwnerLoginError();
         return {sessionToken:session.sessionToken,returnTo:attempt.returnTo};
-      }catch{throw new OwnerLoginError();}
+      }catch{
+        dependencies.reportCallbackFailure?.(stage);
+        throw new OwnerLoginError();
+      }
     },
   };
 }
