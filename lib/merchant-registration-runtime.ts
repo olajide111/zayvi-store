@@ -61,6 +61,7 @@ export function createPreviewMerchantRegistrationRuntime(
       checkout: {
         async read() { throw new OwnerOperationUnavailable(); },
         async start() { throw new OwnerOperationUnavailable(); },
+        async restart() { throw new OwnerOperationUnavailable(); },
         async save() { throw new OwnerOperationUnavailable(); },
       },
       kredal: {
