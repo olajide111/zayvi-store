@@ -8,7 +8,8 @@ import {createStoreDatabaseAdapters,type StoreDatabaseClient} from '../lib/store
 import {createTenantMembershipDirectory} from '../lib/tenant-membership-directory';
 import {createPostgresOwnerSessions,createPostgresOwnerSessionLifecycle} from '../lib/owner-sessions';
 import {createOwnerLoginCompletion} from '../lib/owner-login-completion';
-import {createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
+import {createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -167,6 +168,46 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await kredal.save(token,pending),{ready:true,connection:approved});
    await sessions.revoke(token);
    await assert.rejects(kredal.read(token),OwnerOperationUnavailable);
+  });
+  await t.test('merchant checkout pins the quote and connection, reuses the reference and verifies the matching payment',async()=>{
+   const service=createPrivateMerchantTestCheckout(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const checkout=createRemoteMerchantTestCheckout(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>service[request.operation==='merchant.checkout.start'?'start':request.operation==='merchant.checkout.save'?'save':'read'](request),
+   });
+   const token=await login();
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"2.50"')`);
+   const before=await checkout.read(token);
+   assert.deepEqual(before,{quote:{product:'Travel pouch',area:'London',priceMinor:1290,deliveryMinor:250},order:null});
+   const started=await checkout.start(token);
+   const order=started.order;
+   assert.ok(order);
+   assert.equal(order.connectionId,'kc_ola');
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"3.75"')`);
+   assert.deepEqual(await checkout.start(token),started);
+
+   const response={id:'payment_ola',reference:order.reference,amount_minor:1540,currency:'NGN',payment_state:'succeeded'};
+   const pending=acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa/test'},true);
+   assert.ok(pending);
+   assert.equal(pending.status,'pending');
+   assert.equal(acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa.invalid/test'},true),null);
+   const attached=await checkout.save(token,pending);
+   assert.ok(attached.order);
+   assert.equal(acceptKredalTestPayment(attached.order,{...response,id:'another_payment'}),null);
+   assert.equal(acceptKredalTestPayment(attached.order,{...response,amount_minor:1500}),null);
+   assert.equal(acceptKredalTestPayment(attached.order,{...response,currency:'GBP'}),null);
+   assert.equal(acceptKredalTestPayment(attached.order,{...response,reference:undefined}),null);
+   const verified=acceptKredalTestPayment(attached.order,response);
+   assert.ok(verified);
+   await assert.rejects(checkout.save(token,{...verified,paymentId:'another_payment'}),OwnerOperationUnavailable);
+   const paid=await checkout.save(token,verified);
+   assert.equal(paid.order?.payment?.status,'paid');
+   assert.deepEqual(await checkout.save(token,pending),paid);
+   assert.deepEqual(await checkout.read(token),paid);
+   await sessions.revoke(token);
+   await assert.rejects(checkout.start(token),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

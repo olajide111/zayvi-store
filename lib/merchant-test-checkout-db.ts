@@ -1,0 +1,93 @@
+import { randomUUID } from "node:crypto";
+import { readMerchantDelivery } from "./merchant-delivery-db";
+import { readFirstMerchantProduct } from "./merchant-first-product-db";
+import { readMerchantKredalSetup } from "./merchant-kredal-connection-db";
+import {
+  parseTestCheckoutOrder, type TestCheckout, type TestCheckoutOrder, type TestCheckoutPayment,
+} from "./merchant-test-checkout";
+import type { StoreRequestContext } from "./store-access";
+import type { StoreDatabaseClient } from "./store-database";
+
+async function readOrder(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { rows } = await client.query(`
+    SELECT setup_profile->'merchantTestCheckout' AS checkout
+    FROM public.stores WHERE tenant_id=$1::uuid AND id=$2::uuid
+  `, [context.tenantId, context.store.id]);
+  if (rows.length !== 1) throw new Error("Test checkout store is unavailable.");
+  if (rows[0].checkout === null) return null;
+  const order = parseTestCheckoutOrder(rows[0].checkout);
+  if (!order) throw new Error("Stored test checkout is invalid.");
+  return order;
+}
+
+function minorUnits(amount: string) {
+  const [whole, fraction = ""] = amount.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+async function readInputs(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { connection } = await readMerchantKredalSetup(client, context);
+  if (connection?.status !== "active") return null;
+  const product = await readFirstMerchantProduct(client, context);
+  const delivery = await readMerchantDelivery(client, context);
+  if (product?.market !== "NG" || delivery?.market !== "NG" || !delivery.settings) return null;
+  return {
+    connectionId: connection.id,
+    quote: {
+      product: product.name,
+      area: delivery.settings.area,
+      priceMinor: minorUnits(product.price),
+      deliveryMinor: minorUnits(delivery.settings.fee),
+    },
+  };
+}
+
+export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext): Promise<TestCheckout> {
+  const order = await readOrder(client, context);
+  const inputs = await readInputs(client, context);
+  if (!inputs || (order && order.connectionId !== inputs.connectionId)) return { quote: null, order: null };
+  return { quote: order?.quote ?? inputs.quote, order };
+}
+
+async function writeOrder(client: StoreDatabaseClient, context: StoreRequestContext, order: TestCheckoutOrder) {
+  const { rows } = await client.query(`
+    UPDATE public.stores SET setup_profile=jsonb_set(setup_profile,'{merchantTestCheckout}',$3::jsonb)
+    WHERE tenant_id=$1::uuid AND id=$2::uuid RETURNING id
+  `, [context.tenantId, context.store.id, JSON.stringify(order)]);
+  if (rows.length !== 1) throw new Error("Test checkout could not be saved.");
+}
+
+export async function startTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext): Promise<TestCheckout> {
+  const existing = await readOrder(client, context);
+  const inputs = await readInputs(client, context);
+  if (!inputs || (existing && existing.connectionId !== inputs.connectionId)) {
+    throw new Error("An active Nigeria test connection is required.");
+  }
+  if (existing) return { quote: existing.quote, order: existing };
+
+  // This record stays in the private workspace, outside commerce orders and stock fulfilment.
+  const order = { ...inputs, reference: "zayvi-test-" + randomUUID(), payment: null };
+  await writeOrder(client, context, order);
+  return { quote: order.quote, order };
+}
+
+export async function saveTestCheckoutPayment(
+  client: StoreDatabaseClient, context: StoreRequestContext, payment: TestCheckoutPayment,
+): Promise<TestCheckout> {
+  const { order } = await readTestCheckout(client, context);
+  if (!order || order.reference !== payment.reference ||
+      (order.payment && order.payment.paymentId !== payment.paymentId)) {
+    throw new Error("Kredal payment does not match the reserved test checkout.");
+  }
+
+  const previous = order.payment?.status;
+  if (previous === "refunded" ||
+      (previous === "partially_refunded" && payment.status !== "refunded") ||
+      (previous === "paid" && !["refunded", "partially_refunded"].includes(payment.status)) ||
+      (previous && previous !== "pending" && payment.status === "pending")) {
+    return { quote: order.quote, order };
+  }
+  const saved = { ...order, payment };
+  await writeOrder(client, context, saved);
+  return { quote: saved.quote, order: saved };
+}

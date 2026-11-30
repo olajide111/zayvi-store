@@ -3,9 +3,22 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import ConnectionForm from "./ConnectionForm";
+import TestCheckoutForm from "./TestCheckoutForm";
 import styles from "../../../platform.module.css";
 
 export const metadata: Metadata = { title: "Payments | Zayvi", robots: { index: false } };
+
+const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
+const formatAmount = (minor: number) => naira.format(minor / 100);
+const testPaymentStatus = {
+  pending: "Awaiting test payment",
+  paid: "Test payment verified",
+  failed: "Test payment failed",
+  cancelled: "Test payment cancelled",
+  expired: "Test payment expired",
+  refunded: "Test payment refunded",
+  partially_refunded: "Test payment partially refunded",
+};
 
 export default async function MerchantPaymentsPage() {
   const session = await getMerchantPreviewSession();
@@ -15,6 +28,12 @@ export default async function MerchantPaymentsPage() {
   const enabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY);
   const setup = enabled ? await session.runtime.kredal.read(session.token).catch(() => null) : null;
   const connection = setup?.connection;
+  const checkout = setup?.ready && connection?.status === "active"
+    ? await session.runtime.checkout.read(session.token).catch(() => null)
+    : null;
+  const quote = checkout?.quote;
+  const order = checkout?.order;
+  const payment = order?.payment;
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
   return (
@@ -41,13 +60,40 @@ export default async function MerchantPaymentsPage() {
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>
-        <aside className={styles.onboardingChecklist} aria-labelledby="payment-next">
-          <h2 id="payment-next">Before checkout</h2>
-          <ul>
-            <li><strong>Approve your test connection</strong><p>Use the Kredal business you want linked to {store.name}.</p></li>
-            <li><strong>Test checkout</strong><p>Merchant checkout is still in preparation.</p></li>
-          </ul>
-        </aside>
+        <section className={styles.onboardingChecklist} aria-labelledby="test-checkout">
+          <h2 id="test-checkout">Test checkout</h2>
+          {!setup ? (
+            <p role="status">Test checkout is currently unavailable.</p>
+          ) : connection?.status !== "active" ? (
+            <p>Approve your test connection in Kredal Pay to try a checkout for {store.name}.</p>
+          ) : !quote ? (
+            <p role="status">Test checkout is currently unavailable. Reopen this page to try again.</p>
+          ) : (
+            <>
+              <p>Simulate an order using your saved product and delivery settings. No real money moves.</p>
+              <ul>
+                <li><strong>{quote.product}</strong><p>{formatAmount(quote.priceMinor)}</p></li>
+                <li><strong>Delivery to {quote.area}</strong><p>{formatAmount(quote.deliveryMinor)}</p></li>
+                <li><strong>Test order total</strong><p>{formatAmount(quote.priceMinor + quote.deliveryMinor)}</p></li>
+              </ul>
+              {order && <p>Test reference {order.reference}</p>}
+              {payment ? (
+                <>
+                  <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
+                  {payment.status === "pending" && payment.checkoutUrl && (
+                    <>
+                      <a className={styles.textLink} href={payment.checkoutUrl} target="_blank" rel="noreferrer">
+                        Open Kredal test checkout (opens in a new tab)
+                      </a>
+                      <p>Complete the simulation in Kredal Pay, then return here and verify the payment.</p>
+                    </>
+                  )}
+                  <TestCheckoutForm key="verify" intent="verify" />
+                </>
+              ) : <TestCheckoutForm key="start" intent="start" />}
+            </>
+          )}
+        </section>
       </div>
     </div>
   );
