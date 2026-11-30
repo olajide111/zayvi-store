@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
+import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -9,7 +12,9 @@ export const metadata: Metadata = {
   description: "Enter the existing Zayvi merchant workspace or enquire about the merchant pilot.",
 };
 
-export default function MerchantEntry() {
+export default async function MerchantEntry() {
+  const previewAccess = Boolean(getMerchantPreviewRuntime()) &&
+    (await headers()).get("host") === new URL(merchantPreviewOrigin).host;
   return (
     <div className={styles.innerPage}>
       <section className={styles.merchantHero} aria-labelledby="merchant-app-title">
@@ -18,7 +23,9 @@ export default function MerchantEntry() {
           <h1 id="merchant-app-title">Manage your Zayvi shop<span>.</span></h1>
           <p className={styles.lead}>Set up your storefront and manage orders, stock and sales from your dashboard.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href="/admin">Sign in to dashboard <ArrowRight size={17} aria-hidden /></Link>
+            <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "/admin"}>
+              {previewAccess ? "Open merchant Preview" : "Sign in to dashboard"} <ArrowRight size={17} aria-hidden />
+            </Link>
             <Link className={styles.textLink} href="#pilot-access">New to Zayvi?</Link>
           </div>
         </div>
@@ -47,7 +54,7 @@ export default function MerchantEntry() {
           <li><h3>Review a test order</h3><p>Check the merchant workflow through fulfilment and sales reporting.</p></li>
         </ol>
         <div className={styles.actions}>
-          <Link className={styles.primary} href="/admin?next=setup">Open store setup <ArrowRight size={17} aria-hidden /></Link>
+          <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "/admin?next=setup"}>Open store setup <ArrowRight size={17} aria-hidden /></Link>
         </div>
       </section>
     </div>
