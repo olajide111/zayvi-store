@@ -181,7 +181,7 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
   const resumeUrl = new URL(resumed.headers.get("location")!);
   assert.equal(resumeUrl.pathname, "/oauth2/authorize");
   assert.equal(resumeUrl.searchParams.get("prompt"), "login");
-  assert.equal(resumeUrl.searchParams.get("acr_values"), "urn:cognito:loa:4");
+  assert.equal(resumeUrl.searchParams.has("acr_values"), false);
   assert.equal(resumeUrl.searchParams.get("redirect_uri"), origin + MERCHANT_REGISTRATION_CALLBACK);
   assert.equal(resumeUrl.searchParams.get("code_challenge_method"), "S256");
   assert(!resumeUrl.searchParams.has("storeName"));
