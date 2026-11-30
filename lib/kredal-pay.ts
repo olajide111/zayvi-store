@@ -5,6 +5,7 @@ type KredalRequestOptions = {
   connectionId?: string;
   idempotencyKey?: string;
   body?: unknown;
+  signal?: AbortSignal;
 };
 
 export type KredalConnection = {
@@ -69,6 +70,7 @@ async function kredalRequest<T>(
     body:
       options.body === undefined ? undefined : JSON.stringify(options.body),
     cache: "no-store",
+    signal: options.signal,
   });
 
   const text = await response.text();
@@ -173,11 +175,12 @@ export function createKredalPayment(input: {
 
 export function getKredalPayment(
   connectionId: string,
-  idOrReference: string
+  idOrReference: string,
+  signal?: AbortSignal
 ) {
   return kredalRequest<KredalPayment>(
     "/v1/kpay/payments/" + encodeURIComponent(idOrReference),
-    { connectionId }
+    { connectionId, signal }
   );
 }
 

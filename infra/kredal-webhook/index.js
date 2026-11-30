@@ -88,6 +88,24 @@ exports.handler = async (request) => {
   }
 
   try {
+    // Only merchant test payments use the session-independent Preview confirmation route.
+    // Forward the original signed bytes so the receiving endpoint verifies Kredal again.
+    if (process.env.MERCHANT_TEST_CHECKOUT_WEBHOOK === "true" &&
+        payload.type === "payment.paid" &&
+        typeof payload.data?.reference === "string" &&
+        /^zayvi-test-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(payload.data.reference)) {
+      const result = await fetch("https://preview.zayvi.store/api/payments/kredal/merchant-test", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-kredal-signature": signatureHeader },
+        body: rawBody, redirect: "error", signal: AbortSignal.timeout(18_000),
+      });
+      if (result.status !== 200 || (await result.json()).received !== true) {
+        console.error("Merchant test checkout confirmation did not acknowledge the event", { statusCode: result.status });
+        return respond(502, { error: "Merchant test event could not be confirmed." });
+      }
+      return respond(200, { received: true });
+    }
+
     const result = await lambda.send(new InvokeCommand({
       FunctionName: process.env.COMMERCE_LAMBDA_NAME,
       InvocationType: "RequestResponse",

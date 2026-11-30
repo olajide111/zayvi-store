@@ -1,3 +1,4 @@
+import { createRemoteMerchantCheckoutConfirmation, type MerchantCheckoutConfirmationRequest } from "./merchant-test-checkout-confirmation";
 import { createMerchantSessionTokenStore, type MerchantSessionTokenRequest } from "./merchant-session-token-store";
 import { timingSafeEqual } from "node:crypto";
 import type { JWTVerifyGetKey } from "jose";
@@ -17,7 +18,7 @@ import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } fro
 import { createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest;
+export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
 type MerchantRuntimeConfig = Omit<OwnerRuntimeConfig, "binding"> & { useBrandedMerchantLogin?: boolean };
 
 type Dependencies = {
@@ -37,6 +38,7 @@ export function createPreviewMerchantRegistrationRuntime(
   input: MerchantRuntimeConfig,
   dependencies?: Dependencies,
 ): ReturnType<typeof createMerchantRegistrationHandlers> & {
+  confirmCheckout: ReturnType<typeof createRemoteMerchantCheckoutConfirmation>;
   checkout: ReturnType<typeof createRemoteMerchantTestCheckout>;
   kredal: ReturnType<typeof createRemoteMerchantKredal>;
   delivery: ReturnType<typeof createRemoteMerchantDelivery>;
@@ -55,6 +57,7 @@ export function createPreviewMerchantRegistrationRuntime(
       async finishReturningSignIn(): Promise<never> {
         throw new OwnerOperationUnavailable();
       },
+      async confirmCheckout() { throw new OwnerOperationUnavailable(); },
       checkout: {
         async read() { throw new OwnerOperationUnavailable(); },
         async start() { throw new OwnerOperationUnavailable(); },
@@ -130,6 +133,7 @@ export function createPreviewMerchantRegistrationRuntime(
     delivery,
     kredal,
     checkout,
+    confirmCheckout: createRemoteMerchantCheckoutConfirmation(registrationProof, invoke),
     finishReturningSignIn,
   };
 }

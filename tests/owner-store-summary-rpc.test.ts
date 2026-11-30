@@ -8,6 +8,10 @@ import {createStoreDatabaseAdapters,type StoreDatabaseClient} from '../lib/store
 import {createTenantMembershipDirectory} from '../lib/tenant-membership-directory';
 import {createPostgresOwnerSessions,createPostgresOwnerSessionLifecycle} from '../lib/owner-sessions';
 import {createOwnerLoginCompletion} from '../lib/owner-login-completion';
+import {
+ confirmMerchantCheckoutProviderPayment, createPrivateMerchantCheckoutConfirmation,
+ createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
+} from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
 import {createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
@@ -188,7 +192,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"3.75"')`);
    assert.deepEqual(await checkout.start(token),started);
 
-   const response={id:'payment_ola',reference:order.reference,amount_minor:1540,currency:'NGN',payment_state:'succeeded'};
+   const response={id:'rq_ola',reference:order.reference,amount_minor:1540,currency:'NGN',payment_state:'succeeded'};
    const pending=acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa/test'},true);
    assert.ok(pending);
    assert.equal(pending.status,'pending');
@@ -202,12 +206,37 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const verified=acceptKredalTestPayment(attached.order,response);
    assert.ok(verified);
    await assert.rejects(checkout.save(token,{...verified,paymentId:'another_payment'}),OwnerOperationUnavailable);
-   const paid=await checkout.save(token,verified);
-   assert.equal(paid.order?.payment?.status,'paid');
-   assert.deepEqual(await checkout.save(token,pending),paid);
-   assert.deepEqual(await checkout.read(token),paid);
+   await admin(readFileSync('database/migrations/0032_merchant_test_checkout_lookup.sql','utf8'));
+   const webhook=createPrivateMerchantCheckoutConfirmation(secret,client,adapters);
+   const background=createRemoteMerchantCheckoutConfirmation(secret,webhook);
+   const event={id:'evt_ola',type:'payment.paid',sequence:7,livemode:false,
+    data:{reference:order.reference,id:'rq_ola',connection_id:'kc_ola'}};
+   const identity=readMerchantCheckoutPaidEvent(event);
+   assert.ok(identity);
+   assert.equal(readMerchantCheckoutPaidEvent({...event,livemode:true}),null);
+   assert.equal(readMerchantCheckoutPaidEvent({...event,type:'payment.failed'}),null);
+   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,payment_state:'pending'}),null);
+   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,id:'rq_other'}),null);
+   const confirmed=confirmMerchantCheckoutProviderPayment(identity,response);
+   assert.ok(confirmed);
    await sessions.revoke(token);
    await assert.rejects(checkout.start(token),OwnerOperationUnavailable);
+   await assert.rejects(createRemoteMerchantCheckoutConfirmation(randomBytes(32),webhook)(confirmed));
+   assert.equal(await background({...confirmed,amountMinor:1539}),'ignored');
+   assert.equal(await background({...confirmed,connectionId:'kc_other'}),'ignored');
+   assert.equal(await background({...confirmed,paymentId:'rq_other'}),'ignored');
+   assert.equal(await background({...confirmed,reference:'zayvi-test-00000000-0000-0000-0000-000000000000'}),'ignored');
+
+   // The verified payment updates its own store without a merchant session.
+   queries.length=0;
+   assert.equal(await background(confirmed),'confirmed');
+   assert.equal(await background(confirmed),'confirmed');
+   assert.equal(queries.filter(sql=>sql.includes('UPDATE public.stores AS s')).length,1);
+   const signedInAgain=await login();
+   const paid=await checkout.read(signedInAgain);
+   assert.equal(paid.order?.payment?.status,'paid');
+   assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
+   await sessions.revoke(signedInAgain);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

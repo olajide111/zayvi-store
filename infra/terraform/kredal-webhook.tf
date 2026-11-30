@@ -1,3 +1,9 @@
+variable "enable_preview_merchant_checkout_webhook" {
+  description = "Forward signed merchant test payment confirmations to the canonical Preview application."
+  type        = bool
+  default     = false
+}
+
 variable "kredal_preview_webhook_secret_arn" {
   description = "ARN of the existing Secrets Manager secret containing the raw Kredal test webhook signing secret. Null leaves the public webhook route disabled."
   type        = string
@@ -92,12 +98,17 @@ resource "aws_lambda_function" "kredal_webhook" {
 
   environment {
     variables = {
-      KREDAL_WEBHOOK_SECRET_ARN = var.kredal_preview_webhook_secret_arn
-      COMMERCE_LAMBDA_NAME      = aws_lambda_function.api.function_name
+      KREDAL_WEBHOOK_SECRET_ARN      = var.kredal_preview_webhook_secret_arn
+      COMMERCE_LAMBDA_NAME           = aws_lambda_function.api.function_name
+      MERCHANT_TEST_CHECKOUT_WEBHOOK = tostring(var.enable_preview_merchant_checkout_webhook)
     }
   }
 
-  depends_on = [aws_iam_role_policy.kredal_webhook]
+  depends_on = [
+    aws_iam_role_policy.kredal_webhook,
+    aws_lambda_invocation.db_bootstrap,
+    aws_lambda_alias.merchant_registration,
+  ]
 }
 
 resource "aws_lambda_permission" "kredal_webhook" {

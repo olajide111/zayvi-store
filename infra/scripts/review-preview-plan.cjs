@@ -38,6 +38,8 @@ const bootstrapResources = new Set([
 const bootstrapFunction = 'aws_lambda_function.db_bootstrap[0]';
 const bootstrapInvocation = 'aws_lambda_invocation.db_bootstrap[0]';
 const merchantFunction = 'aws_lambda_function.merchant_registration["preview"]';
+const kredalWebhookFunction = 'aws_lambda_function.kredal_webhook[0]';
+const checkoutWebhookFlag = 'MERCHANT_TEST_CHECKOUT_WEBHOOK';
 const merchantAlias = 'aws_lambda_alias.merchant_registration["preview"]';
 const issuerVariable = 'ZAYVI_MERCHANT_PROVIDER_ISSUER';
 const issuerPattern = /^https:\/\/cognito-idp\.eu-west-2\.amazonaws\.com\/eu-west-2_[A-Za-z0-9]+$/;
@@ -227,9 +229,37 @@ function reviewMerchantRuntimeRelease(plan, changes, blocked) {
   }
 }
 
+function reviewMerchantCheckoutRelease(plan, changes, blocked) {
+  const webhook = changes.find(item => item.address === kredalWebhookFunction);
+  if (!webhook || webhook.type !== 'aws_lambda_function' || webhook.mode !== 'managed' ||
+      webhook.previous_address || webhook.change.importing || webhook.change.actions.join('/') !== 'update') {
+    blocked.push('Expected an in-place update to the existing Preview Kredal webhook.');
+    return;
+  }
+
+  reviewMerchantRuntimeRelease(plan, changes.filter(item => item !== webhook), blocked);
+  const { before, after, after_unknown: unknown } = webhook.change;
+  const beforeEnv = before?.environment;
+  const afterEnv = after?.environment;
+  const fields = new Set([...versionFields, 'environment', 'source_code_hash']);
+  const oldFlags = beforeEnv?.[0]?.variables;
+  const newFlags = afterEnv?.[0]?.variables;
+  if (before?.function_name !== 'zayvi-preview-kredal-webhook' ||
+      !/^[A-Za-z0-9+/]{43}=$/.test(after?.source_code_hash ?? '') ||
+      before.source_code_hash === after.source_code_hash || beforeEnv?.length !== 1 || afterEnv?.length !== 1 ||
+      !oldFlags?.KREDAL_WEBHOOK_SECRET_ARN || oldFlags.COMMERCE_LAMBDA_NAME !== 'zayvi-preview-api' ||
+      ![undefined, 'false'].includes(oldFlags[checkoutWebhookFlag]) || newFlags?.[checkoutWebhookFlag] !== 'true' ||
+      !isDeepStrictEqual(omitFields(oldFlags, new Set([checkoutWebhookFlag])), omitFields(newFlags, new Set([checkoutWebhookFlag]))) ||
+      !isDeepStrictEqual(omitFields(beforeEnv[0], new Set(['variables'])), omitFields(afterEnv[0], new Set(['variables']))) ||
+      !isDeepStrictEqual(omitFields(before, fields), omitFields(after, fields)) ||
+      hasUnknownValue(omitFields(unknown, versionFields))) {
+    blocked.push('The Preview Kredal webhook may change only its code archive and enable merchant test confirmation.');
+  }
+}
+
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
@@ -256,6 +286,11 @@ function review(plan,scope='general') {
   }
   if (scope === 'merchant-managed-login') {
     reviewMerchantManagedLogin(plan, resources, changes, blocked);
+    return { changes: summary, blocked, notes };
+  }
+  if (scope === 'merchant-checkout-release') {
+    reviewMerchantCheckoutRelease(plan, changes, blocked);
+    notes.push('Verify the checkout database migration and merchant Lambda before testing the Preview webhook.');
     return { changes: summary, blocked, notes };
   }
   if (scope === 'merchant-runtime-release') {
@@ -322,7 +357,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);

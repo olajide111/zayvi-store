@@ -23,8 +23,10 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-db-bootstrap ]; then
   review_scope=merchant-db-bootstrap
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-runtime-release ]; then
   review_scope=merchant-runtime-release
+elif [ "$#" -eq 1 ] && [ "$1" = --merchant-checkout-release ]; then
+  review_scope=merchant-checkout-release
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-checkout-release | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do
@@ -60,7 +62,7 @@ for expected_resource in aws_lambda_function.api aws_db_instance.postgres aws_ap
     exit 1
   fi
 done
-if [ "$review_scope" = merchant-db-bootstrap ] || [ "$review_scope" = merchant-runtime-release ]; then
+if [ "$review_scope" = merchant-db-bootstrap ] || [ "$review_scope" = merchant-runtime-release ] || [ "$review_scope" = merchant-checkout-release ]; then
   export TF_VAR_enable_db_bootstrap=true TF_VAR_enable_merchant_db_bootstrap=true
 elif printf '%s\n' "$state_resources" | grep -Fxq 'aws_lambda_function.db_bootstrap[0]'; then
   export TF_VAR_enable_db_bootstrap=true
@@ -107,7 +109,9 @@ npm --prefix ../db-bootstrap run package
 printf '[7/8] Validating Terraform configuration…\n'
 terraform fmt -check -recursive
 terraform validate -no-color
-if [ "$review_scope" = merchant-runtime-release ]; then
+if [ "$review_scope" = merchant-checkout-release ]; then
+  set -- -var=enable_merchant_db_bootstrap=true -var=enable_preview_merchant_managed_login=true -var=enable_preview_merchant_checkout_webhook=true
+elif [ "$review_scope" = merchant-runtime-release ]; then
   # Explicit CLI flags take precedence over private auto.tfvars and shell defaults.
   set -- -var=enable_merchant_db_bootstrap=true -var=enable_preview_merchant_managed_login=true
 else
