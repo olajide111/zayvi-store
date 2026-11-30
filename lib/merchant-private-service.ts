@@ -1,3 +1,4 @@
+import { createPrivateMerchantCheckoutConfirmation } from "./merchant-test-checkout-confirmation";
 import { createMerchantSessionTokenDispatcher } from "./merchant-session-token-store";
 import { createPrivateMerchantLoginDispatcher, createPrivateMerchantRegistrationDispatcher } from "./merchant-registration-rpc";
 import { createVerifiedMerchantLoginWriter, createVerifiedMerchantRegistrationWriter } from "./merchant-registration-completion";
@@ -38,6 +39,7 @@ export function createMerchantPrivateService(
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
   };
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
+  const confirmCheckout = createPrivateMerchantCheckoutConfirmation(proofKey, lookup, database);
   const checkout = createPrivateMerchantTestCheckout(config, proofKey, storeAccess);
   const kredal = createPrivateMerchantKredal(config, proofKey, storeAccess);
   const delivery = createPrivateMerchantDelivery(config, proofKey, storeAccess);
@@ -65,6 +67,8 @@ export function createMerchantPrivateService(
           return delivery.read(event);
         case "merchant.delivery.save":
           return delivery.save(event);
+        case "merchant.checkout.confirm":
+          return confirmCheckout(event);
         case "merchant.checkout.read":
           return checkout.read(event);
         case "merchant.checkout.start":

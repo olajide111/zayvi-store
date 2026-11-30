@@ -85,7 +85,7 @@ export default async function MerchantPaymentsPage() {
                       <a className={styles.textLink} href={payment.checkoutUrl} target="_blank" rel="noreferrer">
                         Open Kredal test checkout (opens in a new tab)
                       </a>
-                      <p>Complete the simulation in Kredal Pay, then return here and verify the payment.</p>
+                      <p>Complete the simulation in Kredal Pay, then return here to see the result.</p>
                     </>
                   )}
                   <TestCheckoutForm key="verify" intent="verify" />

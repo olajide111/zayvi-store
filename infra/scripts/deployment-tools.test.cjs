@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
+const { createHmac } = require('node:crypto');
+const { runInNewContext } = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const { archive } = require('./package-lambda.cjs');
 const { review } = require('./review-preview-plan.cjs');
@@ -316,6 +318,37 @@ test('merchant Lambda plan scopes isolate issuer or code changes and promote the
     rmSync(releasePlan.root, { recursive: true, force: true });
   }
 
+  const webhook = change('aws_lambda_function', ['update'], 'aws_lambda_function.kredal_webhook[0]');
+  const webhookVariables = { COMMERCE_LAMBDA_NAME: 'zayvi-preview-api', KREDAL_WEBHOOK_SECRET_ARN: 'existing-arn' };
+  webhook.change.before = {
+    function_name: 'zayvi-preview-kredal-webhook', source_code_hash: oldDigest,
+    environment: [{ variables: webhookVariables }], role: 'same-role',
+  };
+  webhook.change.after = {
+    ...webhook.change.before, source_code_hash: newDigest,
+    environment: [{ variables: { ...webhookVariables, MERCHANT_TEST_CHECKOUT_WEBHOOK: 'true' } }],
+  };
+  const checkoutRelease = plan(...release.resource_changes, webhook);
+  assert.deepEqual(review(checkoutRelease, 'merchant-checkout-release').blocked, []);
+  for (const mutate of [
+    change => { change.after.role = 'different-role'; },
+    change => { change.after.environment[0].variables.KREDAL_WEBHOOK_SECRET_ARN = 'different-arn'; },
+    change => { change.after.environment[0].variables.COMMERCE_LAMBDA_NAME = 'other-lambda'; },
+    change => { change.after.environment[0].variables.MERCHANT_TEST_CHECKOUT_WEBHOOK = 'false'; },
+  ]) {
+    const invalid = structuredClone(checkoutRelease);
+    mutate(invalid.resource_changes.at(-1).change);
+    assert.ok(review(invalid, 'merchant-checkout-release').blocked.length);
+  }
+  const checkoutPlan = planFixture('001961766018', { args: ['--merchant-checkout-release'], plan: checkoutRelease });
+  try {
+    assert.equal(checkoutPlan.result.status, 0, checkoutPlan.result.stdout + checkoutPlan.result.stderr);
+    assert.ok(checkoutPlan.trace.includes('-var=enable_preview_merchant_checkout_webhook=true'));
+    assert.ok(!checkoutPlan.trace.includes('terraform apply'));
+  } finally {
+    rmSync(checkoutPlan.root, { recursive: true, force: true });
+  }
+
   const codePlan = planFixture('001961766018', { args: ['--merchant-code'], plan: code });
   try {
     assert.equal(codePlan.result.status, 0, codePlan.result.stdout + codePlan.result.stderr);
@@ -445,4 +478,60 @@ test('branded sign-in scope adds only the fixed domain on the existing merchant 
     Object.assign(other.change.after, changes);
     assert.ok(review(plan(pool, other), 'merchant-branded-login').blocked.length);
   }
+});
+
+test('Kredal ingress forwards only signed merchant paid events and fails when Preview cannot confirm', async () => {
+  const secret = 'test-signing-secret';
+  const exports = {};
+  const timestamp = Math.floor(Date.now() / 1000);
+  const event = { id: 'evt_ola', type: 'payment.paid', livemode: false, sequence: 1,
+    data: { reference: 'zayvi-test-26b03858-7d0d-42bf-840f-7c30e14d9f97', id: 'rq_ola', connection_id: 'kc_ola' } };
+  const source = readFileSync(path.join(__dirname, '../kredal-webhook/index.js'), 'utf8');
+  let relayed = 0, legacy = 0, relayResponse = { status: 200, received: true };
+  const request = (payload) => {
+    const body = JSON.stringify(payload, null, 2);
+    const signature = createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+    return { rawPath: '/api/payments/kredal/webhook', routeKey: 'POST /api/payments/kredal/webhook',
+      requestContext: { http: { method: 'POST' } }, headers: { 'x-kredal-signature': `t=${timestamp},v1=${signature}` }, body };
+  };
+  const env = { MERCHANT_TEST_CHECKOUT_WEBHOOK: 'true' };
+  runInNewContext(source, {
+    exports, Buffer, AbortSignal, process: { env }, console: { info() {}, warn() {}, error() {} },
+    require(id) {
+      if (id === './kredal-signature.cjs') return require('../../lib/kredal-signature.cjs');
+      if (id === '@aws-sdk/client-secrets-manager') return {
+        GetSecretValueCommand: class {},
+        SecretsManagerClient: class { async send() { return { SecretString: secret }; } },
+      };
+      if (id === '@aws-sdk/client-lambda') return {
+        InvokeCommand: class {},
+        LambdaClient: class { async send() {
+          legacy++;
+          return { Payload: Buffer.from(JSON.stringify({ statusCode: 200, body: '{"applied":true}' })) };
+        } },
+      };
+      throw new Error('Unexpected dependency');
+    },
+    async fetch(url, options) {
+      assert.equal(url, 'https://preview.zayvi.store/api/payments/kredal/merchant-test');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.body, request(event).body);
+      assert.equal(options.headers['x-kredal-signature'], request(event).headers['x-kredal-signature']);
+      relayed++;
+      return { status: relayResponse.status, async json() { return relayResponse; } };
+    },
+  });
+  assert.equal((await exports.handler(request(event))).statusCode, 200);
+  assert.equal(relayed, 1);
+  assert.equal(legacy, 0);
+  assert.equal((await exports.handler({ ...request(event), body: '{}' })).statusCode, 401);
+  assert.equal((await exports.handler(request({ ...event, livemode: true }))).statusCode, 400);
+  assert.equal(relayed, 1);
+  assert.equal((await exports.handler(request({ ...event, data: { ...event.data, reference: 'legacy-order' } }))).statusCode, 200);
+  assert.equal(legacy, 1);
+  relayResponse = { status: 200 };
+  assert.equal((await exports.handler(request(event))).statusCode, 502);
+  env.MERCHANT_TEST_CHECKOUT_WEBHOOK = 'false';
+  assert.equal((await exports.handler(request(event))).statusCode, 200);
+  assert.equal(legacy, 2);
 });
