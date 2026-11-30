@@ -65,3 +65,19 @@ The merchant runtime's `readStore` operation resolves the store from a registere
 The prepared merchant Lambda runtime seals the Cognito access token with a separate encryption key before sending it to the private service. The ciphertext is bound to the issuer and exact session hash. PostgreSQL accepts one write for an active registered merchant session, denies reads after expiry, and clears ciphertext on merchant logout. A failed token write stops the browser from receiving a session. Apply the checksum-tracked merchant token migration and deploy the compatible private Lambda before configuring this runtime. Configure the encryption key on the web server only.
 
 The registration callback sets a merchant-only session cookie. When mounting the routes, read that cookie on the server and pass only the verified store name and status to the onboarding view after `readStore` succeeds. Registration errors return to the preparation page, where the browser brief remains available.
+
+### Mount the merchant runtime
+
+After verifying the checksum-tracked database migration and the compatible merchant Lambda at its `live` alias, set these server-only Vercel variables for the deployment behind `https://preview.zayvi.store`.
+
+| Variable | Value |
+| --- | --- |
+| `ZAYVI_MERCHANT_ATTEMPT_KEY` | New 32-byte key as 64 hexadecimal characters |
+| `ZAYVI_MERCHANT_PROOF_KEY` | The existing merchant Lambda proof secret, as the matching 64 hexadecimal characters |
+| `ZAYVI_MERCHANT_LIMITER_KEY` | A different new 32-byte key as 64 hexadecimal characters |
+| `ZAYVI_MERCHANT_TOKEN_KEY` | A different new 32-byte key as 64 hexadecimal characters |
+| `ZAYVI_MERCHANT_PREVIEW_ENABLED` | `true` after the migration, Lambda, ingress and secrets are verified |
+
+Generate three independent keys using `openssl rand -hex 32` locally, once per new key. Enter keys directly in Vercel's protected environment settings. Use the existing Secrets Manager proof value for the proof key.
+
+Redeploy Preview and open `/platform/app/onboarding`. Create one draft with a fresh test account from the onboarding form, sign out, and confirm a returning sign-in reopens that same draft. A second test account must open only its own draft. Check the former session after logout and confirm a provider outage or revoked token denies the store read. To disable, remove the enable setting and redeploy. The production storefront and legacy owner login use separate routes.
