@@ -101,6 +101,18 @@
 .onboardingSummary dt { color: var(--muted); }
 .onboardingSummary dd { overflow-wrap: anywhere; }
 .onboardingChecklist { background: #eaf0dc; }
+.testCheckoutActions { display: grid; gap: 12px; margin-top: 12px; }
+.testCheckoutSecondary {
+  min-height: 46px;
+  padding: 0 16px;
+  background: transparent;
+  border: 1px solid #56634b;
+  color: #25321d;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.testCheckoutSecondary:hover { background: #dce6cc; }
+.testCheckoutSecondary:disabled { cursor: wait; opacity: .7; }
 .onboardingChecklist ul { margin-top: 16px; }
 .onboardingChecklist li { border-top: 1px solid #cbd4be; padding-block: 12px; }
 .onboardingChecklist li p { color: var(--muted); font-size: .93rem; line-height: 1.5; margin-top: 3px; }
