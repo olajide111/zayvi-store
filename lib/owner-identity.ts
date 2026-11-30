@@ -36,7 +36,7 @@ function hasCognitoAuthenticatorMfa(payload: JWTPayload) {
  * must be checked by a trusted server adapter after cryptographic verification.
  * Database membership remains authoritative for roles and store permissions.
  */
-function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKeys?: JWTVerifyGetKey) {
+export function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKeys?: JWTVerifyGetKey) {
   const pool=/^(eu-west-2)_[A-Za-z0-9]+$/.exec(config.userPoolId);
   if (!pool || !/^[a-z0-9]{1,128}$/.test(config.clientId) || !config.requiredScopes.length ||
       config.requiredScopes.some(scope=>!scope || /\s/.test(scope)) ||

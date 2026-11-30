@@ -12,7 +12,7 @@ import { createRemoteOwnerLimitStore, type OwnerLimitRequest } from "./owner-rat
 import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } from "./merchant-session-lifecycle-rpc";
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
-import { createCognitoLoginAssurance } from "./cognito-login-assurance";
+import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } from "./cognito-login-assurance";
 import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
@@ -102,7 +102,9 @@ export function createPreviewMerchantRegistrationRuntime(
 export function createPreviewMerchantRegistrationLambdaRuntime(
   input: Omit<OwnerRuntimeConfig, "binding">,
   lambda: { roleArn: string; functionArn: string },
-  dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance">,
+  dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance" | "verifyCurrentAssurance"> & {
+    loadAccessToken: Parameters<typeof createCognitoCurrentSessionAssurance>[2];
+  },
 ) {
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return createPreviewMerchantRegistrationRuntime(input);
@@ -110,6 +112,8 @@ export function createPreviewMerchantRegistrationLambdaRuntime(
   const invoke = createMerchantLambdaTransport({ ...lambda, deployment: input.deployment });
   return createPreviewMerchantRegistrationRuntime(input, {
     ...dependencies, invoke, identifyConnection: identifyMerchantPreviewConnection,
+    verifyCurrentAssurance: createCognitoCurrentSessionAssurance(input.provider, input.domainPrefix,
+      dependencies.loadAccessToken, { identityKeys: dependencies.identityKeys }),
     verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, async (_session, _tokens, evidence) => ({
       active: true, // The adapter has just checked the access token against Cognito userInfo.
       mfaVerified: evidence.authenticatorMfa,
