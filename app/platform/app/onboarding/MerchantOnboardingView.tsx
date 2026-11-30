@@ -31,8 +31,12 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
           <form action={MERCHANT_REGISTRATION_START} method="post">
             <label htmlFor="merchant-store-name">Store name</label>
             <input id="merchant-store-name" name="storeName" required maxLength={80} autoComplete="organization" />
-            <button className={styles.primary} type="submit">Create merchant account</button>
+            <div className={styles.actions}>
+              <button className={styles.primary} type="submit">Create merchant account</button>
+              <button className={styles.textLink} type="submit" name="mode" value="resume">Finish setup with an existing account</button>
+            </div>
           </form>
+          <p>If you already verified your email during signup, finish setup using that same account.</p>
           <form action={MERCHANT_SIGN_IN_START} method="post">
             <button className={styles.textLink} type="submit">Sign in to your merchant account</button>
           </form>

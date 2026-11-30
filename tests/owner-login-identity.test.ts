@@ -17,9 +17,9 @@ const accessKeys=await generateKeyPair('RS256'),idKeys=await generateKeyPair('RS
 const resolver=createLocalJWKSet({keys:[{...await exportJWK(accessKeys.publicKey),kid:'access',alg:'RS256'},{...await exportJWK(idKeys.publicKey),kid:'id',alg:'RS256'}]});
 async function tokens(idOverrides:JWTPayload={},accessOverrides:JWTPayload={},foreign=false){
  const now=Math.floor(Date.now()/1000),common={iss:issuer,sub:subject,iat:now,auth_time:now-10,origin_jti:'session-1'};
- const accessToken=await new SignJWT({...common,exp:now+900,token_use:'access',client_id:config.clientId,scope:'zayvi/store.access',username:'user',jti:'access-jti',...accessOverrides}).setProtectedHeader({alg:'RS256',kid:'access',typ:'JWT'}).sign(accessKeys.privateKey);
+ const accessToken=await new SignJWT({...common,exp:now+900,token_use:'access',client_id:config.clientId,scope:'zayvi/store.access',username:'user',jti:'access-jti',...accessOverrides}).setProtectedHeader({alg:'RS256',kid:'access'}).sign(accessKeys.privateKey);
  const at_hash=createHash('sha256').update(accessToken).digest().subarray(0,16).toString('base64url');
- const idToken=await new SignJWT({...common,exp:now+600,token_use:'id',aud:config.clientId,nonce,jti:'id-jti',at_hash,...idOverrides}).setProtectedHeader({alg:'RS256',kid:'id',typ:'JWT'}).sign(foreign?foreignKeys.privateKey:idKeys.privateKey);
+ const idToken=await new SignJWT({...common,exp:now+600,token_use:'id',aud:config.clientId,nonce,jti:'id-jti',at_hash,...idOverrides}).setProtectedHeader({alg:'RS256',kid:'id'}).sign(foreign?foreignKeys.privateKey:idKeys.privateKey);
  return {accessToken,idToken,expiresIn:900};
 }
 test('different trusted signing keys are supported and the session expires with the earlier token',async()=>{

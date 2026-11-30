@@ -24,6 +24,11 @@ export type OwnerSessionVerifier = (session: VerifiedOwnerSession) => Promise<{
 const userSubject=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const denied=()=>new TenantAccessError('UNAUTHENTICATED','A verified owner sign-in is required.');
 
+// Cognito documents alg and kid in the header. token_use is validated in the signed payload.
+function hasExpectedTokenType(typ: string | undefined) {
+  return typ === undefined || /^(?:application\/)?jwt$/i.test(typ);
+}
+
 function hasCognitoAuthenticatorMfa(payload: JWTPayload) {
   const methods = payload.amr;
   return payload.acr === 'urn:cognito:loa:4' && Array.isArray(methods) &&
@@ -54,7 +59,7 @@ export function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKey
       try {
         if (typeof token!=='string'||!token||token.length>16384)throw denied();
         const {payload,protectedHeader}=await jwtVerify(token,keys,{
-          issuer,algorithms:['RS256'],typ:'JWT',maxTokenAge:3600,clockTolerance:5,
+          issuer,algorithms:['RS256'],maxTokenAge:3600,clockTolerance:5,
           ...(audience?{audience}:{}),
           requiredClaims:['sub','exp','iat','auth_time','token_use','client_id','scope','username','jti','origin_jti'],
         });
@@ -62,7 +67,7 @@ export function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKey
         if (payload.token_use!=='access'||payload.client_id!==clientId||
             typeof payload.sub!=='string'||!userSubject.test(payload.sub)||
             typeof payload.username!=='string'||!payload.username.trim()||
-            typeof protectedHeader.kid!=='string'||!protectedHeader.kid||
+            typeof protectedHeader.kid!=='string'||!protectedHeader.kid||!hasExpectedTokenType(protectedHeader.typ)||
             typeof payload.jti!=='string'||!payload.jti.trim()||
             typeof payload.origin_jti!=='string'||!payload.origin_jti.trim()||
             typeof payload.auth_time!=='number'||!Number.isInteger(payload.auth_time)||payload.auth_time<=0||
@@ -83,13 +88,13 @@ export function createOwnerTokenVerifier(config: OwnerIdentityConfig, trustedKey
       try{
         if(typeof token!=='string'||!token||token.length>16384||!/^[A-Za-z0-9_-]{43,128}$/.test(nonce))throw denied();
         const {payload,protectedHeader}=await jwtVerify(token,keys,{
-          issuer,audience:clientId,algorithms:['RS256'],typ:'JWT',maxTokenAge:3600,clockTolerance:5,
+          issuer,audience:clientId,algorithms:['RS256'],maxTokenAge:3600,clockTolerance:5,
           requiredClaims:['sub','exp','iat','auth_time','token_use','nonce','jti','origin_jti'],
         });
         // Cognito ID tokens target exactly one client; other audiences/azp are not accepted.
         if(payload.aud!==clientId||(payload.azp!==undefined&&payload.azp!==clientId)||payload.token_use!=='id'||
           payload.sub!==session.subject||payload.auth_time!==session.authenticationTime||payload.origin_jti!==session.sessionId||
-          typeof payload.jti!=='string'||!payload.jti.trim()||typeof protectedHeader.kid!=='string'||!protectedHeader.kid||
+          typeof payload.jti!=='string'||!payload.jti.trim()||typeof protectedHeader.kid!=='string'||!protectedHeader.kid||!hasExpectedTokenType(protectedHeader.typ)||
           typeof payload.nonce!=='string'||payload.nonce.length!==nonce.length||
           !timingSafeEqual(Buffer.from(payload.nonce),Buffer.from(nonce))||
           !Number.isInteger(payload.iat)||!Number.isInteger(payload.exp)||
