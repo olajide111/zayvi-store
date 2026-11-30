@@ -36,6 +36,7 @@ type Dependencies<T extends Operation> = {
   verify: Verify;
   /** Private IAM invocation. Do not retry completion automatically. */
   invoke(request: MerchantRequest<T>): Promise<unknown>;
+  reportCompletionFailure?(stage: "identity_verification" | "private_completion" | "token_storage"): void;
   retainAccessToken?(sessionToken: string, accessToken: string): Promise<void>;
 };
 const emailPattern = /^[^\s@]+@[^\s@]+$/;
@@ -73,9 +74,11 @@ function createRemoteCompletion<T extends Protocol>(
   const { providerIssuer, key } = settings(config, secret);
   const { issuer, audience, typ, operation } = protocol;
   return async (tokens: OwnerLoginTokens, nonce: string, extra: (login: Awaited<ReturnType<Verify>>) => Record<string, string>) => {
+    let stage: Parameters<NonNullable<Dependencies<T["operation"]>["reportCompletionFailure"]>>[0] = "identity_verification";
     try {
       const login = await dependencies.verify(tokens, nonce);
       assertVerifiedOwnerLogin(login, providerIssuer);
+      stage = "private_completion";
       const sessionToken = randomBytes(32).toString("base64url");
       const sessionHash = createHash("sha256").update(sessionToken).digest("hex");
       const now = Math.floor(Date.now() / 1000);
@@ -93,9 +96,11 @@ function createRemoteCompletion<T extends Protocol>(
       const reply = await dependencies.invoke({ version: 1, operation, proof });
       if (!record(reply) || !exact(reply, ["version", "ok", "expiresAt"]) ||
           reply.version !== 1 || reply.ok !== true || reply.expiresAt !== login.expiresAt) throw new OwnerLoginError();
+      stage = "token_storage";
       await dependencies.retainAccessToken?.(sessionToken, tokens.accessToken);
       return { sessionToken };
     } catch {
+      dependencies.reportCompletionFailure?.(stage);
       throw new OwnerLoginError();
     }
   };

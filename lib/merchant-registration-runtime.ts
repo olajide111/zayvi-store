@@ -27,6 +27,7 @@ type Dependencies = {
   verifyCurrentAssurance(session: StoredOwnerSession, sessionToken: string): Promise<{ active: boolean; mfaVerified: boolean }>;
   identityKeys?: JWTVerifyGetKey;
   providerExchange?: typeof fetch;
+  reportFailure?(flow: "signup" | "sign_in", stage: string): void;
 };
 
 /** Compose signup and registered-merchant session lookup on the web host without a database client. */
@@ -65,21 +66,23 @@ export function createPreviewMerchantRegistrationRuntime(
   if (timingSafeEqual(attemptEncryption, registrationProof) || timingSafeEqual(attemptEncryption, limiterHash) ||
       timingSafeEqual(registrationProof, limiterHash)) throw new Error("Merchant registration runtime keys must be distinct.");
 
-  const { invoke, retainAccessToken } = dependencies;
+  const { invoke, retainAccessToken, reportFailure } = dependencies;
+  const signupFailure = (stage: string) => reportFailure?.("signup", stage);
+  const signInFailure = (stage: string) => reportFailure?.("sign_in", stage);
   const attempts = createEncryptedOwnerLoginAttempts(createRemoteOwnerAttemptStore(invoke), attemptEncryption);
   const verify = createMerchantRegistrationIdentityVerifier(input.provider, dependencies.verifyLoginAssurance, dependencies.identityKeys);
   const providerIssuer = "https://cognito-idp.eu-west-2.amazonaws.com/" + input.provider.userPoolId;
   const finishVerifiedRegistration = createRemoteMerchantRegistrationCompletion(
-    { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken },
+    { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken, reportCompletionFailure: signupFailure },
   );
   const flowConfig = {
     appOrigin: origin, context, domainPrefix: input.domainPrefix, clientId: input.provider.clientId,
     scopes: [...new Set(["openid", "email", ...input.provider.requiredScopes, ...(input.additionalScopes ?? [])])],
   };
-  const flow = createMerchantRegistrationFlow(flowConfig, { attempts, fetcher: dependencies.providerExchange, finishVerifiedRegistration });
-  const finishReturningSignIn = createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken });
+  const flow = createMerchantRegistrationFlow(flowConfig, { attempts, fetcher: dependencies.providerExchange, reportCallbackFailure: signupFailure, finishVerifiedRegistration });
+  const finishReturningSignIn = createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken, reportCompletionFailure: signInFailure });
   const signInFlow = createMerchantSignIn({ ...flowConfig, context: signInContext }, {
-    attempts, fetcher: dependencies.providerExchange, finishVerifiedSignIn: finishReturningSignIn,
+    attempts, fetcher: dependencies.providerExchange, reportCallbackFailure: signInFailure, finishVerifiedSignIn: finishReturningSignIn,
   });
   const limit = createOwnerAuthLimiter({
     key: limiterHash, identify: dependencies.identifyConnection, store: createRemoteOwnerLimitStore(invoke),
@@ -93,8 +96,8 @@ export function createPreviewMerchantRegistrationRuntime(
     async authorise(token: string) { await readStore(token); },
   };
   return {
-    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...httpDependencies, flow }),
-    signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true }, { ...httpDependencies, flow: signInFlow }),
+    ...createMerchantRegistrationHandlers({ origin, context, enabled: true }, { ...httpDependencies, flow, reportSessionFailure: () => signupFailure("session_lookup") }),
+    signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true }, { ...httpDependencies, flow: signInFlow, reportSessionFailure: () => signInFailure("session_lookup") }),
     readStore,
     finishReturningSignIn,
   };

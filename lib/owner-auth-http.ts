@@ -23,6 +23,7 @@ export type OwnerAuthHttpDependencies={
   authorise(token:string):Promise<void>;
   /** Durable, trusted-server rate limiting. No permissive/in-memory default. */
   limit(action:Action,request:Request):Promise<boolean>;
+  reportSessionFailure?():void;
 };
 const opaque=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
 function cookie(request:Request,name:string){
@@ -114,13 +115,18 @@ function createHostedOwnerHandlers(
     async callback(request:Request){
       const blocked=await gate('callback',request,'GET');if(blocked)return blocked;
       const h=headers();h.append('Set-Cookie',setCookie(bindingCookie,'',0));
+      let completed=false;
       try{
         const result=await dependencies!.flow.complete(new URL(request.url).searchParams,cookie(request,bindingCookie));
+        completed=true;
         if(!opaque(result.sessionToken)||!context.allows(result.returnTo))throw new Error();
         const session=await dependencies!.sessions.load(result.sessionToken),ttl=session?Math.min(3600,session.expiresAt-Math.floor(Date.now()/1000)):0;
         if(ttl<=0||!Number.isInteger(ttl))throw new Error();
         h.append('Set-Cookie',setCookie(sessionCookie,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
-      }catch{h.set('Location',new URL(failurePath,origin).toString());}
+      }catch{
+        if(completed)dependencies!.reportSessionFailure?.();
+        h.set('Location',new URL(failurePath,origin).toString());
+      }
       return new Response(null,{status:303,headers:h});
     },
     async status(request:Request){
