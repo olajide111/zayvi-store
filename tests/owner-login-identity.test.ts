@@ -10,7 +10,7 @@ import {createPreviewMerchantRegistrationRuntime} from '../lib/merchant-registra
 import {createOwnerAttemptDispatcher} from '../lib/owner-attempt-rpc';
 import {MERCHANT_REGISTRATION_START,MERCHANT_REGISTRATION_COOKIE,MERCHANT_SESSION_COOKIE,MERCHANT_SIGN_IN_BINDING_COOKIE,MERCHANT_SIGN_IN_START,MERCHANT_SIGN_IN_STATUS,MERCHANT_SIGN_IN_LOGOUT,OWNER_SESSION_COOKIE} from '../lib/owner-auth-http';
 import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK} from '../lib/owner-login';
-import {createCognitoLoginAssurance} from '../lib/cognito-login-assurance';
+import {createCognitoCurrentSessionAssurance,createCognitoLoginAssurance} from '../lib/cognito-login-assurance';
 const config={userPoolId:'eu-west-2_TestPool',clientId:'client123',requiredScopes:['zayvi/store.access']};
 const issuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_TestPool',subject='11111111-1111-1111-1111-111111111111',nonce='n'.repeat(43);
 const accessKeys=await generateKeyPair('RS256'),idKeys=await generateKeyPair('RS256'),foreignKeys=await generateKeyPair('RS256');
@@ -125,6 +125,55 @@ test("merchant callback checks Cognito token activity and separate MFA before al
     await assert.rejects(verify(pair, nonce));
   }
   assert.equal(mfaChecks, 2);
+});
+
+test("merchant session requires the originally verified active Cognito token with authenticator MFA", async () => {
+  const mfa = { acr: "urn:cognito:loa:4", amr: ["pwd", "otp", "mfa"] };
+  const pair = await tokens(verifiedEmail, mfa);
+  const claims = decodeJwt(pair.accessToken);
+  const saved = {
+    tenantId: "tenant", storeId: "store", membershipId: "member", issuer, subject, role: "owner",
+    providerSessionId: "session-1", providerTokenId: "access-jti",
+    authenticationTime: Number(claims.auth_time), expiresAt: Number(claims.exp) - 10,
+  };
+  const denied = { active: false, mfaVerified: false };
+  let loaded: string | null = pair.accessToken;
+  let reply = () => Response.json({ sub: subject });
+  let checks = 0;
+  const verify = createCognitoCurrentSessionAssurance(config, "zayvi-preview", async () => loaded, {
+    identityKeys: resolver,
+    fetcher: async (url, request) => {
+      checks++;
+      assert.equal(url, "https://zayvi-preview.auth.eu-west-2.amazoncognito.com/oauth2/userInfo");
+      assert.equal(request?.cache, "no-store");
+      assert.equal(request?.redirect, "error");
+      assert.equal(new Headers(request?.headers).get("authorization"), "Bearer " + pair.accessToken);
+      return reply();
+    },
+  });
+
+  assert.deepEqual(await verify(saved), { active: true, mfaVerified: true });
+  for (const mismatch of [
+    { subject: "other-subject" }, { issuer: "other-issuer" }, { providerTokenId: "other-token" },
+    { providerSessionId: "other-session" }, { authenticationTime: 1 }, { expiresAt: 1 },
+    { expiresAt: Number(claims.exp) + 1 },
+  ]) assert.deepEqual(await verify({ ...saved, ...mismatch }), denied);
+  loaded = (await tokens(verifiedEmail)).accessToken;
+  assert.deepEqual(await verify(saved), denied);
+  loaded = null;
+  assert.deepEqual(await verify(saved), denied);
+  assert.equal(checks, 1);
+
+  loaded = pair.accessToken;
+  for (const failed of [
+    () => new Response(null, { status: 401 }),
+    () => Response.json({ sub: "other-subject" }),
+    () => { throw new Error("provider unavailable"); },
+  ]) {
+    reply = failed;
+    assert.deepEqual(await verify(saved), denied);
+  }
+  assert.equal(checks, 4);
 });
 
 test("registration binds the verified merchant to a draft before committing a session", async () => {

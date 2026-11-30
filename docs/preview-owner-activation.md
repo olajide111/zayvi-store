@@ -62,4 +62,6 @@ When the Preview registration routes are mounted, the callback will check the ve
 
 The merchant runtime's `readStore` operation resolves the store from a registered session and rechecks current provider assurance, tenant membership and session activity before reading the store summary. Verify the deployed application role can read the store summary columns and lock the row under RLS. The browser onboarding page can use this operation once the current-session verifier, routes and merchant Lambda package are deployed. Test with two merchant accounts and repeat after revoking one session.
 
+The Lambda web runtime requires a server-side source for the original Cognito access token. Its current-session verifier checks the signed authenticator MFA claims and matches the issuer, subject, authentication time and token and session IDs to the saved merchant session before calling Cognito UserInfo. The token source still needs protected storage with expiry and cleanup before the routes can be enabled.
+
 The registration callback sets a merchant-only session cookie. When mounting the routes, read that cookie on the server and pass only the verified store name and status to the onboarding view after `readStore` succeeds. Registration errors return to the preparation page, where the browser brief remains available.
