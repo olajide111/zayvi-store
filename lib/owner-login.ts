@@ -113,10 +113,9 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
       const url=new URL(registration&&!resume?'/signup':'/oauth2/authorize',provider);
       url.search=new URLSearchParams({response_type:'code',client_id:clientId,redirect_uri:redirectUri,scope:scopes.join(' '),
         state,nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
-      if(registration&&resume){
-        url.searchParams.set('prompt','login');
-        url.searchParams.set('acr_values','urn:cognito:loa:4');
-      }
+      // Reauthenticate with the pool's mandatory TOTP policy. The callback
+      // still requires signed level-four authenticator evidence.
+      if(registration&&resume)url.searchParams.set('prompt','login');
       // The HTTP adapter must set browserBinding in an HttpOnly, Secure, SameSite=Lax,
       // host-only cookie with Path=/ and Max-Age=600. Never return it in page JSON.
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};
