@@ -201,3 +201,10 @@
   border: 1px dashed #aab49d;
   font-size: .875rem;
 }
+
+.onboardingForm > .merchantDraftSaved {
+  padding: 12px 14px;
+  border: 1px solid #bacbac;
+  background: #edf4e4;
+  color: #25321d;
+}
