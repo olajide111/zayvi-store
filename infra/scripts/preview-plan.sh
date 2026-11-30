@@ -19,8 +19,10 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-registration ]; then
   review_scope=merchant-registration
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-db-bootstrap ]; then
   review_scope=merchant-db-bootstrap
+elif [ "$#" -eq 1 ] && [ "$1" = --merchant-runtime-release ]; then
+  review_scope=merchant-runtime-release
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-issuer | --merchant-code | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do
@@ -56,7 +58,7 @@ for expected_resource in aws_lambda_function.api aws_db_instance.postgres aws_ap
     exit 1
   fi
 done
-if [ "$review_scope" = merchant-db-bootstrap ]; then
+if [ "$review_scope" = merchant-db-bootstrap ] || [ "$review_scope" = merchant-runtime-release ]; then
   export TF_VAR_enable_db_bootstrap=true TF_VAR_enable_merchant_db_bootstrap=true
 elif printf '%s\n' "$state_resources" | grep -Fxq 'aws_lambda_function.db_bootstrap[0]'; then
   export TF_VAR_enable_db_bootstrap=true
@@ -103,6 +105,12 @@ npm --prefix ../db-bootstrap run package
 printf '[7/8] Validating Terraform configuration…\n'
 terraform fmt -check -recursive
 terraform validate -no-color
+if [ "$review_scope" = merchant-runtime-release ]; then
+  # Explicit CLI flags take precedence over private auto.tfvars and shell defaults.
+  set -- -var=enable_merchant_db_bootstrap=true -var=enable_preview_merchant_managed_login=true
+else
+  set --
+fi
 plan_directory="$(mktemp -d /tmp/zayvi-preview-plan.XXXXXX)"
 plan_path="$plan_directory/preview.tfplan"
 git rev-parse HEAD > "$plan_directory/commit.txt"
@@ -110,7 +118,7 @@ printf '[8/8] Creating review plan; Terraform may wait for a state lock or provi
 if terraform plan -input=false -detailed-exitcode \
   -var="enable_db_bootstrap=$TF_VAR_enable_db_bootstrap" \
   -var="kredal_preview_webhook_secret_arn=$TF_VAR_kredal_preview_webhook_secret_arn" \
-  -out="$plan_path"; then
+  "$@" -out="$plan_path"; then
   plan_status=0
 else
   plan_status=$?

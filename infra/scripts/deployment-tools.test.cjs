@@ -277,6 +277,45 @@ test('merchant Lambda plan scopes isolate issuer or code changes and promote the
     assert.ok(review(invalid, 'merchant-code').blocked.length);
   }
 
+  const bootstrap = change('aws_lambda_function', ['update'], 'aws_lambda_function.db_bootstrap[0]');
+  const runner = 'zayvi-preview-db-bootstrap';
+  const oldDigest = Buffer.alloc(32, 1).toString('base64');
+  const newDigest = Buffer.alloc(32, 2).toString('base64');
+  bootstrap.change.before = { function_name: runner, source_code_hash: oldDigest, role: 'same-role' };
+  bootstrap.change.after = { ...bootstrap.change.before, source_code_hash: newDigest };
+  const invocation = change('aws_lambda_invocation', ['delete', 'create'], 'aws_lambda_invocation.db_bootstrap[0]');
+  invocation.change.before = {
+    function_name: runner, input: '{"action":"merchant-registration-bootstrap"}',
+    triggers: { package_sha256: oldDigest, database_id: 'same-db', merchant_bootstrap: 'true' },
+  };
+  invocation.change.after = {
+    ...invocation.change.before, triggers: { ...invocation.change.before.triggers, package_sha256: newDigest },
+  };
+  const release = plan(...code.resource_changes, bootstrap, invocation);
+  assert.deepEqual(review(release, 'merchant-runtime-release').blocked, []);
+  for (const mutate of [
+    changes => changes.pop(),
+    changes => changes.push(change('aws_cognito_user_pool', ['update'])),
+    changes => { changes[2].change.after.role = 'different-role'; },
+    changes => { changes[3].change.after.triggers.database_id = 'another-db'; },
+    changes => { changes[3].change.after.triggers.package_sha256 = oldDigest; },
+    changes => { changes[3].change.after.input = '{"action":"bootstrap"}'; },
+  ]) {
+    const invalid = structuredClone(release);
+    mutate(invalid.resource_changes);
+    assert.ok(review(invalid, 'merchant-runtime-release').blocked.length);
+  }
+  const releasePlan = planFixture('001961766018', { args: ['--merchant-runtime-release'], plan: release });
+  try {
+    assert.equal(releasePlan.result.status, 0, releasePlan.result.stdout + releasePlan.result.stderr);
+    assert.ok(releasePlan.trace.includes('-var=enable_merchant_db_bootstrap=true'));
+    assert.ok(releasePlan.trace.includes('-var=enable_preview_merchant_managed_login=true'));
+    assert.ok(!releasePlan.trace.includes('terraform apply'));
+    assert.ok(!releasePlan.trace.includes('get-secret-value'));
+  } finally {
+    rmSync(releasePlan.root, { recursive: true, force: true });
+  }
+
   const codePlan = planFixture('001961766018', { args: ['--merchant-code'], plan: code });
   try {
     assert.equal(codePlan.result.status, 0, codePlan.result.stdout + codePlan.result.stderr);
