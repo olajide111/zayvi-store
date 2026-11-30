@@ -11,7 +11,8 @@ const initialMerchantFiles = [
   "merchant-registration-iam.sql",
   "merchant-sessions.sql",
 ];
-const merchantFiles = [...initialMerchantFiles, "merchant-returning-login.sql"];
+const returningMerchantFiles = [...initialMerchantFiles, "merchant-returning-login.sql"];
+const merchantFiles = [...returningMerchantFiles, "merchant-session-tokens.sql"];
 
 async function applyMerchantMigrations(client, directory) {
   const migrations = merchantFiles.map(file => {
@@ -34,7 +35,7 @@ async function applyMerchantMigrations(client, directory) {
     );
     const checksums = new Map(rows.map(entry => [entry.migration_name, entry.checksum_sha256]));
     const applied = checksums.size;
-    const completeBatch = [0, initialMerchantFiles.length, migrations.length].includes(applied);
+    const completeBatch = [0, initialMerchantFiles.length, returningMerchantFiles.length, migrations.length].includes(applied);
     if (!completeBatch || migrations.slice(0, applied).some(entry => checksums.get(entry.name) !== entry.checksum)) {
       throw new Error("Merchant migration ledger is incomplete or has unexpected checksums.");
     }

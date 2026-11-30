@@ -70,20 +70,20 @@ async function hasActiveSubject(endpoint: string, accessToken: string, subject: 
 export function createCognitoCurrentSessionAssurance(
   provider: OwnerIdentityConfig,
   domainPrefix: string,
-  loadAccessToken: (session: StoredOwnerSession) => Promise<string | null>,
+  loadAccessToken: (session: StoredOwnerSession, sessionToken?: string) => Promise<string | null>,
   { identityKeys, fetcher = fetch }: { identityKeys?: JWTVerifyGetKey; fetcher?: typeof fetch } = {},
 ) {
   if (typeof loadAccessToken !== "function") throw new Error("Merchant access token storage is required.");
   const endpoint = cognitoHostedOrigin(domainPrefix) + "/oauth2/userInfo";
   const { verifyAccessTokenSession } = createOwnerTokenVerifier(provider, identityKeys);
 
-  return async (stored: StoredOwnerSession) => {
+  return async (stored: StoredOwnerSession, sessionToken?: string) => {
     try {
       // Snapshot the binding before awaiting a storage read.
       const expected = { ...stored };
       const now = () => Math.floor(Date.now() / 1000);
       if (!Number.isSafeInteger(expected.expiresAt) || expected.expiresAt <= now()) return denied;
-      const token = await loadAccessToken({ ...expected });
+      const token = await loadAccessToken({ ...expected }, sessionToken);
       if (!token) return denied;
       const { session, authenticatorMfa, expiresAt } = await verifyAccessTokenSession(token);
 

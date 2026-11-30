@@ -1,3 +1,4 @@
+import { createMerchantSessionTokenStore, type MerchantSessionTokenRequest } from "./merchant-session-token-store";
 import { timingSafeEqual } from "node:crypto";
 import type { JWTVerifyGetKey } from "jose";
 import { createRemoteMerchantLoginCompletion, createRemoteMerchantRegistrationCompletion, type MerchantRegistrationRequest, type MerchantLoginRequest } from "./merchant-registration-rpc";
@@ -16,13 +17,14 @@ import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } fro
 import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest;
+export type MerchantPrivateRequest = MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest;
 type Dependencies = {
   keys: { attemptEncryption: Uint8Array; registrationProof: Uint8Array; limiterHash: Uint8Array };
   invoke(message: MerchantPrivateRequest): Promise<unknown>;
   identifyConnection(request: Request): Promise<string | null>;
   verifyLoginAssurance: Parameters<typeof createMerchantRegistrationIdentityVerifier>[1];
-  verifyCurrentAssurance(session: StoredOwnerSession): Promise<{ active: boolean; mfaVerified: boolean }>;
+  retainAccessToken?(sessionToken: string, accessToken: string): Promise<void>;
+  verifyCurrentAssurance(session: StoredOwnerSession, sessionToken: string): Promise<{ active: boolean; mfaVerified: boolean }>;
   identityKeys?: JWTVerifyGetKey;
   providerExchange?: typeof fetch;
 };
@@ -63,19 +65,19 @@ export function createPreviewMerchantRegistrationRuntime(
   if (timingSafeEqual(attemptEncryption, registrationProof) || timingSafeEqual(attemptEncryption, limiterHash) ||
       timingSafeEqual(registrationProof, limiterHash)) throw new Error("Merchant registration runtime keys must be distinct.");
 
-  const { invoke } = dependencies;
+  const { invoke, retainAccessToken } = dependencies;
   const attempts = createEncryptedOwnerLoginAttempts(createRemoteOwnerAttemptStore(invoke), attemptEncryption);
   const verify = createMerchantRegistrationIdentityVerifier(input.provider, dependencies.verifyLoginAssurance, dependencies.identityKeys);
   const providerIssuer = "https://cognito-idp.eu-west-2.amazonaws.com/" + input.provider.userPoolId;
   const finishVerifiedRegistration = createRemoteMerchantRegistrationCompletion(
-    { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke },
+    { deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken },
   );
   const flowConfig = {
     appOrigin: origin, context, domainPrefix: input.domainPrefix, clientId: input.provider.clientId,
     scopes: [...new Set(["openid", "email", ...input.provider.requiredScopes, ...(input.additionalScopes ?? [])])],
   };
   const flow = createMerchantRegistrationFlow(flowConfig, { attempts, fetcher: dependencies.providerExchange, finishVerifiedRegistration });
-  const finishReturningSignIn = createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke });
+  const finishReturningSignIn = createRemoteMerchantLoginCompletion({ deployment: input.deployment, providerIssuer }, registrationProof, { verify, invoke, retainAccessToken });
   const signInFlow = createMerchantSignIn({ ...flowConfig, context: signInContext }, {
     attempts, fetcher: dependencies.providerExchange, finishVerifiedSignIn: finishReturningSignIn,
   });
@@ -102,18 +104,27 @@ export function createPreviewMerchantRegistrationRuntime(
 export function createPreviewMerchantRegistrationLambdaRuntime(
   input: Omit<OwnerRuntimeConfig, "binding">,
   lambda: { roleArn: string; functionArn: string },
-  dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance" | "verifyCurrentAssurance"> & {
-    loadAccessToken: Parameters<typeof createCognitoCurrentSessionAssurance>[2];
+  dependencies: Omit<Dependencies, "invoke" | "identifyConnection" | "verifyLoginAssurance" | "verifyCurrentAssurance" | "retainAccessToken"> & {
+    tokenEncryption: Uint8Array;
   },
 ) {
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return createPreviewMerchantRegistrationRuntime(input);
   }
   const invoke = createMerchantLambdaTransport({ ...lambda, deployment: input.deployment });
+  const tokenEncryption = dependencies.tokenEncryption;
+  if (!(tokenEncryption instanceof Uint8Array) || tokenEncryption.byteLength !== 32 ||
+      Object.values(dependencies.keys).some(key => key.byteLength === 32 && timingSafeEqual(key, tokenEncryption))) {
+    throw new Error("A distinct merchant token encryption key is required.");
+  }
+  const providerIssuer = "https://cognito-idp.eu-west-2.amazonaws.com/" + input.provider.userPoolId;
+  const tokenStore = createMerchantSessionTokenStore({ deployment: input.deployment, providerIssuer }, tokenEncryption, invoke);
   return createPreviewMerchantRegistrationRuntime(input, {
-    ...dependencies, invoke, identifyConnection: identifyMerchantPreviewConnection,
+    ...dependencies, invoke,
+    retainAccessToken: tokenStore.save, identifyConnection: identifyMerchantPreviewConnection,
     verifyCurrentAssurance: createCognitoCurrentSessionAssurance(input.provider, input.domainPrefix,
-      dependencies.loadAccessToken, { identityKeys: dependencies.identityKeys }),
+      async (_session, sessionToken) => sessionToken ? tokenStore.read(sessionToken) : null,
+      { identityKeys: dependencies.identityKeys }),
     verifyLoginAssurance: createCognitoLoginAssurance(input.domainPrefix, async (_session, _tokens, evidence) => ({
       active: true, // The adapter has just checked the access token against Cognito userInfo.
       mfaVerified: evidence.authenticatorMfa,

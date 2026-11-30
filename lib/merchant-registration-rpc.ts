@@ -36,6 +36,7 @@ type Dependencies<T extends Operation> = {
   verify: Verify;
   /** Private IAM invocation. Do not retry completion automatically. */
   invoke(request: MerchantRequest<T>): Promise<unknown>;
+  retainAccessToken?(sessionToken: string, accessToken: string): Promise<void>;
 };
 const emailPattern = /^[^\s@]+@[^\s@]+$/;
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -92,6 +93,7 @@ function createRemoteCompletion<T extends Protocol>(
       const reply = await dependencies.invoke({ version: 1, operation, proof });
       if (!record(reply) || !exact(reply, ["version", "ok", "expiresAt"]) ||
           reply.version !== 1 || reply.ok !== true || reply.expiresAt !== login.expiresAt) throw new OwnerLoginError();
+      await dependencies.retainAccessToken?.(sessionToken, tokens.accessToken);
       return { sessionToken };
     } catch {
       throw new OwnerLoginError();
