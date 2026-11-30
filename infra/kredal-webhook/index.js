@@ -11,6 +11,8 @@ const lambda = new LambdaClient({});
 const toleranceSeconds = 300;
 let cachedSecret;
 let secretExpiresAt = 0;
+let relayToken;
+let relayTokenExpiresAt = 0;
 
 function respond(statusCode, body) {
   if (statusCode >= 500) console.error(JSON.stringify({ event: "kredal_webhook_server_error", statusCode }));
@@ -34,6 +36,22 @@ async function getSigningSecret() {
   cachedSecret = SecretString;
   secretExpiresAt = Date.now() + 60_000;
   return cachedSecret;
+}
+
+async function getPreviewRelayToken() {
+  if (relayToken && relayTokenExpiresAt > Date.now()) return relayToken;
+  const secretArn = process.env.ZAYVI_PREVIEW_RELAY_SECRET_ARN;
+  if (!secretArn) return undefined;
+  const { SecretString } = await secrets.send(
+    new GetSecretValueCommand({ SecretId: secretArn }),
+    { abortSignal: AbortSignal.timeout(3000) }
+  );
+  if (typeof SecretString !== "string" || !/^[!-~]{16,512}$/.test(SecretString)) {
+    throw new Error("Preview relay credential is invalid.");
+  }
+  relayToken = SecretString;
+  relayTokenExpiresAt = Date.now() + 60_000;
+  return relayToken;
 }
 
 exports.handler = async (request) => {
@@ -94,15 +112,21 @@ exports.handler = async (request) => {
         payload.type === "payment.paid" &&
         typeof payload.data?.reference === "string" &&
         /^zayvi-test-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(payload.data.reference)) {
+      const token = await getPreviewRelayToken();
       const result = await fetch("https://preview.zayvi.store/api/payments/kredal/merchant-test", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-kredal-signature": signatureHeader },
+        headers: {
+          "content-type": "application/json",
+          "x-kredal-signature": signatureHeader,
+          ...(token ? { "x-vercel-protection-bypass": token } : {}),
+        },
         body: rawBody, redirect: "error", signal: AbortSignal.timeout(18_000),
       });
       if (result.status !== 200 || (await result.json()).received !== true) {
         console.error("Merchant test checkout confirmation did not acknowledge the event", { statusCode: result.status });
         return respond(502, { error: "Merchant test event could not be confirmed." });
       }
+      console.info("Merchant test checkout event acknowledged", { sequence: payload.sequence });
       return respond(200, { received: true });
     }
 

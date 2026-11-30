@@ -1,3 +1,17 @@
+variable "preview_merchant_checkout_relay_secret_arn" {
+  description = "Preview Secrets Manager ARN containing only the Vercel automation credential for the merchant checkout relay."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.preview_merchant_checkout_relay_secret_arn == null || can(regex(
+      "^arn:aws:secretsmanager:eu-west-2:001961766018:secret:zayvi/preview/kredal-vercel-relay-[A-Za-z0-9]{6}$",
+      var.preview_merchant_checkout_relay_secret_arn
+    ))
+    error_message = "Provide the full ARN of the dedicated Preview relay secret."
+  }
+}
+
 variable "enable_preview_merchant_checkout_webhook" {
   description = "Forward signed merchant test payment confirmations to the canonical Preview application."
   type        = bool
@@ -85,6 +99,20 @@ resource "aws_iam_role_policy" "kredal_webhook" {
   })
 }
 
+resource "aws_iam_role_policy" "kredal_preview_relay_secret" {
+  count = local.kredal_webhook_enabled && var.preview_merchant_checkout_relay_secret_arn != null ? 1 : 0
+  name  = "zayvi-preview-kredal-relay-secret"
+  role  = aws_iam_role.kredal_webhook[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "secretsmanager:GetSecretValue"
+      Resource = var.preview_merchant_checkout_relay_secret_arn
+    }]
+  })
+}
+
 resource "aws_lambda_function" "kredal_webhook" {
   count            = local.kredal_webhook_enabled ? 1 : 0
   function_name    = local.kredal_webhook_name
@@ -97,15 +125,18 @@ resource "aws_lambda_function" "kredal_webhook" {
   memory_size      = 128
 
   environment {
-    variables = {
+    variables = merge({
       KREDAL_WEBHOOK_SECRET_ARN      = var.kredal_preview_webhook_secret_arn
       COMMERCE_LAMBDA_NAME           = aws_lambda_function.api.function_name
       MERCHANT_TEST_CHECKOUT_WEBHOOK = tostring(var.enable_preview_merchant_checkout_webhook)
-    }
+      }, var.preview_merchant_checkout_relay_secret_arn == null ? {} : {
+      ZAYVI_PREVIEW_RELAY_SECRET_ARN = var.preview_merchant_checkout_relay_secret_arn
+    })
   }
 
   depends_on = [
     aws_iam_role_policy.kredal_webhook,
+    aws_iam_role_policy.kredal_preview_relay_secret,
     aws_lambda_invocation.db_bootstrap,
     aws_lambda_alias.merchant_registration,
   ]
