@@ -55,7 +55,9 @@ export default async function MerchantWorkspace() {
                   <Link className={styles.textLink} href="/platform/app/workspace/delivery">Set up delivery</Link>
                 ) : <strong>Set up delivery</strong>}
               </li>
-              <li><strong>Connect payments</strong><p>Merchant payments are still in preparation.</p></li>
+              <li>{product?.market === "NG" ? (
+                <Link className={styles.textLink} href="/platform/app/workspace/payments">Connect payments</Link>
+              ) : <strong>Connect payments</strong>}</li>
               <li><strong>Preview your store and place a test order</strong></li>
             </ol>
           </section>

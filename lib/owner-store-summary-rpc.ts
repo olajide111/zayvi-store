@@ -1,3 +1,5 @@
+import {parseMerchantKredalConnection,type MerchantKredalConnection,type MerchantKredalSetup} from './merchant-kredal-connection';
+import {readMerchantKredalSetup,saveMerchantKredalConnection} from './merchant-kredal-connection-db';
 import {createHash,createHmac} from 'node:crypto';
 import {SignJWT,jwtVerify} from 'jose';
 import {createOwnerSessionAccess} from './owner-session-access';
@@ -20,16 +22,20 @@ export type MerchantProductRequest={version:1;operation:'merchant.product.first.
 export type MerchantDeliveryRequest={version:1;operation:'merchant.delivery.read'|'merchant.delivery.save';proof:string};
 type DeliveryOperation=MerchantDeliveryRequest['operation'];
 type ProductOperation=MerchantProductRequest['operation'];
-type StoreOperation=OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation;
+export type MerchantKredalRequest={version:1;operation:'merchant.kredal.read'|'merchant.kredal.save';proof:string};
+type KredalOperation=MerchantKredalRequest['operation'];
+type StoreOperation=OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation;
 const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:owner-web',audience:'urn:zayvi:preview:owner-store',typ:'zayvi-owner-store-read+jwt'} as const;
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
 const productReadProtocol={operation:'merchant.product.first.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-first-product-read+jwt', resultKey:'product', permission:'catalogue.read'} as const;
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
 const deliveryReadProtocol={operation:'merchant.delivery.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-merchant-delivery-read+jwt',resultKey:'delivery'} as const;
 const deliverySaveProtocol={...deliveryReadProtocol,operation:'merchant.delivery.save',typ:'zayvi-merchant-delivery-save+jwt',inputKey:'delivery',permission:'store.update'} as const;
+const kredalReadProtocol={...merchantProtocol,operation:'merchant.kredal.read',typ:'zayvi-merchant-kredal-read+jwt',resultKey:'kredal',permission:'integrations.manage'} as const;
+const kredalSaveProtocol={...kredalReadProtocol,operation:'merchant.kredal.save',typ:'zayvi-merchant-kredal-save+jwt',inputKey:'kredal'} as const;
 type Protocol<T extends StoreOperation>={
  operation:T; issuer:string; audience:string; typ:string;
- resultKey?:'product'|'delivery'; inputKey?:'product'|'delivery'; permission?:TenantPermission;
+ resultKey?:'product'|'delivery'|'kredal'; inputKey?:'product'|'delivery'|'kredal'; permission?:TenantPermission;
 };
 type SummaryMode={issuer:string;bind(tenantId:unknown,storeId:unknown):OwnerLifecycleConfig;acceptsRole(role:string):boolean;key:Buffer};
 
@@ -87,6 +93,24 @@ export function createRemoteMerchantDelivery(input:MerchantSummaryConfig,secret:
  return {read,save:(token:string,delivery:DeliveryUpdate)=>save(token,checkedDeliveryUpdate(delivery))};
 }
 
+function checkedKredalConnection(value:unknown){
+ const connection=parseMerchantKredalConnection(value);
+ if(!connection)throw new OwnerOperationUnavailable();
+ return connection;
+}
+
+function checkedKredalSetup(value:unknown):MerchantKredalSetup{
+ if(!record(value)||!exact(value,['ready','connection'])||typeof value.ready!=='boolean'||
+  (!value.ready&&value.connection!==null))throw new OwnerOperationUnavailable();
+ return {ready:value.ready,connection:value.connection===null?null:checkedKredalConnection(value.connection)};
+}
+
+export function createRemoteMerchantKredal(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<KredalOperation>){
+ const read=createRemoteStoreOperation(registeredMerchantStore(input,secret,'kredal-read'),kredalReadProtocol,dependencies,checkedKredalSetup);
+ const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'kredal-save'),kredalSaveProtocol,dependencies,checkedKredalSetup);
+ return {read,save:(token:string,connection:MerchantKredalConnection)=>save(token,checkedKredalConnection(connection))};
+}
+
 function checkedDelivery(value:unknown){
  const delivery=parseMerchantDelivery(value);
  if(!delivery)throw new OwnerOperationUnavailable();
@@ -109,7 +133,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey}=protocol, {key}=mode;
- return async(token:string|undefined,input?:MerchantFirstProduct|DeliveryUpdate):Promise<R>=>{try{
+ return async(token:string|undefined,input?:MerchantFirstProduct|DeliveryUpdate|MerchantKredalConnection):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -149,6 +173,13 @@ export function createPrivateMerchantDelivery(input:MerchantSummaryConfig,secret
  return {read,save};
 }
 
+export function createPrivateMerchantKredal(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'kredal-read'),kredalReadProtocol,dependencies,readMerchantKredalSetup);
+ const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'kredal-save'),kredalSaveProtocol,dependencies,
+  (client,context,connection)=>saveMerchantKredalConnection(client,context,checkedKredalConnection(connection)));
+ return {read,save};
+}
+
 async function readStoreSummary(client:StoreDatabaseClient,context:StoreRequestContext){
  const {rows}=await client.query('SELECT id,name,slug,status FROM public.stores WHERE tenant_id=$1::uuid AND id=$2::uuid',[context.tenantId,context.store.id]);
  if(rows.length!==1)throw new OwnerOperationUnavailable();
@@ -172,7 +203,7 @@ function createPrivateStoreOperation<R>(
   const config=mode.bind(payload.tenant,payload.store);
   const access=createOwnerSessionAccess(config,{
    ...dependencies,
-   stores: permission==='store.update'?dependencies.storesForUpdate:dependencies.stores,
+   stores: inputKey==='delivery'||inputKey==='kredal'?dependencies.storesForUpdate:dependencies.stores,
    sessions:{async load(hash){
      if(!hash)return null;
      const session=validateStoredOwnerSession(await dependencies.sessions.loadHash(hash));
