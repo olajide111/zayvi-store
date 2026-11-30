@@ -57,13 +57,19 @@ async function writeOrder(client: StoreDatabaseClient, context: StoreRequestCont
   if (rows.length !== 1) throw new Error("Test checkout could not be saved.");
 }
 
-export async function startTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext): Promise<TestCheckout> {
+export async function startTestCheckout(
+  client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string,
+): Promise<TestCheckout> {
   const existing = await readOrder(client, context);
   const inputs = await readInputs(client, context);
   if (!inputs || (existing && existing.connectionId !== inputs.connectionId)) {
     throw new Error("An active Nigeria test connection is required.");
   }
-  if (existing) return { quote: existing.quote, order: existing };
+  if (previousReference === undefined) {
+    if (existing) return { quote: existing.quote, order: existing };
+  } else if (existing?.reference !== previousReference || !existing.payment || existing.payment.status === "pending") {
+    throw new Error("Only the current completed test checkout can be replaced.");
+  }
 
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
   const order = { ...inputs, reference: "zayvi-test-" + randomUUID(), payment: null };

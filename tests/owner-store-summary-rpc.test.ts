@@ -179,7 +179,14 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const checkout=createRemoteMerchantTestCheckout(config,secret,{
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
-    invoke:request=>service[request.operation==='merchant.checkout.start'?'start':request.operation==='merchant.checkout.save'?'save':'read'](request),
+    invoke:request=>{
+     switch(request.operation){
+      case 'merchant.checkout.start': return service.start(request);
+      case 'merchant.checkout.restart': return service.restart(request);
+      case 'merchant.checkout.save': return service.save(request);
+      case 'merchant.checkout.read': return service.read(request);
+     }
+    },
    });
    const token=await login();
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"2.50"')`);
@@ -199,6 +206,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa.invalid/test'},true),null);
    const attached=await checkout.save(token,pending);
    assert.ok(attached.order);
+   await assert.rejects(checkout.restart(token,order.reference),OwnerOperationUnavailable);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,id:'another_payment'}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,amount_minor:1500}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,currency:'GBP'}),null);
@@ -244,6 +252,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
+   const newTest=await checkout.restart(signedInAgain,order.reference);
+   assert.ok(newTest.order);
+   assert.notEqual(newTest.order.reference,order.reference);
+   assert.equal(newTest.order.connectionId,order.connectionId);
+   assert.equal(newTest.order.payment,null);
+   assert.equal(newTest.order.quote.deliveryMinor,375);
+   await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
+   assert.equal(await background(confirmed),'ignored');
+   assert.deepEqual(await checkout.read(signedInAgain),newTest);
    await sessions.revoke(signedInAgain);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{

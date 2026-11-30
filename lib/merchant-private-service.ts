@@ -73,6 +73,8 @@ export function createMerchantPrivateService(
           return checkout.read(event);
         case "merchant.checkout.start":
           return checkout.start(event);
+        case "merchant.checkout.restart":
+          return checkout.restart(event);
         case "merchant.checkout.save":
           return checkout.save(event);
         case "merchant.kredal.read":

@@ -89,6 +89,9 @@ export default async function MerchantPaymentsPage() {
                     </>
                   )}
                   <TestCheckoutForm key="verify" intent="verify" />
+                  {payment.status !== "pending" && (
+                    <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} />
+                  )}
                 </>
               ) : <TestCheckoutForm key="start" intent="start" />}
             </>

@@ -68,12 +68,18 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
   }
 
   const intent = form.get("intent");
-  if (intent !== "start" && intent !== "verify") return { error: "Choose a test checkout action." };
+  if (intent !== "start" && intent !== "restart" && intent !== "verify") return { error: "Choose a test checkout action." };
+  const previousReference = form.get("previousReference");
+  if (intent === "restart" && typeof previousReference !== "string") {
+    return { error: "Refresh Payments before starting another test." };
+  }
 
   try {
     const checkout = session.runtime.checkout;
-    if (intent === "start") {
-      const { order } = await checkout.start(session.token);
+    if (intent !== "verify") {
+      const { order } = intent === "restart" && typeof previousReference === "string"
+        ? await checkout.restart(session.token, previousReference)
+        : await checkout.start(session.token);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (!order.payment) {
         const provider = await createKredalPayment({
@@ -107,9 +113,10 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
         : "The test order shows the latest verified payment status.",
     };
   } catch {
-    console.warn(intent === "start" ? "merchant_test_checkout_unconfirmed" : "merchant_test_payment_unconfirmed");
+    console.warn(intent === "verify" ? "merchant_test_payment_unconfirmed" : "merchant_test_checkout_unconfirmed");
+    if (intent === "restart") revalidatePath(paymentsPath);
     return {
-      error: intent === "start"
+      error: intent !== "verify"
         ? "We couldn’t open the Kredal test checkout. Try again to continue the same test order."
         : "We couldn’t verify the test payment with Kredal. Check again shortly.",
     };
