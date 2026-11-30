@@ -515,14 +515,17 @@ test('Kredal ingress forwards only signed merchant paid events and fails when Pr
     return { rawPath: '/api/payments/kredal/webhook', routeKey: 'POST /api/payments/kredal/webhook',
       requestContext: { http: { method: 'POST' } }, headers: { 'x-kredal-signature': `t=${timestamp},v1=${signature}` }, body };
   };
-  const env = { MERCHANT_TEST_CHECKOUT_WEBHOOK: 'true' };
+  const relayToken = 'unique-webhook-test-token';
+  const env = { MERCHANT_TEST_CHECKOUT_WEBHOOK: 'true', ZAYVI_PREVIEW_RELAY_SECRET_ARN: 'relay-secret' };
   runInNewContext(source, {
     exports, Buffer, AbortSignal, process: { env }, console: { info() {}, warn() {}, error() {} },
     require(id) {
       if (id === './kredal-signature.cjs') return require('../../lib/kredal-signature.cjs');
       if (id === '@aws-sdk/client-secrets-manager') return {
-        GetSecretValueCommand: class {},
-        SecretsManagerClient: class { async send() { return { SecretString: secret }; } },
+        GetSecretValueCommand: class { constructor({ SecretId }) { this.id = SecretId; } },
+        SecretsManagerClient: class { async send(command) {
+          return { SecretString: command.id === 'relay-secret' ? relayToken : secret };
+        } },
       };
       if (id === '@aws-sdk/client-lambda') return {
         InvokeCommand: class {},
@@ -537,6 +540,7 @@ test('Kredal ingress forwards only signed merchant paid events and fails when Pr
       assert.equal(url, 'https://preview.zayvi.store/api/payments/kredal/merchant-test');
       assert.equal(options.redirect, 'error');
       assert.equal(options.body, request(event).body);
+      assert.equal(options.headers['x-vercel-protection-bypass'], relayToken);
       assert.equal(options.headers['x-kredal-signature'], request(event).headers['x-kredal-signature']);
       relayed++;
       return { status: relayResponse.status, async json() { return relayResponse; } };
@@ -555,4 +559,32 @@ test('Kredal ingress forwards only signed merchant paid events and fails when Pr
   env.MERCHANT_TEST_CHECKOUT_WEBHOOK = 'false';
   assert.equal((await exports.handler(request(event))).statusCode, 200);
   assert.equal(legacy, 2);
+});
+
+test('checkout relay scope permits only the webhook code and its exact new secret read grant', () => {
+  const arn = 'arn:aws:secretsmanager:eu-west-2:001961766018:secret:zayvi/preview/kredal-vercel-relay-AbCd12';
+  const role = 'zayvi-preview-kredal-webhook';
+  const webhook = change('aws_lambda_function', ['update'], 'aws_lambda_function.kredal_webhook[0]');
+  const vars = { MERCHANT_TEST_CHECKOUT_WEBHOOK: 'true', KREDAL_WEBHOOK_SECRET_ARN: 'existing-signing-secret' };
+  webhook.change.before = { function_name: role, source_code_hash: 'previous', environment: [{ variables: vars }] };
+  webhook.change.after = { ...webhook.change.before, source_code_hash: Buffer.alloc(32, 3).toString('base64'),
+    environment: [{ variables: { ...vars, ZAYVI_PREVIEW_RELAY_SECRET_ARN: arn } }] };
+  const permission = change('aws_iam_role_policy', ['create'], 'aws_iam_role_policy.kredal_preview_relay_secret[0]');
+  permission.change.before = null;
+  permission.change.after = { role, name: 'zayvi-preview-kredal-relay-secret', policy: JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: arn }],
+  }) };
+  const valid = plan(webhook, permission);
+  assert.deepEqual(review(valid, 'merchant-checkout-relay').blocked, []);
+  for (const mutate of [
+    items => { items[0].change.after.environment[0].variables.KREDAL_WEBHOOK_SECRET_ARN = 'replacement'; },
+    items => { items[1].change.after.policy = items[1].change.after.policy.replace(arn, '*'); },
+    items => { items[1].change.after.role = 'other-role'; },
+    items => { items.push(change('aws_lambda_function', ['update'])); },
+  ]) {
+    const invalid = structuredClone(valid);
+    mutate(invalid.resource_changes);
+    assert.ok(review(invalid, 'merchant-checkout-relay').blocked.length);
+  }
 });

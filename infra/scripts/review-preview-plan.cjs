@@ -273,9 +273,48 @@ function reviewMerchantCheckoutRelease(plan, changes, blocked, recovery) {
   }
 }
 
+function reviewMerchantCheckoutRelay(changes, blocked) {
+  const webhook = changes.find(item => item.address === kredalWebhookFunction);
+  const rolePolicy = changes.find(item => item.address === 'aws_iam_role_policy.kredal_preview_relay_secret[0]');
+  if (changes.length !== 2 || !webhook || !rolePolicy ||
+      changes.some(item => item.mode !== 'managed' || item.previous_address || item.change.importing) ||
+      webhook.type !== 'aws_lambda_function' || webhook.change.actions.join('/') !== 'update' ||
+      rolePolicy.type !== 'aws_iam_role_policy' || rolePolicy.change.actions.join('/') !== 'create') {
+    blocked.push('Expected the existing Preview webhook update and one dedicated secret-read policy.');
+    return;
+  }
+  const { before, after, after_unknown: unknown } = webhook.change;
+  const oldVariables = before?.environment?.[0]?.variables;
+  const variables = after?.environment?.[0]?.variables;
+  const relayKey = 'ZAYVI_PREVIEW_RELAY_SECRET_ARN';
+  const arn = variables?.[relayKey];
+  const permittedFields = new Set([...versionFields, 'environment', 'source_code_hash']);
+  if (before?.function_name !== 'zayvi-preview-kredal-webhook' ||
+      !/^[A-Za-z0-9+/]{43}=$/.test(after?.source_code_hash ?? '') || before.source_code_hash === after.source_code_hash ||
+      !/^arn:aws:secretsmanager:eu-west-2:001961766018:secret:zayvi\/preview\/kredal-vercel-relay-[A-Za-z0-9]{6}$/.test(arn ?? '') ||
+      before?.environment?.length !== 1 || after?.environment?.length !== 1 ||
+      oldVariables?.[relayKey] !== undefined || oldVariables?.[checkoutWebhookFlag] !== 'true' ||
+      !isDeepStrictEqual(before.environment, [{ ...after.environment[0], variables: omitFields(variables, new Set([relayKey])) }]) ||
+      !isDeepStrictEqual(omitFields(before, permittedFields), omitFields(after, permittedFields)) ||
+      hasUnknownValue(omitFields(unknown, versionFields))) {
+    blocked.push('The Preview webhook may change only its code and add the dedicated relay secret ARN.');
+  }
+
+  const policy = rolePolicy.change.after;
+  let document;
+  try { document = JSON.parse(policy?.policy); } catch { document = null; }
+  if (policy?.role !== 'zayvi-preview-kredal-webhook' || policy?.name !== 'zayvi-preview-kredal-relay-secret' ||
+      !isDeepStrictEqual(document, {
+        Version: '2012-10-17',
+        Statement: [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: arn }],
+      }) || hasUnknownValue(omitFields(rolePolicy.change.after_unknown, new Set(['id', 'name_prefix'])))) {
+    blocked.push('The webhook role may only receive read access to the dedicated Preview relay secret.');
+  }
+}
+
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-checkout-relay','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
@@ -302,6 +341,10 @@ function review(plan,scope='general') {
   }
   if (scope === 'merchant-managed-login') {
     reviewMerchantManagedLogin(plan, resources, changes, blocked);
+    return { changes: summary, blocked, notes };
+  }
+  if (scope === 'merchant-checkout-relay') {
+    reviewMerchantCheckoutRelay(changes, blocked);
     return { changes: summary, blocked, notes };
   }
   if (scope === 'merchant-checkout-release' || scope === 'merchant-checkout-recovery') {
@@ -373,7 +416,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-checkout-relay', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);
