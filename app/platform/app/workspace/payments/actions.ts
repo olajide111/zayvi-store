@@ -2,9 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createKredalStoreConnection, getKredalStoreConnection } from "@/lib/kredal-pay";
+import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection } from "@/lib/kredal-pay";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
+import { acceptKredalTestPayment } from "@/lib/merchant-test-checkout-payment";
+import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 import { getMerchantPreviewSession } from "../../merchant-session";
+
+const paymentsPath = "/platform/app/workspace/payments";
 
 export async function updateTestConnection(_state: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const session = await getMerchantPreviewSession();
@@ -50,6 +54,64 @@ export async function updateTestConnection(_state: { error?: string }, form: For
     return { error: "We couldn’t confirm the Kredal Pay test connection. Try again shortly." };
   }
 
-  revalidatePath("/platform/app/workspace/payments");
+  revalidatePath(paymentsPath);
   return {};
+}
+
+type TestCheckoutFeedback = { error?: string; message?: string };
+
+export async function updateTestCheckout(_state: TestCheckoutFeedback, form: FormData): Promise<TestCheckoutFeedback> {
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect("/platform/app/onboarding");
+  if (process.env.KREDAL_MODE !== "test" || !process.env.KREDAL_PLATFORM_KEY) {
+    return { error: "Kredal Pay test mode is unavailable in this Preview." };
+  }
+
+  const intent = form.get("intent");
+  if (intent !== "start" && intent !== "verify") return { error: "Choose a test checkout action." };
+
+  try {
+    const checkout = session.runtime.checkout;
+    if (intent === "start") {
+      const { order } = await checkout.start(session.token);
+      if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
+      if (!order.payment) {
+        const provider = await createKredalPayment({
+          connectionId: order.connectionId,
+          amountMinor: order.quote.priceMinor + order.quote.deliveryMinor,
+          reference: order.reference,
+          idempotencyKey: order.reference,
+          description: "Zayvi merchant test order " + order.reference,
+          callbackUrl: new URL(paymentsPath, merchantPreviewOrigin).href,
+          metadata: { mode: "test", zayvi_merchant_test_reference: order.reference },
+          expiresInHours: 2,
+        });
+        const payment = acceptKredalTestPayment(order, provider, true);
+        if (!payment) throw new Error("Kredal did not return a valid checkout.");
+        await checkout.save(session.token, payment);
+      }
+      revalidatePath(paymentsPath);
+      return { message: "Your test checkout is ready." };
+    }
+
+    const { order } = await checkout.read(session.token);
+    if (!order?.payment) return { error: "Create the test checkout before verifying payment." };
+    const provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
+    const verified = acceptKredalTestPayment(order, provider);
+    if (!verified) throw new Error("Kredal payment verification did not match the test order.");
+    const saved = await checkout.save(session.token, verified);
+    revalidatePath(paymentsPath);
+    return {
+      message: saved.order?.payment?.status === "pending"
+        ? "Kredal still shows this test payment as pending. Complete the simulation in Kredal and check again."
+        : "The test order shows the latest verified payment status.",
+    };
+  } catch {
+    console.warn(intent === "start" ? "merchant_test_checkout_unconfirmed" : "merchant_test_payment_unconfirmed");
+    return {
+      error: intent === "start"
+        ? "We couldn’t open the Kredal test checkout. Try again to continue the same test order."
+        : "We couldn’t verify the test payment with Kredal. Check again shortly.",
+    };
+  }
 }

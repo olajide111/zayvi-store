@@ -9,7 +9,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -38,6 +38,7 @@ export function createMerchantPrivateService(
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
   };
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
+  const checkout = createPrivateMerchantTestCheckout(config, proofKey, storeAccess);
   const kredal = createPrivateMerchantKredal(config, proofKey, storeAccess);
   const delivery = createPrivateMerchantDelivery(config, proofKey, storeAccess);
   const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
@@ -64,6 +65,12 @@ export function createMerchantPrivateService(
           return delivery.read(event);
         case "merchant.delivery.save":
           return delivery.save(event);
+        case "merchant.checkout.read":
+          return checkout.read(event);
+        case "merchant.checkout.start":
+          return checkout.start(event);
+        case "merchant.checkout.save":
+          return checkout.save(event);
         case "merchant.kredal.read":
           return kredal.read(event);
         case "merchant.kredal.save":
