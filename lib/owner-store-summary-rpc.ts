@@ -217,7 +217,8 @@ export function createPrivateMerchantKredal(input:MerchantSummaryConfig,secret:U
 
 export function createPrivateMerchantTestCheckout(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
  const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-read'),checkoutReadProtocol,dependencies,readTestCheckout);
- const start=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-start'),checkoutStartProtocol,dependencies,startTestCheckout);
+ const start=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-start'),checkoutStartProtocol,dependencies,
+  (client,context)=>startTestCheckout(client,context));
  const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,
   (client,context,payment)=>saveTestCheckoutPayment(client,context,checkedCheckoutPayment(payment)));
  const restart=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,
