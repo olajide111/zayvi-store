@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { merchantFulfilmentOptions } from "@/lib/merchant-first-product";
 import { DEFAULT_STORE_THEME } from "@/lib/default-store-pilot";
-import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantAccountAction from "../onboarding/MerchantAccountAction";
+import FirstProductDraft from "./FirstProductDraft";
 import FirstProductForm from "./FirstProductForm";
 import styles from "../../platform.module.css";
 
@@ -20,10 +19,6 @@ export default async function MerchantWorkspace() {
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
   const product = await session.runtime.firstProduct.read(session.token).catch(() => undefined);
-  const market = product && INITIAL_MARKETS[product.market];
-  const price = product && market && new Intl.NumberFormat(market.locale, {
-    style: "currency", currency: market.currency,
-  }).format(Number(product.price));
 
   return (
     <div className={styles.innerPage}>
@@ -32,28 +27,16 @@ export default async function MerchantWorkspace() {
       <p className={styles.lead}>Start your catalogue with one product. You can review how it looks before launching.</p>
       <div className={styles.onboardingGrid}>
         <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          <h2 id="first-product-heading">{product ? "Your first product" : "Add your first product"}</h2>
-          {product && market ? (
+          {product ? (
             <>
-              <p>{product.name} is saved in your catalogue as an unpublished draft.</p>
-              <dl className={styles.onboardingSummary}>
-                <div><dt>Market</dt><dd>{market.name}</dd></div>
-                <div><dt>Price</dt><dd>{price}</dd></div>
-                <div><dt>Fulfilment</dt><dd>{merchantFulfilmentOptions[product.fulfilment]}</dd></div>
-              </dl>
-              <details className={styles.onboardingRecovery}>
-                <summary>Preview product in {DEFAULT_STORE_THEME.name}</summary>
-                <div className={styles.merchantProductPreview} style={{ background: DEFAULT_STORE_THEME.canvas, color: DEFAULT_STORE_THEME.ink }}>
-                  <p>{store.name}</p>
-                  <div className={styles.merchantProductPlaceholder}>Product photo goes here</div>
-                  <h3>{product.name}</h3>
-                  <p style={{ color: DEFAULT_STORE_THEME.accent }}>{price}</p>
-                  {product.description && <p>{product.description}</p>}
-                </div>
-              </details>
+              <h2 id="first-product-heading">Your first product</h2>
+              <FirstProductDraft product={product} storeName={store.name} />
             </>
           ) : product === undefined ? (
-            <p role="status">The catalogue is unavailable in this Preview. Try again later.</p>
+            <>
+              <h2 id="first-product-heading">Add your first product</h2>
+              <p role="status">The catalogue is unavailable in this Preview. Try again later.</p>
+            </>
           ) : (
             <FirstProductForm storeName={store.name} />
           )}

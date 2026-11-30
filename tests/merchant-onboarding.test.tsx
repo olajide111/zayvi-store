@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import MerchantOnboardingPage from "../app/platform/app/onboarding/page";
+import FirstProductDraft from "../app/platform/app/workspace/FirstProductDraft";
 import MerchantOnboardingView from "../app/platform/app/onboarding/MerchantOnboardingView";
 
 test("signup recovery shows a generic message and preserves the store brief form", async () => {
@@ -52,4 +53,17 @@ test("merchant Preview renders the protected signup and sign-in form actions onl
   assert.match(preview, /action="\/api\/merchant\/auth\/start" method="post"/);
   const disabled = renderToStaticMarkup(<MerchantOnboardingView />);
   assert.doesNotMatch(disabled, /Create merchant account|Sign in to your merchant account/);
+});
+
+
+test("a saved first product shows an explicit unpublished confirmation and a private preview", () => {
+  const markup = renderToStaticMarkup(<FirstProductDraft storeName="Ola" product={{
+    name: "Travel pouch", industry: "Fashion", description: "Recycled canvas",
+    market: "GB", price: "12.90", fulfilment: "own_stock",
+  }} />);
+  assert.match(markup, /role="status"><strong>Draft saved\.<\/strong>/);
+  assert.match(markup, /Travel pouch is in your catalogue and is unpublished/);
+  assert.match(markup, /£12\.90/);
+  assert.match(markup, /Preview product in Default Store/);
+  assert.doesNotMatch(markup, /Save product draft/);
 });
