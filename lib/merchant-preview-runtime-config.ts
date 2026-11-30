@@ -1,5 +1,16 @@
 import { createPreviewMerchantRegistrationLambdaRuntime } from "./merchant-registration-runtime";
+import { cognitoHostedOrigin } from "./owner-login";
 import { merchantPreviewOrigin } from "./merchant-preview-connection";
+
+const merchantDomainPrefix = "zayvi-preview-merchants-001961766018";
+const merchantClientId = "1ftq5s1goblb1aj2k4cablonu5";
+
+export function merchantPreviewLogoutUrl() {
+  const url = new URL("/logout", cognitoHostedOrigin(merchantDomainPrefix));
+  url.searchParams.set("client_id", merchantClientId);
+  url.searchParams.set("logout_uri", merchantPreviewOrigin + "/platform/app");
+  return url.toString();
+}
 
 export const merchantOnboardingPath = "/platform/app/onboarding";
 export const merchantRegistrationContext = {
@@ -31,10 +42,10 @@ export function getMerchantPreviewRuntime(env: Record<string, string | undefined
       deployment: "preview",
       origin: merchantPreviewOrigin,
       context: merchantRegistrationContext,
-      domainPrefix: "zayvi-preview-merchants-001961766018",
+      domainPrefix: merchantDomainPrefix,
       provider: {
         userPoolId: "eu-west-2_74NzlOPt6",
-        clientId: "1ftq5s1goblb1aj2k4cablonu5",
+        clientId: merchantClientId,
         requiredScopes: ["zayvi/store.access"],
       },
     }, {

@@ -115,7 +115,9 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
         state,nonce,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
       // Reauthenticate with the pool's mandatory TOTP policy. The callback
       // still requires signed level-four authenticator evidence.
-      if(registration&&resume)url.searchParams.set('prompt','login');
+      if ((registration && resume) || callbackPath === MERCHANT_SIGN_IN_CALLBACK) {
+        url.searchParams.set('prompt', 'login');
+      }
       // The HTTP adapter must set browserBinding in an HttpOnly, Secure, SameSite=Lax,
       // host-only cookie with Path=/ and Max-Age=600. Never return it in page JSON.
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};

@@ -1,3 +1,4 @@
+import { createMerchantSignIn } from "../lib/owner-login";
 import {HAMMY_OWNER_LOGIN_CONTEXT} from '../lib/hammy-owner-login-context';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -188,7 +189,13 @@ test("merchant signup retains store name only in the encrypted, one-use attempt 
 
   // Even with matching context, a regular sign-in cannot complete a signup attempt.
   const direct = await flow.begin("Another Shop");
-  const owner = createOwnerLogin(config, { attempts, fetcher, async finishVerifiedSignIn() { throw new Error("Unexpected sign-in"); } });
+  const signInDependencies = { attempts, fetcher, async finishVerifiedSignIn() { throw new Error("Unexpected sign-in"); } };
+  const merchant = createMerchantSignIn(config, signInDependencies);
+  const merchantUrl = new URL((await merchant.begin()).authorizationUrl);
+  assert.equal(merchantUrl.searchParams.get("prompt"), "login");
+  assert.equal(merchantUrl.searchParams.get("redirect_uri"), origin + "/api/merchant/auth/callback");
+  const owner = createOwnerLogin(config, signInDependencies);
+  assert.equal(new URL((await owner.begin()).authorizationUrl).searchParams.has("prompt"), false);
   await assert.rejects(owner.complete(new URLSearchParams({ code: "code", state: new URL(direct.authorizationUrl).searchParams.get("state")! }), direct.browserBinding));
   assert.equal(exchanges, 1);
 });

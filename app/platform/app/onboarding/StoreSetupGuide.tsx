@@ -45,14 +45,13 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export default function StoreSetupGuide() {
+export default function StoreSetupGuide({ linkedStoreName }: { linkedStoreName?: string }) {
   const persisted = useSyncExternalStore(subscribe, storedValue, () => undefined);
-  const [unsaved, setUnsaved] = useState<Draft | null>(null);
   const [message, setMessage] = useState("");
   let saved: Draft | null = null;
   try { if (persisted) saved = parseDraft(JSON.parse(persisted)); }
   catch { /* Ignore stale or malformed browser drafts. */ }
-  const draft = unsaved ?? saved;
+  const draft = !linkedStoreName || saved?.storeName === linkedStoreName ? saved : null;
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,11 +63,9 @@ export default function StoreSetupGuide() {
     }
     try {
       window.localStorage.setItem(draftStorageKey, JSON.stringify(next));
-      setUnsaved(null);
-      setMessage("Store brief saved in this browser.");
+      setMessage("Store brief saved on this browser.");
       window.dispatchEvent(new Event(draftEvent));
     } catch {
-      setUnsaved(next);
       setMessage("This browser blocked storage. You can review your brief here until you leave the page.");
     }
   }
@@ -76,10 +73,11 @@ export default function StoreSetupGuide() {
   return (
     <section className={styles.onboardingForm} aria-labelledby="store-brief-heading">
       <h2 id="store-brief-heading">Your store brief</h2>
-      <form key={persisted ?? "empty"} onSubmit={save}>
+      <p>This brief saves on this browser. Your selections are for planning until store settings are available in Merchant Preview.</p>
+      <form key={persisted ?? "empty"} onSubmit={save} onChange={() => setMessage("")}>
         <fieldset disabled={persisted === undefined}>
           <label htmlFor="brief-name">Store name</label>
-          <input id="brief-name" name="storeName" defaultValue={draft?.storeName} maxLength={80} required autoComplete="organization" />
+          <input id="brief-name" name="storeName" defaultValue={linkedStoreName ?? draft?.storeName} readOnly={Boolean(linkedStoreName)} maxLength={80} required autoComplete="organization" />
           <label htmlFor="brief-industry">Business category</label>
           <select id="brief-industry" name="industry" defaultValue={draft?.industry ?? ""} required>
             <option value="" disabled>Select a category</option>
@@ -99,14 +97,6 @@ export default function StoreSetupGuide() {
         </fieldset>
       </form>
       <p className={styles.onboardingFeedback} role="status">{message}</p>
-      {draft && (
-        <dl className={styles.onboardingSummary} aria-label="Store brief summary">
-          <div><dt>Store</dt><dd>{draft.storeName}</dd></div>
-          <div><dt>Business category</dt><dd>{draft.industry}</dd></div>
-          <div><dt>First market</dt><dd>{INITIAL_MARKETS[draft.market].name} ({INITIAL_MARKETS[draft.market].currency})</dd></div>
-          <div><dt>Fulfilment</dt><dd>{fulfilmentOptions[draft.fulfilment]}</dd></div>
-        </dl>
-      )}
     </section>
   );
 }
