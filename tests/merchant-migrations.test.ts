@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { applyMerchantMigrations, merchantFiles } from "../infra/db-bootstrap/merchant-migrations";
+import { createMerchantSessionTokenStore } from "../lib/merchant-session-token-store";
 import { createMerchantPrivateService } from "../lib/merchant-private-service";
 import { createRemoteMerchantSessionLifecycle } from "../lib/merchant-session-lifecycle-rpc";
 import { createRemoteMerchantStoreSummary, OwnerOperationUnavailable } from "../lib/owner-store-summary-rpc";
@@ -43,10 +44,14 @@ test("merchant bootstrap applies one atomic, repeatable batch with a restricted 
     const expected = merchantFiles.map(file => "merchant-registration/" + file);
     assert.deepEqual(await applyMerchantMigrations(client, "database/proposals"), expected);
     assert.deepEqual(await applyMerchantMigrations(client, "database/proposals"), []);
-    const returningMigration = expected.at(-1);
-    await db.exec("RESET ROLE; DROP FUNCTION zayvi_registration.find_store(text,text); SET ROLE zayvi_bootstrap_test;");
-    await db.query("DELETE FROM public.zayvi_schema_migrations WHERE migration_name=$1", [returningMigration]);
-    assert.deepEqual(await applyMerchantMigrations(client, "database/proposals"), [returningMigration]);
+    const tokenMigration = expected.at(-1);
+    await db.exec(`
+      DROP FUNCTION zayvi_registration.save_session_ciphertext(text,text,text);
+      DROP FUNCTION zayvi_registration.read_session_ciphertext(text,text);
+      ALTER TABLE zayvi_owner_auth.owner_sessions DROP COLUMN merchant_access_ciphertext;
+    `);
+    await db.query("DELETE FROM public.zayvi_schema_migrations WHERE migration_name=$1", [tokenMigration]);
+    assert.deepEqual(await applyMerchantMigrations(client, "database/proposals"), [tokenMigration]);
     assert.deepEqual(await applyMerchantMigrations(client, "database/proposals"), []);
     await db.exec("SET ROLE zayvi_merchant_registrar");
     await assert.rejects(db.query("SELECT * FROM zayvi_registration.find_store($1,$2)", ["https://identity.example.test", "merchant"]), /permission denied/);
@@ -89,6 +94,16 @@ test("merchant bootstrap applies one atomic, repeatable batch with a restricted 
       registrationPool: { async connect() { throw new Error("Sign-in and store reads must not provision stores"); } },
     });
 
+    const key = randomBytes(32);
+    let encrypted: string | undefined;
+    const credentials = createMerchantSessionTokenStore(config, key, async request => {
+      if (request.operation === "merchant.token.save") {
+        encrypted = request.ciphertext;
+        assert(!JSON.stringify(request).includes("provider-bearer"));
+        assert.match(request.sessionHash, /^[0-9a-f]{64}$/);
+      }
+      return invoke(request);
+    });
     const now = Math.floor(Date.now() / 1000);
     let lastLogin: MerchantLoginRequest | undefined;
     const finishLogin = createRemoteMerchantLoginCompletion(config, proofKey, {
@@ -99,10 +114,22 @@ test("merchant bootstrap applies one atomic, repeatable batch with a restricted 
           expiresAt: now + 600, email: "verified@example.test" };
       },
       async invoke(request) { lastLogin = request; return invoke(request); },
+      async retainAccessToken(handle, accessToken) {
+        if (accessToken === stores[1].subject) await credentials.save(handle, accessToken);
+      },
     });
     const login = (subject: string) => finishLogin({ accessToken: subject, idToken: "verified-id-token", expiresIn: 600 }, "verified-nonce");
     const tokens: string[] = [];
     for (const store of stores) tokens.push((await login(store.subject)).sessionToken);
+    assert.equal(await credentials.read(tokens[0]), null);
+    await credentials.save(tokens[0], "provider-bearer");
+    assert(encrypted);
+    assert.equal(await credentials.read(tokens[0]), "provider-bearer");
+    assert.equal(await credentials.read(tokens[1]), stores[1].subject);
+    await assert.rejects(credentials.save(tokens[0], "replacement"));
+    const swapped = createMerchantSessionTokenStore(config, key, async () => ({ ciphertext: encrypted }));
+    await assert.rejects(swapped.read(tokens[1]));
+    await assert.rejects(db.query("SELECT merchant_access_ciphertext FROM zayvi_owner_auth.owner_sessions"), /permission denied/);
     assert(lastLogin);
     await assert.rejects(invoke(lastLogin), /Sign-in could not complete/);
     await assert.rejects(invoke({ ...lastLogin, operation: "merchant.registration.complete" }), /Sign-in could not complete/);
@@ -133,6 +160,8 @@ test("merchant bootstrap applies one atomic, repeatable batch with a restricted 
     await assert.rejects(readStore(tokens[1]), OwnerOperationUnavailable);
     active = true;
     await lifecycle.revoke(tokens[0]);
+    assert.equal(await credentials.read(tokens[0]), null);
+    await assert.rejects(credentials.save(tokens[0], "provider-bearer"));
     await assert.rejects(readStore(tokens[0]), OwnerOperationUnavailable);
     assert.equal((await readStore(tokens[1])).id, stores[1].storeId);
     const reopened = await login(stores[0].subject);

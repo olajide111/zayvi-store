@@ -49,7 +49,7 @@ function summary(value:unknown,config:OwnerLifecycleConfig):OwnerStoreSummary{
  */
 type RemoteDependencies<T extends SummaryOperation>={
  loadSession(token:string):Promise<StoredOwnerSession|null>;
- verifyCurrentAssurance(session:StoredOwnerSession):Promise<{active:boolean;mfaVerified:boolean}>;
+ verifyCurrentAssurance(session:StoredOwnerSession, sessionToken:string):Promise<{active:boolean;mfaVerified:boolean}>;
  invoke(request:{version:1;operation:T;proof:string}):Promise<unknown>;
 };
 export function createRemoteOwnerStoreSummary(input:OwnerLifecycleConfig,secret:Uint8Array,dependencies:RemoteDependencies<'owner.store.summary'>){
@@ -66,7 +66,7 @@ function createRemoteStoreSummary<T extends SummaryOperation>(mode:SummaryMode,p
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
   const config=mode.bind(session.tenantId,session.storeId);
-  const assurance=await dependencies.verifyCurrentAssurance({...session});
+  const assurance=await dependencies.verifyCurrentAssurance({...session}, token);
   if(assurance.active!==true||assurance.mfaVerified!==true)throw new OwnerOperationUnavailable();
   const now=Math.floor(Date.now()/1000),sessionHash=createHash('sha256').update(token).digest('hex');
   const proof=await new SignJWT({operation,session_hash:sessionHash,tenant:config.tenantId,store:config.storeId,provider_issuer:session.issuer,

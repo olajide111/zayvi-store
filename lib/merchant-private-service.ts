@@ -1,3 +1,4 @@
+import { createMerchantSessionTokenDispatcher } from "./merchant-session-token-store";
 import { createPrivateMerchantLoginDispatcher, createPrivateMerchantRegistrationDispatcher } from "./merchant-registration-rpc";
 import { createVerifiedMerchantLoginWriter, createVerifiedMerchantRegistrationWriter } from "./merchant-registration-completion";
 import { createPostgresEncryptedOwnerAttemptStore } from "./owner-login-attempts";
@@ -30,6 +31,7 @@ export function createMerchantPrivateService(
   const signIn = createPrivateMerchantLoginDispatcher(config, proofKey, createVerifiedMerchantLoginWriter(lookup, sessionDependencies));
   const attempt = createOwnerAttemptDispatcher(createPostgresEncryptedOwnerAttemptStore(lookup));
   const limit = createOwnerLimitDispatcher(createPostgresOwnerLimitStore(lookup));
+  const tokens = createMerchantSessionTokenDispatcher(config, lookup);
   const lifecycle = createMerchantSessionDispatcher(config, lookup);
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, {
     ...database, membershipDirectory: directory,
@@ -50,6 +52,9 @@ export function createMerchantPrivateService(
           return register(event);
         case "merchant.store.summary":
           return readStore(event);
+        case "merchant.token.save":
+        case "merchant.token.read":
+          return tokens(event);
         case "merchant.session.lookup":
         case "merchant.session.revoke":
           return lifecycle(event);
