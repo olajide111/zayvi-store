@@ -150,3 +150,16 @@ Generate a scoped Preview plan with `bash infra/scripts/preview-plan.sh --mercha
 The token migration can be applied on top of the eight previously deployed merchant migrations. A fresh database applies all nine together. The existing checksum and partial-ledger checks still apply. Verify both the bootstrap result and that the deployed merchant Lambda includes the returning sign-in operation before mounting its callback.
 
 After verifying the merchant schema entries in the bootstrap result, turn off the merchant bootstrap and remove the temporary runner with a reviewed plan. Schema setup does not enable Cognito self-service signup or connect the web routes.
+
+
+### Release the merchant token migration and Lambda together
+
+Use this scope when the existing Preview database runner is still configured for the merchant invocation and both the bootstrap and merchant Lambda archives have changed. Keep `ZAYVI_MERCHANT_PREVIEW_ENABLED` unset in Vercel.
+
+```bash
+bash infra/scripts/preview-plan.sh --merchant-runtime-release
+```
+
+The plan must update only the two existing Lambda archives, replace the invocation for the same database and advance the merchant `live` alias. Review the full saved plan and compare both archive digests locally before applying. After apply, check for `merchant-registration/merchant-session-tokens.sql` in the bootstrap result and compare the live merchant Lambda code digest with the packaged archive. The invocation and alias rollout may run independently, so verify both before enabling web routes.
+
+If a previous apply partly succeeded, inspect state and build a fresh plan for the remaining changes using the appropriate existing scope. Do not reuse a stale saved plan.
