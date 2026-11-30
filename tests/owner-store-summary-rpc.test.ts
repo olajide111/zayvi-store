@@ -8,7 +8,7 @@ import {createStoreDatabaseAdapters,type StoreDatabaseClient} from '../lib/store
 import {createTenantMembershipDirectory} from '../lib/tenant-membership-directory';
 import {createPostgresOwnerSessions,createPostgresOwnerSessionLifecycle} from '../lib/owner-sessions';
 import {createOwnerLoginCompletion} from '../lib/owner-login-completion';
-import {createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -139,6 +139,34 @@ test('signed private store read checks current PostgreSQL access in the data tra
    } finally { await db.exec('SET ROLE zayvi_app'); }
    await sessions.revoke(token);
    await assert.rejects(delivery.save(token,initial),OwnerOperationUnavailable);
+  });
+  await t.test('Kredal test setup requires Nigeria delivery and pins approval to the stored connection',async()=>{
+   for(const file of ['0005_orders_customers.sql','0006_order_idempotency_payments.sql','0007_kredal_pay_foundation.sql']){
+    await admin(readFileSync(`database/migrations/${file}`,'utf8'));
+   }
+   const service=createPrivateMerchantKredal(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const kredal=createRemoteMerchantKredal(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>request.operation==='merchant.kredal.read'?service.read(request):service.save(request),
+   });
+   const token=await login();
+   const pending={id:'kc_ola',status:'pending',approvalUrl:'https://pay.kredal.africa/approve/test'} as const;
+   assert.deepEqual(await kredal.read(token),{ready:false,connection:null});
+   await assert.rejects(kredal.save(token,pending),OwnerOperationUnavailable);
+   await admin(`UPDATE tenant_product_markets SET market_code='NG',currency_code='NGN';
+    UPDATE tenant_catalogue_products SET listing_overrides=jsonb_set(listing_overrides,'{firstMarket}','"NG"');
+    UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG}',setup_profile->'merchantDelivery'->'GB');`);
+   assert.deepEqual(await kredal.read(token),{ready:true,connection:null});
+   await assert.rejects(async()=>kredal.save(token,{...pending,approvalUrl:'https://pay.kredal.africa.example.test/approve'}),OwnerOperationUnavailable);
+   assert.deepEqual(await kredal.save(token,pending),{ready:true,connection:pending});
+   await assert.rejects(kredal.save(token,{...pending,id:'kc_other'}),OwnerOperationUnavailable);
+   const approved={id:pending.id,status:'active',approvalUrl:null} as const;
+   assert.deepEqual(await kredal.save(token,approved),{ready:true,connection:approved});
+   assert.deepEqual(await kredal.save(token,pending),{ready:true,connection:approved});
+   await sessions.revoke(token);
+   await assert.rejects(kredal.read(token),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

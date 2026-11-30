@@ -37,7 +37,9 @@ export default async function MerchantDeliveryPage() {
           <h2 id="delivery-next">Before checkout</h2>
           <ul>
             <li><strong>Save your delivery terms</strong><p>Set the area, fee and estimated business days for your first market.</p></li>
-            <li><strong>Connect payments</strong><p>Merchant payments and test checkout are still in preparation.</p></li>
+            <li>{delivery?.market === "NG" ? (
+              <Link className={styles.textLink} href="/platform/app/workspace/payments">Connect payments</Link>
+            ) : <strong>Connect payments</strong>}</li>
           </ul>
         </aside>
       </div>

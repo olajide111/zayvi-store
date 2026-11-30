@@ -96,6 +96,7 @@ async function kredalRequest<T>(
 export function createKredalStoreConnection(input: {
   sellerRef: string;
   sellerName: string;
+  idempotencyKey?: string;
 }) {
   if (!input.sellerRef.trim() || !input.sellerName.trim()) {
     throw new Error("Kredal seller reference and name are required.");
@@ -103,6 +104,7 @@ export function createKredalStoreConnection(input: {
 
   return kredalRequest<KredalConnection>("/v1/platform/connections", {
     method: "POST",
+    idempotencyKey: input.idempotencyKey,
     body: {
       seller_ref: input.sellerRef.trim(),
       seller_name: input.sellerName.trim(),
