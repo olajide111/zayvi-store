@@ -88,10 +88,12 @@ export default async function MerchantPaymentsPage() {
                       <p>Complete the simulation in Kredal Pay, then return here to see the result.</p>
                     </>
                   )}
-                  <TestCheckoutForm key="verify" intent="verify" />
-                  {payment.status !== "pending" && (
-                    <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} />
-                  )}
+                  <div className={styles.testCheckoutActions}>
+                    {payment.status !== "pending" && (
+                      <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} />
+                    )}
+                    <TestCheckoutForm key="verify" intent="verify" secondary={payment.status !== "pending"} />
+                  </div>
                 </>
               ) : <TestCheckoutForm key="start" intent="start" />}
             </>
