@@ -340,6 +340,27 @@ test('merchant Lambda plan scopes isolate issuer or code changes and promote the
     mutate(invalid.resource_changes.at(-1).change);
     assert.ok(review(invalid, 'merchant-checkout-release').blocked.length);
   }
+  const recovery = plan(
+    { ...lambda, change: { actions: ['no-op'], after: { function_name: functionName, version: '7', source_code_hash: newDigest } } },
+    { ...alias, change: { actions: ['no-op'], after: { name: 'live', function_name: functionName, function_version: '7' } } },
+    bootstrap,
+    { ...invocation, change: { actions: ['create'], before: null, after: {
+      ...invocation.change.after, triggers: { ...invocation.change.after.triggers, database_id: 'db-ZJTBUY6XS6HUOBXVNKDGAUNOJQ' },
+    } } },
+    webhook,
+  );
+  assert.deepEqual(review(recovery, 'merchant-checkout-recovery').blocked, []);
+  for (const mutate of [
+    changes => { changes[0].change.actions = ['update']; },
+    changes => { changes[1].change.after.function_version = '6'; },
+    changes => { changes[3].change.after.triggers.database_id = 'other-db'; },
+    changes => { changes[3].change.after.qualifier = '6'; },
+    changes => { changes[3].change.actions = ['delete', 'create']; },
+  ]) {
+    const invalid = structuredClone(recovery);
+    mutate(invalid.resource_changes);
+    assert.ok(review(invalid, 'merchant-checkout-recovery').blocked.length);
+  }
   const checkoutPlan = planFixture('001961766018', { args: ['--merchant-checkout-release'], plan: checkoutRelease });
   try {
     assert.equal(checkoutPlan.result.status, 0, checkoutPlan.result.stdout + checkoutPlan.result.stderr);

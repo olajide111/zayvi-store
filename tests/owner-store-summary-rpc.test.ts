@@ -207,6 +207,14 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.ok(verified);
    await assert.rejects(checkout.save(token,{...verified,paymentId:'another_payment'}),OwnerOperationUnavailable);
    await admin(readFileSync('database/migrations/0032_merchant_test_checkout_lookup.sql','utf8'));
+   await db.exec('BEGIN');
+   try {
+    await db.query("SELECT set_config('app.merchant_test_checkout_reference','previous-value',true)");
+    const resolved=await db.query('SELECT tenant_id,store_id FROM zayvi_test_checkout.resolve_store($1)',[order.reference]);
+    assert.deepEqual(resolved.rows,[{tenant_id:tenantId,store_id:storeId}]);
+    const previous=await db.query("SELECT current_setting('app.merchant_test_checkout_reference') AS reference");
+    assert.deepEqual(previous.rows,[{reference:'previous-value'}]);
+   } finally { await db.exec('ROLLBACK'); }
    const webhook=createPrivateMerchantCheckoutConfirmation(secret,client,adapters);
    const background=createRemoteMerchantCheckoutConfirmation(secret,webhook);
    const event={id:'evt_ola',type:'payment.paid',sequence:7,livemode:false,
