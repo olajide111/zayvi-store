@@ -35,5 +35,16 @@ test("registered store view shows the verified name and status without a browser
   const markup = renderToStaticMarkup(<MerchantOnboardingView store={{ name: "A < B", status: "draft" }} />);
   assert.match(markup, /A &lt; B/);
   assert.match(markup, /<dt>Store status<\/dt><dd>Draft<\/dd>/);
+  assert.match(markup, /action="\/api\/merchant\/auth\/logout"/);
   assert.doesNotMatch(markup, /Save store brief|Your brief stays in this browser/);
+});
+
+
+test("merchant Preview renders the protected signup and sign-in form actions only when enabled", () => {
+  const preview = renderToStaticMarkup(<MerchantOnboardingView accountEnabled />);
+  assert.match(preview, /action="\/api\/owner\/registration\/start" method="post"/);
+  assert.match(preview, /name="storeName"/);
+  assert.match(preview, /action="\/api\/merchant\/auth\/start" method="post"/);
+  const disabled = renderToStaticMarkup(<MerchantOnboardingView />);
+  assert.doesNotMatch(disabled, /Create merchant account|Sign in to your merchant account/);
 });

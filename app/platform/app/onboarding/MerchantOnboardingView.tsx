@@ -1,13 +1,14 @@
 import Link from "next/link";
+import { MERCHANT_REGISTRATION_START, MERCHANT_SIGN_IN_START, MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import type { OwnerStoreSummary } from "@/lib/owner-store-summary-rpc";
 import StoreSetupGuide from "./StoreSetupGuide";
 import styles from "../../platform.module.css";
 
 type Props =
-  | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never }
-  | { store?: never; failedAction?: "signup" | "sign in" | "unavailable" };
+  | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never; accountEnabled?: never }
+  | { store?: never; accountEnabled?: boolean; failedAction?: "signup" | "sign in" | "unavailable" };
 
-export default function MerchantOnboardingView({ store, failedAction }: Props) {
+export default function MerchantOnboardingView({ store, failedAction, accountEnabled }: Props) {
   return (
     <div className={styles.innerPage}>
       <Link href="/platform/app" className={styles.textLink}>Merchant app</Link>
@@ -24,6 +25,19 @@ export default function MerchantOnboardingView({ store, failedAction }: Props) {
             : `We couldn’t complete ${failedAction === "signup" ? "signup" : "sign-in"}.`} You can still review your store brief below.
         </p>
       )}
+      {accountEnabled && (
+        <section className={styles.onboardingForm} aria-labelledby="merchant-account-heading">
+          <h2 id="merchant-account-heading">Merchant Preview account</h2>
+          <form action={MERCHANT_REGISTRATION_START} method="post">
+            <label htmlFor="merchant-store-name">Store name</label>
+            <input id="merchant-store-name" name="storeName" required maxLength={80} autoComplete="organization" />
+            <button className={styles.primary} type="submit">Create merchant account</button>
+          </form>
+          <form action={MERCHANT_SIGN_IN_START} method="post">
+            <button className={styles.textLink} type="submit">Sign in to your merchant account</button>
+          </form>
+        </section>
+      )}
       <div className={styles.onboardingGrid}>
         {store ? (
           <section className={styles.onboardingForm} aria-labelledby="registered-store-heading">
@@ -31,6 +45,9 @@ export default function MerchantOnboardingView({ store, failedAction }: Props) {
             <dl className={styles.onboardingSummary}>
               <div><dt>Store status</dt><dd>{store.status === "draft" ? "Draft" : "Active"}</dd></div>
             </dl>
+            <form action={MERCHANT_SIGN_IN_LOGOUT} method="post">
+              <button className={styles.textLink} type="submit">Sign out</button>
+            </form>
           </section>
         ) : <StoreSetupGuide />}
         <aside className={styles.onboardingChecklist} aria-labelledby="launch-prep-heading">

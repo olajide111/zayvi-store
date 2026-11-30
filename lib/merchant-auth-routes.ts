@@ -4,8 +4,11 @@ import {
 } from "./owner-auth-http";
 import { isMerchantPreviewRequest, merchantPreviewOrigin as origin } from "./merchant-preview-connection";
 
-const onboardingPath = "/platform/app/onboarding";
-const context = { key: "merchant-registration", defaultPath: onboardingPath, allowedPaths: [onboardingPath] };
+import {
+  getMerchantPreviewRuntime,
+  merchantOnboardingPath as onboardingPath,
+  merchantRegistrationContext as context,
+} from "./merchant-preview-runtime-config";
 
 // Activation requires session-specific MFA and current provider assurance.
 const registration = createMerchantRegistrationHandlers({ origin, context, enabled: false });
@@ -39,9 +42,15 @@ function withBrowserRecovery(handler: (request: Request) => Promise<Response>) {
   });
 }
 
-export const merchantRegistrationStart = previewOnly(registration.start);
-export const merchantRegistrationCallback = withBrowserRecovery(registration.callback);
-export const merchantSignInStart = previewOnly(signIn.start);
-export const merchantSignInCallback = withBrowserRecovery(signIn.callback);
-export const merchantSignInStatus = previewOnly(signIn.status);
-export const merchantSignInLogout = previewOnly(signIn.logout);
+export const merchantRegistrationStart = previewOnly(request => (getMerchantPreviewRuntime()?.start ?? registration.start)(request));
+export const merchantRegistrationCallback = withBrowserRecovery(request => (getMerchantPreviewRuntime()?.callback ?? registration.callback)(request));
+export const merchantSignInStart = previewOnly(request => (getMerchantPreviewRuntime()?.signIn.start ?? signIn.start)(request));
+export const merchantSignInCallback = withBrowserRecovery(request => (getMerchantPreviewRuntime()?.signIn.callback ?? signIn.callback)(request));
+export const merchantSignInStatus = previewOnly(request => (getMerchantPreviewRuntime()?.signIn.status ?? signIn.status)(request));
+export const merchantSignInLogout = previewOnly(async request => {
+  const response = await (getMerchantPreviewRuntime()?.signIn.logout ?? signIn.logout)(request);
+  if (response.status !== 204 || request.headers.get("sec-fetch-mode") !== "navigate") return response;
+  const headers = new Headers(response.headers);
+  headers.set("Location", origin + onboardingPath);
+  return new Response(null, { status: 303, headers });
+});

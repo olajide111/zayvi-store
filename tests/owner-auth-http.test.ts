@@ -6,6 +6,7 @@ import {createMerchantRegistrationFlow,createOwnerLogin,MERCHANT_REGISTRATION_CA
 import {createEncryptedOwnerLoginAttempts} from '../lib/owner-login-attempts';
 import {GET as registrationCallbackRoute} from '../app/api/owner/registration/callback/route';
 import {GET as signInCallbackRoute} from '../app/api/merchant/auth/callback/route';
+import {getMerchantPreviewRuntime} from '../lib/merchant-preview-runtime-config';
 const origin='https://preview.zayvi.store',binding='b'.repeat(43),session='s'.repeat(43);
 function fixture(){
  const calls:string[]=[];let revoked=false,denied=false,limited=false;
@@ -54,6 +55,18 @@ test('mounted merchant callbacks are unavailable on Preview and hidden on other 
     assert.equal((await route(callback)).status, 404);
     assert.equal((await route(browser)).status, 404);
   }
+});
+test('merchant Preview requires explicit activation and four distinct configured keys', () => {
+  const config = {
+    VERCEL: '1', VERCEL_ENV: 'preview', ZAYVI_MERCHANT_PREVIEW_ENABLED: 'true',
+    ZAYVI_MERCHANT_ATTEMPT_KEY: '11'.repeat(32), ZAYVI_MERCHANT_PROOF_KEY: '22'.repeat(32),
+    ZAYVI_MERCHANT_LIMITER_KEY: '33'.repeat(32), ZAYVI_MERCHANT_TOKEN_KEY: '44'.repeat(32),
+  };
+  assert.equal(getMerchantPreviewRuntime({...config, VERCEL_ENV: 'production'}), undefined);
+  assert.equal(getMerchantPreviewRuntime({...config, ZAYVI_MERCHANT_PREVIEW_ENABLED: undefined}), undefined);
+  assert.equal(getMerchantPreviewRuntime({...config, ZAYVI_MERCHANT_TOKEN_KEY: 'invalid'}), undefined);
+  assert.equal(getMerchantPreviewRuntime({...config, ZAYVI_MERCHANT_TOKEN_KEY: config.ZAYVI_MERCHANT_ATTEMPT_KEY}), undefined);
+  assert(getMerchantPreviewRuntime(config));
 });
 test('owner HTTP is disabled unless explicitly configured',async()=>{
  const handlers=createOwnerAuthHandlers({origin,context:HAMMY_OWNER_LOGIN_CONTEXT});const response=await handlers.start(post('/api/owner/auth/start'));assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store');assert(!response.headers.has('set-cookie'));
