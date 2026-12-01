@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { storefrontApiMarket } from "@/lib/storefront-market-server";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import type { StorefrontProduct } from "@/lib/storefront-products";
+import { marketDetails } from "@/lib/storefront-market";
+import { matchesStorefrontMarket, type StorefrontProduct } from "@/lib/storefront-products";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export async function GET(request: Request) {
   const selection = await storefrontApiMarket(url.searchParams.get("market"));
   if (selection.error) return selection.error;
   const { market } = selection;
+  const { currency } = marketDetails[market];
 
   const result = await callZayviAwsApi(
     "/products?market=" + encodeURIComponent(market)
@@ -34,7 +36,8 @@ export async function GET(request: Request) {
         product.status === "active" &&
         product.lifecycleStatus === "active" &&
         product.availabilityStatus === "available" &&
-        Number.isFinite(Number(product.price))
+        Number.isFinite(Number(product.price)) &&
+        matchesStorefrontMarket(product, market)
     )
     .map((product) => ({
       id: product.id,
@@ -44,8 +47,8 @@ export async function GET(request: Request) {
       image: product.image,
       images: Array.isArray(product.images) ? product.images : [],
       price: Number(product.price),
-      currency: product.currency || (market === "NG" ? "NGN" : "GBP"),
-      marketCode: product.marketCode || market,
+      currency,
+      marketCode: market,
       category: product.category,
       emoji: product.emoji,
       desc: product.desc,
@@ -65,7 +68,7 @@ export async function GET(request: Request) {
       source: payload?.source || "postgresql",
       total: products.length,
       market,
-      currency: market === "NG" ? "NGN" : "GBP",
+      currency,
       products,
     },
     {
