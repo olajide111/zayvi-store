@@ -31,6 +31,7 @@ type Props = {
   onCreateDraftOrder: (details: DraftOrderDetails) => Promise<DraftOrderReceipt>;
   verifiedSubtotal: number | null;
   pricingState: "idle" | "checking" | "verified" | "error";
+  onRetryPricing: () => void;
   marketCode: "GB" | "NG";
 };
 
@@ -43,6 +44,7 @@ export default function CartDrawer({
   onCreateDraftOrder,
   verifiedSubtotal,
   pricingState,
+  onRetryPricing,
   marketCode,
 }: Props) {
   const dialog=useModalDialog(open,onClose);
@@ -231,6 +233,12 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{quote ? formatMoney(quote.shippingMinor / 100) : "—"}</dd></div>
                 <div className="flex justify-between gap-2 border-t border-[#dfe6e1] pt-2 font-semibold"><dt>Estimated draft total</dt><dd>{quote ? formatMoney(sub + quote.shippingMinor / 100) : "—"}</dd></div>
               </dl>
+              {pricingState === "error" && (
+                <div className="text-sm">
+                  <p role="status">Cart prices could not be checked.</p>
+                  <button type="button" disabled={saving} className="mt-2 min-h-11 text-[#215241] underline" onClick={onRetryPricing}>Check prices again</button>
+                </div>
+              )}
               {quoteFailed && (
                 <div className="text-sm">
                   <p role="status">Preview delivery is unavailable. You can still save a draft without an address or delivery fee.</p>
@@ -273,7 +281,7 @@ export default function CartDrawer({
                   <button type="submit" disabled={saving || pricingState !== "verified"} className="min-h-11 w-full rounded-lg bg-[#215241] px-3 font-semibold text-white disabled:opacity-50">
                     {saving ? "Saving draft…" : quote ? "Save Preview draft order" : "Save draft without delivery"}
                   </button>
-                  {pricingState !== "verified" && <p role="status" className="text-[#52635b]">{pricingState === "error" ? "Cart prices are temporarily unavailable." : "Checking current cart prices…"}</p>}
+                  {(pricingState === "idle" || pricingState === "checking") && <p role="status" className="text-[#52635b]">Checking current cart prices…</p>}
                 </form>
               )}
               {draftMessage && <p role="alert" className="text-sm text-red-800">{draftMessage}</p>}

@@ -39,6 +39,12 @@ test('quick view is absent when closed and has named dialog controls when open',
  assert.match(html,/role="dialog"/);assert.match(html,/aria-modal="true"/);assert.match(html,/aria-labelledby=/);assert.match(html,/Close quick view/);assert.match(html,/Increase quantity/);
 });
 test('closed cart is inert and hidden from assistive technology',()=>{
- const html=renderToStaticMarkup(<CartDrawer cart={[]} open={false} onClose={noop} onQty={noop} onRemove={noop} onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={null} pricingState="idle" marketCode="GB"/>);
+ const html=renderToStaticMarkup(<CartDrawer cart={[]} open={false} onClose={noop} onQty={noop} onRemove={noop} onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={null} pricingState="idle" onRetryPricing={noop} marketCode="GB"/>);
  assert.match(html,/aria-hidden="true"/);assert.match(html,/inert=""/);
+});
+test('a pricing failure offers a retry while keeping the basket visible',()=>{
+ const cart=[{id:'one',name:'Handmade bowl',image:'/bowl.jpg',emoji:'',price:25,qty:1}];
+ const html=renderToStaticMarkup(<CartDrawer cart={cart} open onClose={noop} onQty={noop} onRemove={noop} onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={null} pricingState="error" onRetryPricing={noop} marketCode="GB"/>);
+ assert.match(html,/Handmade bowl/);
+ assert.match(html,/type="button"[^>]*>Check prices again<\/button>/);
 });
