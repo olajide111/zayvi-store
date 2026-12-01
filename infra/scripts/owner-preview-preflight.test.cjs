@@ -34,7 +34,7 @@ test('CLI stops on a foreign account and redacts AWS error output',()=>{
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test('merchant preflight checks signup, verified email, exact callback and the live Lambda alias', async () => {
+test('merchant preflight checks signup, verified email, exact callbacks and logout, and the live Lambda alias', async () => {
   const args = ['--merchant','--pool-id',input.poolId,'--client-id',input.clientId,'--origin',input.origin];
   assert.throws(()=>options(['--merchant']));
   assert.throws(()=>options([...args.slice(0,-1),'https://other.example']));
@@ -46,7 +46,7 @@ test('merchant preflight checks signup, verified email, exact callback and the l
     branding: { hasStyle:true },
   };
   const merchantReport = () => inspect({...input,merchant:true},f.pool,f.client,f.mfa,f.discovery,lambda,managedLogin);
-  assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','self_signup','verified_email']);
+  assert.deepEqual(merchantReport().checks.filter(item=>!item.passed).map(item=>item.id),['preview_callback','preview_logout','self_signup','verified_email']);
   const signupCallback = input.origin+'/api/owner/registration/callback';
   const merchantSignInCallback = input.origin+'/api/merchant/auth/callback';
   f.client.CallbackURLs = [signupCallback];
@@ -55,12 +55,23 @@ test('merchant preflight checks signup, verified email, exact callback and the l
   f.pool.AdminCreateUserConfig.AllowAdminCreateUserOnly=false;
   f.pool.AutoVerifiedAttributes=['email'];
   f.client.AllowedOAuthScopes.push('email');
+  const merchantLogout = input.origin+'/platform/app';
+  for (const logoutUrls of [undefined, [], merchantLogout, [input.origin+'/platform/app/'], ['https://zayvi.store/platform/app'], [merchantLogout, input.origin]]) {
+    f.client.LogoutURLs = logoutUrls;
+    const report = merchantReport();
+    assert.equal(report.checks.find(item=>item.id==='preview_logout').passed,false);
+    assert.equal(report.configurationMatched,false);
+  }
+  f.client.LogoutURLs = [merchantLogout];
   assert.equal(merchantReport().configurationMatched,true);
   assert.equal(merchantReport().activationReady,false);
 
   const actual = await run(args,{
     discover:async()=>f.discovery,
     read:async(_service,operation,parameters)=>{
+      if(operation==='describe-user-pool-client'){
+        assert(parameters.at(-1).includes('LogoutURLs:UserPoolClient.LogoutURLs'));
+      }
       if(operation==='get-function-configuration'){
         assert.deepEqual(parameters.slice(0,4),['--function-name','zayvi-preview-merchant-registration','--qualifier','live']);
         assert(parameters.at(-1).includes('MerchantIssuer:Environment.Variables.ZAYVI_MERCHANT_PROVIDER_ISSUER'));

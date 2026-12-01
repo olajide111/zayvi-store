@@ -61,6 +61,9 @@ function inspect(input,pool,client,mfa,discovery,lambda,managedLogin){
  check('mfa',mfa.MfaConfiguration==='ON'&&mfa.SoftwareTokenMfaConfiguration?.Enabled===true,'Initial pilot requires mandatory MFA with software-token MFA enabled.');
  check('local_provider',client.SupportedIdentityProviders?.length===1&&client.SupportedIdentityProviders[0]==='COGNITO','Initial assurance path supports Cognito users; federated MFA needs separate review.');
  if(input.merchant){
+  const logoutUrl=`${input.origin}/platform/app`;
+  check('preview_logout',Array.isArray(client.LogoutURLs)&&client.LogoutURLs.length===1&&client.LogoutURLs[0]===logoutUrl,
+   'Register only the exact Preview merchant sign-out return URL.');
   check('self_signup',pool.AdminCreateUserConfig?.AllowAdminCreateUserOnly===false,'The selected pool must explicitly permit self-service signup.');
   check('verified_email',pool.AutoVerifiedAttributes?.includes('email')&&client.AllowedOAuthScopes?.includes('email'),'Cognito must verify email and the client must request the email scope.');
   check('merchant_lambda_issuer',lambda?.MerchantIssuer===`https://cognito-idp.${REGION}.amazonaws.com/${input.poolId}`,'The published merchant Lambda alias must accept the selected Cognito pool issuer.');
@@ -108,6 +111,7 @@ async function run(argv,{read=aws,discover=publicDiscovery}={}){
  const pool=(await read('cognito-idp','describe-user-pool',['--user-pool-id',input.poolId])).UserPool??{};
  // Project in the CLI: only the presence of a client secret reaches this process, never its value.
  const clientFields=['UserPoolId','ClientId','AllowedOAuthFlowsUserPoolClient','AllowedOAuthFlows','CallbackURLs','AllowedOAuthScopes','EnableTokenRevocation','PreventUserExistenceErrors','AccessTokenValidity','IdTokenValidity','TokenValidityUnits','SupportedIdentityProviders'];
+ if(input.merchant)clientFields.push('LogoutURLs');
  const clientQuery='{UserPoolClient:{'+clientFields.map(key=>`${key}:UserPoolClient.${key}`).join(',')+',HasClientSecret:UserPoolClient.ClientSecret != `null`}}';
  const client=(await read('cognito-idp','describe-user-pool-client',['--user-pool-id',input.poolId,'--client-id',input.clientId,'--query',clientQuery])).UserPoolClient??{};
  const mfa=await read('cognito-idp','get-user-pool-mfa-config',['--user-pool-id',input.poolId]);
