@@ -264,6 +264,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
       subtotal,
       shippingTotal,
       total: order.total,
+      buyerTestCheckout: payload.buyerTestCheckout === true,
     };
   };
 
