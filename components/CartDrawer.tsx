@@ -63,6 +63,7 @@ export default function CartDrawer({
   const quoteFailed = quoteResult?.market === marketCode && quoteResult.revision === revision && !quoteResult.quote;
   const hasItems = cart.length > 0;
   const isNigeria = marketCode === "NG";
+  const subtotal = pricingState === "verified" ? verifiedSubtotal : null;
 
   useEffect(() => {
     if (!open || !hasItems) return;
@@ -80,7 +81,7 @@ export default function CartDrawer({
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || (!quote && !quoteFailed) || pricingState !== "verified") return;
+    if (saving || (!quote && !quoteFailed) || subtotal === null) return;
     setSaving(true);
     setDraftMessage("");
     try {
@@ -103,14 +104,12 @@ export default function CartDrawer({
     }
   }
 
-  const browserSubtotal = cart.reduce((a, i) => a + i.price * i.qty, 0);
   const currency = marketCode === "NG" ? "NGN" : "GBP";
   const formatMoney = (value: number, code = currency) =>
     new Intl.NumberFormat(code === "NGN" ? "en-NG" : "en-GB", {
       style: "currency",
       currency: code,
     }).format(value);
-  const sub = verifiedSubtotal ?? browserSubtotal;
   const cnt = cart.reduce((a, i) => a + i.qty, 0);
 
   return (
@@ -220,7 +219,7 @@ export default function CartDrawer({
                         <button disabled={saving} onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>+</button>
                       </div>
                       <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(item.price * item.qty)}</div>
+                        {subtotal !== null && <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(Math.round(item.price * 100) * item.qty / 100)}</div>}
                         <button aria-label={`Remove ${[item.name, item.selectedColor, item.selectedSize].filter(Boolean).join(", ")}`} disabled={saving} onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
                           Remove
                         </button>
@@ -237,9 +236,9 @@ export default function CartDrawer({
               <h2 id="cart-delivery" className="text-base font-semibold">Delivery details</h2>
               <p className="text-sm text-[#52635b]">Use a sample address for this unpaid Preview order.</p>
               <dl className="space-y-2 rounded-xl bg-[#f3f7f2] p-3 text-sm">
-                <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{formatMoney(sub)}</dd></div>
+                <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{subtotal === null ? "—" : formatMoney(subtotal)}</dd></div>
                 <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{quote ? formatMoney(quote.shippingMinor / 100) : "—"}</dd></div>
-                <div className="flex justify-between gap-2 border-t border-[#dfe6e1] pt-2 font-semibold"><dt>Estimated draft total</dt><dd>{quote ? formatMoney(sub + quote.shippingMinor / 100) : "—"}</dd></div>
+                <div className="flex justify-between gap-2 border-t border-[#dfe6e1] pt-2 font-semibold"><dt>Estimated draft total</dt><dd>{quote && subtotal !== null ? formatMoney(subtotal + quote.shippingMinor / 100) : "—"}</dd></div>
               </dl>
               {pricingState === "error" && !pricingIssue && (
                 <div className="text-sm">
@@ -286,7 +285,7 @@ export default function CartDrawer({
                       </label>
                     ))}
                   </fieldset>}
-                  <button type="submit" disabled={saving || pricingState !== "verified"} className="min-h-11 w-full rounded-lg bg-[#215241] px-3 font-semibold text-white disabled:opacity-50">
+                  <button type="submit" disabled={saving || subtotal === null} className="min-h-11 w-full rounded-lg bg-[#215241] px-3 font-semibold text-white disabled:opacity-50">
                     {saving ? "Saving draft…" : quote ? "Save Preview draft order" : "Save draft without delivery"}
                   </button>
                   {(pricingState === "idle" || pricingState === "checking") && <p role="status" className="text-[#52635b]">Checking current cart prices…</p>}

@@ -58,3 +58,29 @@ test('an unavailable basket variant is identified without clearing the other lin
  assert.equal((html.match(/role="alert"/g)??[]).length,1);
  assert.doesNotMatch(html,/Check prices again/);
 });
+
+test('basket prices appear only after verification',()=>{
+ const cart=[{id:'one',name:'Handmade bowl',image:'/bowl.jpg',emoji:'',price:25,qty:1}];
+ const view=(pricingState:'checking'|'error'|'verified',verifiedSubtotal:number|null)=>renderToStaticMarkup(
+   <CartDrawer cart={cart} open onClose={noop} onQty={noop} onRemove={noop}
+     onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={verifiedSubtotal}
+     pricingState={pricingState} onRetryPricing={noop} marketCode="GB"/>,
+ );
+ for(const state of ['checking','error'] as const){
+   const unverified=view(state,null);
+   assert.match(unverified,/Handmade bowl/);
+   assert.doesNotMatch(unverified,/£25.00/);
+   assert.match(unverified,/<dt>Subtotal<\/dt><dd>—<\/dd>/);
+ }
+ const verified=view('verified',25);
+ assert.match(verified,/<dt>Subtotal<\/dt><dd>£25.00<\/dd>/);
+});
+
+test('basket line totals round the unit price before multiplying',()=>{
+ const cart=[{id:'one',name:'Handmade bowl',image:'/bowl.jpg',emoji:'',price:10.004,qty:3}];
+ const html=renderToStaticMarkup(<CartDrawer cart={cart} open onClose={noop} onQty={noop} onRemove={noop}
+   onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={30}
+   pricingState="verified" onRetryPricing={noop} marketCode="GB"/>);
+ assert.equal((html.match(/£30\.00/g)??[]).length,2);
+ assert.doesNotMatch(html,/£30\.01/);
+});
