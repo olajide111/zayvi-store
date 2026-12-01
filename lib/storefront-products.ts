@@ -1,3 +1,6 @@
+import { marketDetails } from "./storefront-market";
+import type { ContentMarket } from "./storefront-content";
+
 export type ProductColor = { name: string; hex: string };
 
 export type StorefrontProduct = {
@@ -29,3 +32,8 @@ export type StorefrontProductsResponse = {
   total: number;
   products: StorefrontProduct[];
 };
+
+export function matchesStorefrontMarket(product: StorefrontProduct, market: ContentMarket) {
+  return (!product.marketCode || product.marketCode === market) &&
+    (!product.currency || product.currency === marketDetails[market].currency);
+}

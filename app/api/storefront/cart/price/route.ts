@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { storefrontApiMarket } from "@/lib/storefront-market-server";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import type { StorefrontProduct } from "@/lib/storefront-products";
+import { marketDetails } from "@/lib/storefront-market";
+import { matchesStorefrontMarket, type StorefrontProduct } from "@/lib/storefront-products";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +55,7 @@ export async function POST(request: NextRequest) {
   const selection = await storefrontApiMarket(body.marketCode);
   if (selection.error) return selection.error;
   const { market: marketCode } = selection;
+  const { currency } = marketDetails[marketCode];
 
   const result = await callZayviAwsApi(
     "/products?market=" + encodeURIComponent(marketCode)
@@ -80,7 +82,8 @@ export async function POST(request: NextRequest) {
       product.status !== "active" ||
       product.lifecycleStatus !== "active" ||
       product.availabilityStatus !== "available" ||
-      !Number.isFinite(Number(product.price))
+      !Number.isFinite(Number(product.price)) ||
+      !matchesStorefrontMarket(product, marketCode)
     ) {
       return NextResponse.json(
         { error: "A product in your cart is no longer available." },
@@ -124,7 +127,7 @@ export async function POST(request: NextRequest) {
       qty: line.qty,
       selectedColor: line.selectedColor,
       selectedSize: line.selectedSize,
-      currency: product.currency || (marketCode === "NG" ? "NGN" : "GBP"),
+      currency,
       lineTotal: lineTotalPence / 100,
     });
   }
@@ -138,7 +141,7 @@ export async function POST(request: NextRequest) {
     {
       source: "postgresql",
       marketCode,
-      currency: marketCode === "NG" ? "NGN" : "GBP",
+      currency,
       lines,
       subtotal: subtotalPence / 100,
       purchasingEnabled: false,
