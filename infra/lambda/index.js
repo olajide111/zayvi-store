@@ -10332,6 +10332,7 @@ async function storeKredalEvent(input) {
     ? providerObjectId
     : String(data.connection_id || "").trim() || null;
 
+  const awaitingAttempt = "Awaiting a matching Zayvi Preview payment attempt.";
   const client = await getPool().connect();
 
   try {
@@ -10389,43 +10390,47 @@ async function storeKredalEvent(input) {
         ]
       );
 
-      if (inserted.rowCount === 0) {
+      let eventRow = inserted.rows[0];
+      if (!eventRow) {
         const existing = await tx.query(
           `
-            SELECT
-              event_type,
-              received_at,
-              processing_status,
-              processing_note,
-              provider_sequence
+            SELECT id, event_type, received_at, processing_status, processing_note,
+              provider_sequence, payload = $3::jsonb AS matches_delivery
             FROM commerce_payment_events
             WHERE tenant_id = $1
               AND platform = 'kredal'
               AND external_event_id = $2
-            LIMIT 1
+            FOR UPDATE
           `,
-          [tenantId, externalEventId]
+          [tenantId, externalEventId, JSON.stringify(payload)]
         );
 
-        return {
-          eventId: externalEventId,
-          eventType: existing.rows[0]?.event_type || eventType,
-          duplicate: true,
-          storedAt: existing.rows[0]?.received_at || null,
-          processingStatus: existing.rows[0]?.processing_status || "stored",
-          processingNote: existing.rows[0]?.processing_note || null,
-          sequence: existing.rows[0]?.provider_sequence ?? sequence
-        };
+        eventRow = existing.rows[0];
+        if (eventRow?.processing_status !== "failed" || eventRow.processing_note !== awaitingAttempt ||
+            eventRow.matches_delivery !== true) {
+          return {
+            eventId: externalEventId,
+            eventType: eventRow?.event_type || eventType,
+            duplicate: true,
+            storedAt: eventRow?.received_at || null,
+            processingStatus: eventRow?.processing_status || "stored",
+            processingNote: eventRow?.processing_note || null,
+            sequence: eventRow?.provider_sequence ?? sequence
+          };
+        }
       }
 
-      const eventRowId = inserted.rows[0].id;
-
+      const eventRowId = eventRow.id;
+      let isPreviewOrder = false;
       if (providerReference) {
         // Use the same order lock as the admin payment path before reading payment state or sequence.
-        await tx.query(
-          "SELECT id FROM commerce_orders WHERE tenant_id = $1 AND order_number = $2 FOR UPDATE",
+        const existingOrder = await tx.query(
+          `SELECT source, market_code, currency_code FROM commerce_orders
+           WHERE tenant_id = $1 AND order_number = $2 FOR UPDATE`,
           [tenantId, providerReference]
         );
+        const order = existingOrder.rows[0];
+        isPreviewOrder = order?.source === "preview" && order.market_code === "NG" && order.currency_code === "NGN";
       }
 
       const prior = await tx.query(
@@ -10439,7 +10444,7 @@ async function storeKredalEvent(input) {
             AND (
               ($3::text IS NOT NULL AND provider_reference = $3)
               OR
-              ($4::text IS NOT NULL AND provider_connection_id = $4)
+              ($3::text IS NULL AND $4::text IS NOT NULL AND provider_reference IS NULL AND provider_connection_id = $4)
             )
             AND processing_status IN ('verified','applied','ignored')
         `,
@@ -10481,7 +10486,7 @@ async function storeKredalEvent(input) {
           ignored: true,
           sequence,
           lastSequence,
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10555,7 +10560,7 @@ async function storeKredalEvent(input) {
             applied: false,
             sequence,
             reason: "connection_not_found",
-            storedAt: inserted.rows[0].received_at
+            storedAt: eventRow.received_at
           };
         }
 
@@ -10585,7 +10590,7 @@ async function storeKredalEvent(input) {
           applied: true,
           connectionStatus: nextStatus,
           sequence,
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10629,7 +10634,7 @@ async function storeKredalEvent(input) {
           ignored: true,
           sequence,
           providerState: paymentState || null,
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10671,13 +10676,16 @@ async function storeKredalEvent(input) {
             UPDATE commerce_payment_events
             SET
               processing_status = 'failed',
-              processing_note =
-                'Payment event did not match a stored Zayvi Kredal order/attempt.',
+              processing_note = $1,
               processed_at = now()
-            WHERE tenant_id = $1
-              AND id = $2
+            WHERE tenant_id = $2
+              AND id = $3
           `,
-          [tenantId, eventRowId]
+          [
+            isPreviewOrder ? awaitingAttempt : "Payment event did not match a stored Zayvi Kredal order/attempt.",
+            tenantId,
+            eventRowId
+          ]
         );
 
         return {
@@ -10685,9 +10693,10 @@ async function storeKredalEvent(input) {
           eventType,
           duplicate: false,
           applied: false,
+          retryable: isPreviewOrder,
           sequence,
           reason: "payment_attempt_not_found",
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10730,7 +10739,7 @@ async function storeKredalEvent(input) {
           applied: false,
           sequence,
           reason: "payment_mismatch",
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10763,7 +10772,7 @@ async function storeKredalEvent(input) {
           ignored: true,
           sequence,
           reason: "refund_state_regression",
-          storedAt: inserted.rows[0].received_at
+          storedAt: eventRow.received_at
         };
       }
 
@@ -10856,7 +10865,7 @@ async function storeKredalEvent(input) {
         attemptStatus: mapped.attemptStatus,
         orderPaymentStatus: mapped.orderPaymentStatus,
         orderStatus: nextOrderStatus,
-        storedAt: inserted.rows[0].received_at
+        storedAt: eventRow.received_at
       };
     });
   } finally {
@@ -12255,7 +12264,8 @@ exports.handler = async (event, context) => {
   if (method === "POST" && routePath.endsWith("/payment-events/kredal")) {
     try {
       const eventResult = await storeKredalEvent(parseBody(event));
-      return response(200, {
+      // Commit the ledger row before requesting another delivery.
+      return response(eventResult.retryable ? 503 : 200, {
         source: "postgresql",
         ...eventResult
       });

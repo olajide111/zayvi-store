@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { PGlite } from "@electric-sql/pglite";
+
+test("Kredal retries one early Preview payment without replaying terminal events", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE commerce_orders (
+        id text PRIMARY KEY, tenant_id text, order_number text, order_status text,
+        payment_status text, total numeric, store_id text, updated_at timestamptz,
+        source text, market_code text, currency_code text
+      );
+      CREATE TABLE commerce_payment_attempts (
+        id text PRIMARY KEY, tenant_id text, order_id text, provider text,
+        status text, amount numeric, currency_code text, created_at timestamptz DEFAULT now(),
+        updated_at timestamptz, provider_reference text, provider_payload jsonb
+      );
+      CREATE TABLE commerce_payment_connections (
+        id text PRIMARY KEY, tenant_id text, store_id text, platform text, external_connection_id text
+      );
+      CREATE TABLE commerce_payment_events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id text, platform text,
+        external_event_id text, event_type text, provider_sequence integer, schema_version text,
+        livemode boolean, business_id text, provider_object_id text, provider_reference text,
+        provider_connection_id text, payload jsonb, processing_status text, processing_note text,
+        received_at timestamptz DEFAULT now(), processed_at timestamptz, payment_attempt_id text,
+        connection_id text, UNIQUE(tenant_id, platform, external_event_id)
+      );
+      INSERT INTO commerce_orders VALUES
+        ('order', 'tenant', 'ZV-TEST', 'draft', 'unpaid', 325, 'store', now(), 'preview', 'NG', 'NGN');
+      INSERT INTO commerce_payment_connections VALUES ('connection', 'tenant', 'store', 'kredal', 'kc_preview');
+      INSERT INTO commerce_payment_events (tenant_id, platform, external_event_id, provider_sequence,
+        provider_reference, provider_connection_id, processing_status)
+        VALUES ('tenant', 'kredal', 'evt_other_order', 100, 'ZV-OTHER', 'kc_preview', 'applied');
+    `);
+
+    const source = readFileSync("infra/lambda/index.js", "utf8");
+    const functionCode = source.slice(source.indexOf("async function storeKredalEvent("), source.indexOf("async function listKredalEvents("));
+    const { mapKredalPaymentState, isKredalRefundRegression } = require(process.cwd() + "/infra/lambda/kredal-payment-state.js");
+    const store = runInNewContext(functionCode + "\nstoreKredalEvent", {
+      mapKredalPaymentState,
+      isKredalRefundRegression,
+      getPool: () => ({ connect: async () => ({ release() {} }) }),
+      withTenant: async (_client: unknown, work: (tx: unknown, tenantId: string) => Promise<unknown>) =>
+        db.transaction(tx => work({
+          async query(sql: string, values: unknown[]) {
+            const result = await tx.query(sql, values);
+            return { rows: result.rows, rowCount: result.rows.length };
+          },
+        }, "tenant")),
+    });
+
+    const event = {
+      id: "evt_early", livemode: false, type: "payment.paid", sequence: 12,
+      data: {
+        reference: "ZV-TEST", id: "rq_preview", connection_id: "kc_preview",
+        payment_state: "succeeded", amount_minor: 32500, currency: "NGN",
+      },
+    };
+    const first = await store({ payload: event });
+    assert.equal(first.retryable, true);
+    assert.equal(first.applied, false);
+    const earlyRetry = await store({ payload: event });
+    assert.equal(earlyRetry.retryable, true);
+
+    const unknown = await store({ payload: {
+      ...event, id: "evt_unknown", data: { ...event.data, reference: "ZV-UNKNOWN" },
+    } });
+    assert.equal(unknown.retryable, false);
+
+    await db.exec(`
+      INSERT INTO commerce_payment_attempts (id, tenant_id, order_id, provider, status, amount, currency_code)
+        VALUES ('attempt', 'tenant', 'order', 'kredal', 'pending', 325, 'NGN');
+    `);
+
+    const changedPayload = await store({ payload: { ...event, data: { ...event.data, amount_minor: 1 } } });
+    assert.equal(changedPayload.duplicate, true);
+    const retry = await store({ payload: event });
+    assert.equal(retry.applied, true);
+    assert.equal(retry.storedAt?.getTime(), first.storedAt?.getTime());
+    assert.equal((await store({ payload: event })).duplicate, true);
+
+    const ledger = await db.query("SELECT processing_status FROM commerce_payment_events WHERE external_event_id = 'evt_early'");
+    assert.deepEqual(ledger.rows, [{ processing_status: "applied" }]);
+    const payment = await db.query("SELECT payment_status FROM commerce_orders WHERE id = 'order'");
+    assert.deepEqual(payment.rows, [{ payment_status: "paid" }]);
+  } finally {
+    await db.close();
+  }
+});
