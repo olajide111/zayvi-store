@@ -35,7 +35,13 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
               Number.isInteger(Number(item.qty)) &&
               Number(item.qty) > 0
           );
-          setCart(restored.map((item) => ({ ...item, qty: Number(item.qty), price: Number(item.price) })));
+          setCart(restored.map((item) => ({
+            ...item,
+            qty: Number(item.qty),
+            price: Number(item.price),
+            selectedColor: typeof item.selectedColor === "string" ? item.selectedColor : undefined,
+            selectedSize: typeof item.selectedSize === "string" ? item.selectedSize : undefined,
+          })));
         }
       }
     } catch {
@@ -78,8 +84,10 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
 
         if (!response.ok) {
           const item = response.status === 409 ? payload?.item : undefined;
-          if (!cancelled && typeof payload?.error === "string" && typeof item?.id === "string") {
-            setPricingResult({ cart, retry: pricingRetry, subtotal: null, issue: { message: payload.error, item } });
+          const affected = cart.find((line) => line.id === item?.id &&
+            line.selectedColor === item.selectedColor && line.selectedSize === item.selectedSize);
+          if (!cancelled && typeof payload?.error === "string" && affected) {
+            setPricingResult({ cart, retry: pricingRetry, subtotal: null, issue: { message: payload.error, item: affected } });
             return;
           }
           throw new Error("Unable to verify cart pricing.");
