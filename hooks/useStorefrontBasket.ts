@@ -12,7 +12,7 @@ const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
 export function useStorefrontBasket(marketCode: ContentMarket) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
-  const [pricingResult, setPricingResult] = useState<{ cart: CartItem[]; retry: number; subtotal: number | null } | null>(null);
+  const [pricingResult, setPricingResult] = useState<{ cart: CartItem[]; retry: number; subtotal: number | null; issue?: { message: string; item: Pick<CartItem, "id" | "selectedColor" | "selectedSize"> } } | null>(null);
   const [pricingRetry, setPricingRetry] = useState(0);
   const currentPricing = pricingResult?.cart === cart && pricingResult.retry === pricingRetry ? pricingResult : null;
   const pricingState: "idle" | "checking" | "error" | "verified" = cart.length === 0 ? "idle" : !currentPricing ? "checking" :
@@ -35,7 +35,13 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
               Number.isInteger(Number(item.qty)) &&
               Number(item.qty) > 0
           );
-          setCart(restored.map((item) => ({ ...item, qty: Number(item.qty), price: Number(item.price) })));
+          setCart(restored.map((item) => ({
+            ...item,
+            qty: Number(item.qty),
+            price: Number(item.price),
+            selectedColor: typeof item.selectedColor === "string" ? item.selectedColor : undefined,
+            selectedSize: typeof item.selectedSize === "string" ? item.selectedSize : undefined,
+          })));
         }
       }
     } catch {
@@ -77,7 +83,14 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
         const payload = await response.json();
 
         if (!response.ok) {
-          throw new Error(payload?.error || "Unable to verify cart pricing.");
+          const item = response.status === 409 ? payload?.item : undefined;
+          const affected = cart.find((line) => line.id === item?.id &&
+            line.selectedColor === item.selectedColor && line.selectedSize === item.selectedSize);
+          if (!cancelled && typeof payload?.error === "string" && affected) {
+            setPricingResult({ cart, retry: pricingRetry, subtotal: null, issue: { message: payload.error, item: affected } });
+            return;
+          }
+          throw new Error("Unable to verify cart pricing.");
         }
 
         const nextCart: CartItem[] = Array.isArray(payload.lines)
@@ -249,5 +262,5 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
 
   const retryPricing = () => setPricingRetry((current) => current + 1);
 
-  return { cart, cartCount, cartHydrated, verifiedSubtotal: currentPricing?.subtotal ?? null, pricingState, addToCart, removeFromCart, updateQty, retryPricing, createPreviewDraftOrder };
+  return { cart, cartCount, cartHydrated, verifiedSubtotal: currentPricing?.subtotal ?? null, pricingIssue: currentPricing?.issue, pricingState, addToCart, removeFromCart, updateQty, retryPricing, createPreviewDraftOrder };
 }
