@@ -219,7 +219,7 @@ export default function CartDrawer({
                         <button disabled={saving} onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>+</button>
                       </div>
                       <div style={{ textAlign: "right" }}>
-                        {subtotal !== null && <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(item.price * item.qty)}</div>}
+                        {subtotal !== null && <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(Math.round(item.price * 100) * item.qty / 100)}</div>}
                         <button aria-label={`Remove ${[item.name, item.selectedColor, item.selectedSize].filter(Boolean).join(", ")}`} disabled={saving} onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
                           Remove
                         </button>

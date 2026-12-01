@@ -75,3 +75,12 @@ test('basket prices appear only after verification',()=>{
  const verified=view('verified',25);
  assert.match(verified,/<dt>Subtotal<\/dt><dd>£25.00<\/dd>/);
 });
+
+test('basket line totals round the unit price before multiplying',()=>{
+ const cart=[{id:'one',name:'Handmade bowl',image:'/bowl.jpg',emoji:'',price:10.004,qty:3}];
+ const html=renderToStaticMarkup(<CartDrawer cart={cart} open onClose={noop} onQty={noop} onRemove={noop}
+   onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={30}
+   pricingState="verified" onRetryPricing={noop} marketCode="GB"/>);
+ assert.equal((html.match(/£30\.00/g)??[]).length,2);
+ assert.doesNotMatch(html,/£30\.01/);
+});
