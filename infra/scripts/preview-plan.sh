@@ -5,6 +5,8 @@ umask 077
 review_scope=general
 if [ "$#" -eq 1 ] && [ "$1" = --owner-identity ]; then
   review_scope=owner-identity
+elif [ "$#" -eq 1 ] && [ "$1" = --commerce-code ]; then
+  review_scope=commerce-code
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-identity ]; then
   review_scope=merchant-identity
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-callbacks ]; then
@@ -30,7 +32,7 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-checkout-recovery ]; then
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-checkout-relay ]; then
   review_scope=merchant-checkout-relay
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-checkout-release | --merchant-checkout-recovery | --merchant-checkout-relay | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--commerce-code | --owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-checkout-release | --merchant-checkout-recovery | --merchant-checkout-relay | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do
