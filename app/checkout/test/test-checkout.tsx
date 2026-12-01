@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PreviewKredalButton from "@/components/PreviewKredalButton";
 import { useEffect, useState } from "react";
 
 const statusText: Record<string, string> = {
@@ -16,7 +17,6 @@ export default function BuyerTestCheckout({ orderNumber, returned }: { orderNumb
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     if (!orderNumber) return;
@@ -52,28 +52,6 @@ export default function BuyerTestCheckout({ orderNumber, returned }: { orderNumb
     };
   }, [orderNumber, returned, revision]);
 
-  async function openCheckout() {
-    if (starting) return;
-    setStarting(true);
-    setError("");
-    try {
-      const response = await fetch("/api/storefront/checkout/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderNumber }),
-      });
-      const data = await response.json();
-      if (response.ok && typeof data.checkoutUrl === "string") {
-        window.location.assign(data.checkoutUrl);
-        return;
-      }
-      setError(typeof data.error === "string" ? data.error : "Could not open test checkout.");
-    } catch {
-      setError("Could not open test checkout. Try again.");
-    }
-    setStarting(false);
-  }
-
   return (
     <main className="mx-auto max-w-xl px-6 py-12">
       <Link href="/?market=NG" className="text-sm font-medium underline">Continue shopping</Link>
@@ -85,12 +63,7 @@ export default function BuyerTestCheckout({ orderNumber, returned }: { orderNumb
       </p>
       {error && <p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
       <div className="mt-5 flex flex-wrap gap-3">
-        {(status === "unpaid" || status === "pending") && (
-          <button type="button" disabled={starting} onClick={openCheckout}
-            className="min-h-11 rounded-lg bg-[#215241] px-4 text-sm font-semibold text-white disabled:opacity-50">
-            {starting ? "Opening Kredal…" : "Open Kredal test checkout"}
-          </button>
-        )}
+        {(status === "unpaid" || status === "pending") && <PreviewKredalButton orderNumber={orderNumber} />}
         {orderNumber && <button type="button" onClick={() => setRevision(current => current + 1)}
           className="min-h-11 rounded-lg border border-[#215241] px-4 text-sm font-semibold text-[#215241]">
           Check payment status

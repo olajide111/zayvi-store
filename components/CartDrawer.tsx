@@ -1,5 +1,6 @@
 "use client";
 
+import PreviewKredalButton from "@/components/PreviewKredalButton";
 import {useModalDialog} from "@/hooks/useModalDialog";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
@@ -203,12 +204,7 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2 font-semibold"><dt>Draft total</dt><dd>{formatMoney(receipt.total, receipt.currency)}</dd></div>
               </dl>
               <p className="text-xs text-[#52635b]">Unpaid Preview order. Nothing will be shipped.</p>
-              {receipt.buyerTestCheckout && (
-                <a className="inline-flex min-h-11 items-center rounded-lg bg-[#215241] px-3 text-sm font-semibold text-white"
-                  href={"/checkout/test?" + new URLSearchParams({ order: receipt.orderNumber })}>
-                  Continue to test payment
-                </a>
-              )}
+              {receipt.buyerTestCheckout && <PreviewKredalButton orderNumber={receipt.orderNumber} />}
             </section>
           ) : !hasItems ? (
             <div style={{ textAlign: "center", padding: "60px 0" }}>
