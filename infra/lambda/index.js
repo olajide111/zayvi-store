@@ -12,7 +12,7 @@ const { contentMigration, queryStorefrontContent } = require("./storefront-conte
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
 const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
-const { mapKredalPaymentState } = require("./kredal-payment-state");
+const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
 const { galleryFields, storefrontGallery } = require('./product-gallery');
 
@@ -9909,6 +9909,7 @@ async function createKredalPaymentAttempt(input) {
           WHERE tenant_id = $1
             AND id = $2
           LIMIT 1
+          FOR UPDATE
         `,
         [tenantId, orderId]
       );
@@ -10154,6 +10155,12 @@ async function applyVerifiedKredalPayment(input) {
 
   try {
     return await withTenant(client, async (tx, tenantId) => {
+      // Serialize reconciliation with attempt creation and webhook processing.
+      await tx.query(
+        "SELECT id FROM commerce_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+        [tenantId, orderId]
+      );
+
       const current = await tx.query(
         `
           SELECT
@@ -10181,17 +10188,10 @@ async function applyVerifiedKredalPayment(input) {
       }
 
       const state = current.rows[0];
-      const refundTerminal =
-        ["refunded", "partially_refunded"].includes(state.payment_status) ||
-        ["refunded", "partially_refunded"].includes(state.attempt_status);
-
-      if (
-        refundTerminal &&
-        ["created", "pending", "succeeded"].includes(providerPaymentState)
-      ) {
+      if (isKredalRefundRegression(state.payment_status, state.attempt_status, mapped.orderPaymentStatus)) {
         return {
           ignored: true,
-          reason: "Refunded payment cannot be moved back to a paid state."
+          reason: "A verified refund cannot be reversed by this payment status."
         };
       }
 
@@ -10419,6 +10419,14 @@ async function storeKredalEvent(input) {
       }
 
       const eventRowId = inserted.rows[0].id;
+
+      if (providerReference) {
+        // Use the same order lock as the admin payment path before reading payment state or sequence.
+        await tx.query(
+          "SELECT id FROM commerce_orders WHERE tenant_id = $1 AND order_number = $2 FOR UPDATE",
+          [tenantId, providerReference]
+        );
+      }
 
       const prior = await tx.query(
         `
@@ -10726,14 +10734,7 @@ async function storeKredalEvent(input) {
         };
       }
 
-      const refundTerminal =
-        ["partially_refunded", "refunded"].includes(row.payment_status) ||
-        ["partially_refunded", "refunded"].includes(row.attempt_status);
-
-      if (
-        refundTerminal &&
-        ["created", "pending", "succeeded"].includes(paymentState)
-      ) {
+      if (isKredalRefundRegression(row.payment_status, row.attempt_status, mapped.orderPaymentStatus)) {
         await tx.query(
           `
             UPDATE commerce_payment_events
