@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CartItem } from "@/components/CartDrawer";
 import type { DraftOrderDetails, DraftOrderReceipt } from "@/lib/delivery";
 import type { ContentMarket } from "@/lib/storefront-content";
@@ -8,12 +8,14 @@ import { cartStorageKey, marketDetails } from "@/lib/storefront-market";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
+type DraftAttempt = { fingerprint: string; key: string };
 
 export function useStorefrontBasket(marketCode: ContentMarket) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [pricingResult, setPricingResult] = useState<{ cart: CartItem[]; retry: number; subtotal: number | null; issue?: { message: string; item: Pick<CartItem, "id" | "selectedColor" | "selectedSize"> } } | null>(null);
   const [pricingRetry, setPricingRetry] = useState(0);
+  const draftAttempt = useRef<DraftAttempt | null>(null);
   const currentPricing = pricingResult?.cart === cart && pricingResult.retry === pricingRetry ? pricingResult : null;
   const pricingState: "idle" | "checking" | "error" | "verified" = cart.length === 0 ? "idle" : !currentPricing ? "checking" :
     currentPricing.subtotal === null ? "error" : "verified";
@@ -160,6 +162,14 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
   const cartCount = cart.reduce((a, i) => a + i.qty, 0);
 
   const createPreviewDraftOrder = async (details: DraftOrderDetails): Promise<DraftOrderReceipt> => {
+    if (!details.customerName.trim() || !details.customerEmail.trim()) {
+      throw new Error("Name and email are required.");
+    }
+
+    if (pricingState !== "verified") {
+      throw new Error("Cart prices must be verified before saving an order.");
+    }
+
     const request = JSON.stringify({
       customerName: details.customerName.trim(),
       customerEmail: details.customerEmail.trim().toLowerCase(),
@@ -174,43 +184,31 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
       })),
     });
 
-    window.localStorage.removeItem("zayvi-order-idempotency-v1");
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request));
     const requestFingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-    let idempotencyKey = "";
-
-    try {
-      const saved = window.localStorage.getItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
-      const parsed = saved ? JSON.parse(saved) : null;
-
-      if (
-        parsed &&
-        parsed.fingerprint === requestFingerprint &&
-        typeof parsed.key === "string"
-      ) {
-        idempotencyKey = parsed.key;
-      }
-    } catch {
-      window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
-    }
+    let idempotencyKey = draftAttempt.current?.fingerprint === requestFingerprint
+      ? draftAttempt.current.key
+      : "";
 
     if (!idempotencyKey) {
-      idempotencyKey = crypto.randomUUID();
-      window.localStorage.setItem(
-        ORDER_IDEMPOTENCY_STORAGE_KEY,
-        JSON.stringify({
-          fingerprint: requestFingerprint,
-          key: idempotencyKey,
-        })
-      );
-    }
-    if (!details.customerName.trim() || !details.customerEmail.trim()) {
-      throw new Error("Name and email are required.");
-    }
+      try {
+        const saved = window.localStorage.getItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
+        const parsed = saved ? JSON.parse(saved) : null;
+        if (parsed?.fingerprint === requestFingerprint && typeof parsed.key === "string") {
+          idempotencyKey = parsed.key;
+        }
+      } catch {
+        // The in-memory attempt remains available if browser storage is blocked.
+      }
 
-    if (pricingState !== "verified") {
-      throw new Error("Cart prices must be verified before saving an order.");
+      idempotencyKey ||= crypto.randomUUID();
+      draftAttempt.current = { fingerprint: requestFingerprint, key: idempotencyKey };
+      try {
+        window.localStorage.setItem(ORDER_IDEMPOTENCY_STORAGE_KEY, JSON.stringify(draftAttempt.current));
+      } catch {
+        // A retry from this basket can still reuse the same key.
+      }
     }
 
     const response = await fetch("/api/storefront/orders", {
@@ -248,8 +246,13 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
     }
 
     setCart([]);
-    window.localStorage.removeItem(cartStorageKey(marketCode));
-    window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
+    draftAttempt.current = null;
+    try {
+      window.localStorage.removeItem(cartStorageKey(marketCode));
+      window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
+    } catch {
+      // A saved draft is successful even if browser storage cleanup fails.
+    }
 
     return {
       orderNumber,
