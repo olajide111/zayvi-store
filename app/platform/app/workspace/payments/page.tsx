@@ -39,7 +39,7 @@ export default async function MerchantPaymentsPage() {
   return (
     <div className={styles.innerPage}>
       <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
-      <h1>Connect payments<span>.</span></h1>
+      <h1>Payments<span>.</span></h1>
       <div className={styles.onboardingGrid}>
         <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
           <h2 id="kredal-pay">Kredal Pay</h2>
@@ -52,11 +52,13 @@ export default async function MerchantPaymentsPage() {
           ) : connection ? (
             <>
               <p role="status"><strong>{status[connection.status]}</strong></p>
-              {connection.approvalUrl && (
+              {connection.status === "pending" && connection.approvalUrl && (
                 <a href={connection.approvalUrl} target="_blank" rel="noreferrer" className={styles.textLink}>Approve in Kredal Pay (opens in a new tab)</a>
               )}
               {connection.status === "pending" && <p>After approval in Kredal Pay, return here and check the connection status.</p>}
-              {connection.status !== "revoked" && <ConnectionForm key="refresh" intent="refresh" />}
+              {connection.status === "revoked" ? (
+                <p>This connection can no longer be used for test payments.</p>
+              ) : <ConnectionForm key="refresh" intent="refresh" />}
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>
@@ -64,8 +66,14 @@ export default async function MerchantPaymentsPage() {
           <h2 id="test-checkout">Test checkout</h2>
           {!setup ? (
             <p role="status">Test checkout is currently unavailable.</p>
-          ) : connection?.status !== "active" ? (
-            <p>Approve your test connection in Kredal Pay to try a checkout for {store.name}.</p>
+          ) : !setup.ready ? (
+            <p>Save your product and Nigeria delivery settings to unlock test checkout.</p>
+          ) : !connection ? (
+            <p>Connect Kredal Pay to try a checkout for {store.name}.</p>
+          ) : connection.status === "pending" ? (
+            <p>Approve your connection in Kredal Pay, then check its status here.</p>
+          ) : connection.status === "revoked" ? (
+            <p>Test checkout requires an active Kredal Pay connection.</p>
           ) : !quote ? (
             <p role="status">Test checkout is currently unavailable. Reopen this page to try again.</p>
           ) : (
