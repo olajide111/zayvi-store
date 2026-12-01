@@ -2,10 +2,10 @@
 
 import original from "./original.module.css";
 import { Search } from "lucide-react";
-import { cartStorageKey, type StorefrontMarketSettings } from "@/lib/storefront-market";
+import type { StorefrontMarketSettings } from "@/lib/storefront-market";
 import type { SocialLinks } from "@/lib/social-links";
 import type { ContentMarket } from "@/lib/storefront-content";
-import type { DraftOrderDetails, DraftOrderReceipt } from "@/lib/delivery";
+import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { useState, useEffect, useRef } from "react";
 import type { StorefrontProduct, StorefrontProductsResponse } from "@/lib/storefront-products";
 import MarketSwitcher from "@/components/MarketSwitcher";
@@ -15,7 +15,7 @@ import TrustBar from "@/components/TrustBar";
 import BestSellers from "@/components/BestSellers";
 import CategoryGrid from "@/components/CategoryGrid";
 import ProductCard from "@/components/ProductCard";
-import CartDrawer, { type CartItem } from "@/components/CartDrawer";
+import CartDrawer from "@/components/CartDrawer";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
@@ -27,7 +27,6 @@ import { themeCatalogue } from "@/lib/theme-catalogue";
 import type { resolveReleasedTheme } from "@/lib/released-theme";
 
 const STORE_COLOR = "#171714";
-const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
 
 export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false, releasedDesign }: {
   marketCode: ContentMarket;
@@ -40,11 +39,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [catalogueError, setCatalogueError] = useState("");
   const [catalogueRetry, setCatalogueRetry] = useState(0);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [cartHydrated, setCartHydrated] = useState(false);
-  const [verifiedSubtotal, setVerifiedSubtotal] = useState<number | null>(null);
-  const [pricingState, setPricingState] = useState<"idle" | "checking" | "verified" | "error">("idle");
-  const [pricingRetry, setPricingRetry] = useState(0);
+  const basket = useStorefrontBasket(marketCode);
   const [cartOpen, setCartOpen] = useState(false);
   const [qv, setQv] = useState<StorefrontProduct | null>(null);
   const [cat, setCat] = useState("All");
@@ -101,113 +96,6 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     };
   }, [marketCode, catalogueRetry]);
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(cartStorageKey(marketCode));
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const restored = parsed.filter(
-            (item): item is CartItem =>
-              item &&
-              typeof item.id === "string" &&
-              typeof item.name === "string" &&
-              typeof item.image === "string" &&
-              typeof item.emoji === "string" &&
-              Number.isFinite(Number(item.price)) &&
-              Number.isInteger(Number(item.qty)) &&
-              Number(item.qty) > 0
-          );
-          setCart(restored.map((item) => ({ ...item, qty: Number(item.qty), price: Number(item.price) })));
-        }
-      }
-    } catch {
-      window.localStorage.removeItem(cartStorageKey(marketCode));
-    } finally {
-      setCartHydrated(true);
-    }
-  }, [marketCode]);
-
-  useEffect(() => {
-    if (!cartHydrated) return;
-
-    window.localStorage.setItem(cartStorageKey(marketCode), JSON.stringify(cart));
-
-    if (cart.length === 0) {
-      setVerifiedSubtotal(0);
-      setPricingState("idle");
-      return;
-    }
-
-    let cancelled = false;
-
-    async function verifyCart() {
-      setPricingState("checking");
-
-      try {
-        const response = await fetch("/api/storefront/cart/price", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            marketCode,
-            items: cart.map((item) => ({
-              id: item.id,
-              qty: item.qty,
-              selectedColor: item.selectedColor,
-              selectedSize: item.selectedSize,
-            })),
-          }),
-        });
-
-        const payload = await response.json();
-
-        if (!response.ok) {
-          throw new Error(payload?.error || "Unable to verify cart pricing.");
-        }
-
-        const nextCart: CartItem[] = Array.isArray(payload.lines)
-          ? payload.lines.map((line: any) => ({
-              id: String(line.id),
-              image: String(line.image || ""),
-              name: String(line.name || ""),
-              emoji: String(line.emoji || ""),
-              price: Number(line.unitPrice),
-              qty: Number(line.qty),
-              selectedColor:
-                typeof line.selectedColor === "string"
-                  ? line.selectedColor
-                  : undefined,
-              selectedSize:
-                typeof line.selectedSize === "string"
-                  ? line.selectedSize
-                  : undefined,
-            }))
-          : [];
-
-        if (!cancelled) {
-          setVerifiedSubtotal(Number(payload.subtotal || 0));
-          setPricingState("verified");
-          setCart((current) =>
-            JSON.stringify(current) === JSON.stringify(nextCart)
-              ? current
-              : nextCart
-          );
-        }
-      } catch {
-        if (!cancelled) {
-          setVerifiedSubtotal(null);
-          setPricingState("error");
-        }
-      }
-    }
-
-    verifyCart();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cart, cartHydrated, marketCode, pricingRetry]);
-
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2200);
@@ -228,32 +116,10 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   }
 
   const addToCart = (product: StorefrontProduct, qty = 1, color?: string, size?: string) => {
-    setCart((prev) => {
-      const ex = prev.find((i) => i.id === product.id && i.selectedColor === color && i.selectedSize === size);
-      if (ex)
-        return prev.map((i) =>
-          i.id === product.id && i.selectedColor === color && i.selectedSize === size ? { ...i, qty: Math.min(20, i.qty + qty) } : i
-        );
-      return [
-        ...prev,
-        { id: product.id, image: product.image, name: product.name, emoji: product.emoji, price: product.price, qty: Math.min(20, qty), selectedColor: color, selectedSize: size },
-      ];
-    });
-    showToast(`✓ ${product.name} added`);
-    setCartOpen(true);
+    basket.addToCart(product, qty, color, size);
+    showToast(`${product.name} added to basket`);
   };
 
-  const removeFromCart = (id: string, color: string | undefined, size: string | undefined) =>
-    setCart((p) => p.filter((i) => !(i.id === id && i.selectedColor === color && i.selectedSize === size)));
-
-  const updateQty = (id: string, color: string | undefined, size: string | undefined, delta: number) =>
-    setCart((p) =>
-      p.map((i) =>
-        i.id === id && i.selectedColor === color && i.selectedSize === size ? { ...i, qty: Math.min(20, Math.max(1, i.qty + delta)) } : i
-      )
-    );
-
-  const cartCount = cart.reduce((a, i) => a + i.qty, 0);
   const categories = ["All", ...new Set(products.map((p) => p.category))];
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = products.filter((product) => {
@@ -262,108 +128,6 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     const searchable = [product.name, product.category, product.canonicalCode, product.desc].join(" ").toLowerCase();
     return terms.every((term) => searchable.includes(term));
   });
-
-  const createPreviewDraftOrder = async (details: DraftOrderDetails): Promise<DraftOrderReceipt> => {
-    const request = JSON.stringify({
-      customerName: details.customerName.trim(),
-      customerEmail: details.customerEmail.trim().toLowerCase(),
-      phone: details.phone?.trim() || null,
-      deliveryAddress: details.deliveryAddress,
-      marketCode,
-      items: cart.map((item) => ({
-        id: item.id,
-        qty: item.qty,
-        selectedColor: item.selectedColor || null,
-        selectedSize: item.selectedSize || null,
-      })),
-    });
-
-    window.localStorage.removeItem("zayvi-order-idempotency-v1");
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(request));
-    const requestFingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-    let idempotencyKey = "";
-
-    try {
-      const saved = window.localStorage.getItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
-      const parsed = saved ? JSON.parse(saved) : null;
-
-      if (
-        parsed &&
-        parsed.fingerprint === requestFingerprint &&
-        typeof parsed.key === "string"
-      ) {
-        idempotencyKey = parsed.key;
-      }
-    } catch {
-      window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
-    }
-
-    if (!idempotencyKey) {
-      idempotencyKey = crypto.randomUUID();
-      window.localStorage.setItem(
-        ORDER_IDEMPOTENCY_STORAGE_KEY,
-        JSON.stringify({
-          fingerprint: requestFingerprint,
-          key: idempotencyKey,
-        })
-      );
-    }
-    if (!details.customerName.trim() || !details.customerEmail.trim()) {
-      throw new Error("Name and email are required.");
-    }
-
-    if (pricingState !== "verified") {
-      throw new Error("Cart prices must be verified before saving an order.");
-    }
-
-    const response = await fetch("/api/storefront/orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...details,
-        idempotencyKey,
-        marketCode,
-        items: cart.map((item) => ({
-          id: item.id,
-          qty: item.qty,
-          selectedColor: item.selectedColor,
-          selectedSize: item.selectedSize,
-        })),
-      }),
-    });
-
-    const payload = await response.json();
-
-    if (!response.ok) {
-      throw new Error(payload?.error || "Unable to create Preview draft order.");
-    }
-
-    const orderNumber = String(payload?.order?.orderNumber || "");
-    const order = payload?.order;
-    const subtotal = order?.subtotal ?? (details.deliveryAddress ? undefined : order?.total);
-    const shippingTotal = order?.shippingTotal ?? (details.deliveryAddress ? undefined : 0);
-
-    if (
-      !orderNumber || !order?.id || order.currency !== (marketCode === "NG" ? "NGN" : "GBP") ||
-      !Number.isFinite(subtotal) || !Number.isFinite(shippingTotal) || !Number.isFinite(order.total)
-    ) {
-      throw new Error("Could not confirm the draft order totals. Try again.");
-    }
-
-    setCart([]);
-    window.localStorage.removeItem(cartStorageKey(marketCode));
-    window.localStorage.removeItem(ORDER_IDEMPOTENCY_STORAGE_KEY);
-    showToast(`Draft order ${orderNumber} created`);
-
-    return {
-      orderNumber,
-      currency: order.currency,
-      subtotal,
-      shippingTotal,
-      total: order.total,
-    };
-  };
 
   const draft = releasedDesign?.config.draft;
 
@@ -392,7 +156,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
             loading: catalogueLoading,
             error: catalogueError,
             retry: () => setCatalogueRetry(value => value + 1),
-            cartCount,
+            cartCount: basket.cartCount,
             openCart: () => setCartOpen(true),
             selectProduct: id => {
               const product = products.find(item => item.id === id);
@@ -407,7 +171,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         market={marketCode}
         categories={categories.filter(c=>c!=="All")}
         onBestSellers={scrollToBest}
-        cartCount={cartCount}
+        cartCount={basket.cartCount}
         onCartOpen={() => setCartOpen(true)}
         onShopAll={() => browseCategory("All")}
         onCategory={browseCategory}
@@ -514,15 +278,15 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       </>}
 
       <CartDrawer
-        cart={cart}
+        cart={basket.cart}
         open={cartOpen}
         onClose={() => setCartOpen(false)}
-        onQty={updateQty}
-        onRemove={removeFromCart}
-        onCreateDraftOrder={createPreviewDraftOrder}
-        verifiedSubtotal={verifiedSubtotal}
-        pricingState={pricingState}
-        onRetryPricing={() => setPricingRetry((current) => current + 1)}
+        onQty={basket.updateQty}
+        onRemove={basket.removeFromCart}
+        onCreateDraftOrder={basket.createPreviewDraftOrder}
+        verifiedSubtotal={basket.verifiedSubtotal}
+        pricingState={basket.pricingState}
+        onRetryPricing={basket.retryPricing}
         marketCode={marketCode}
       />
 

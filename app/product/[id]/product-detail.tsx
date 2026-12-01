@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ProductGallery from "@/components/ProductGallery";
-import { cartStorageKey, marketPath } from "@/lib/storefront-market";
+import CartDrawer from "@/components/CartDrawer";
+import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
+import { marketPath } from "@/lib/storefront-market";
 import type { ContentMarket } from "@/lib/storefront-content";
 import type {
   StorefrontProduct,
@@ -22,6 +24,8 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
   const [colorIdx, setColorIdx] = useState(0);
   const [sizeIdx, setSizeIdx] = useState(0);
   const [added, setAdded] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const basket = useStorefrontBasket(market);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,43 +66,9 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
   }, [id, market]);
 
   const addToPreviewCart = () => {
-    if (!product) return;
-
-    try {
-      const raw = window.localStorage.getItem(cartStorageKey(market));
-      const existing = raw ? JSON.parse(raw) : [];
-      const cart = Array.isArray(existing) ? existing : [];
-      const selectedColor = product.colors[colorIdx]?.name;
-      const match = cart.find(
-        (item: any) =>
-          item?.id === product.id && item?.selectedColor === selectedColor && item?.selectedSize === product.sizes[sizeIdx]
-      );
-
-      if (match) {
-        match.qty = Math.min(20, Number(match.qty || 0) + qty);
-        match.price = product.price;
-        match.name = product.name;
-        match.image = product.image;
-        match.emoji = product.emoji;
-      } else {
-        cart.push({
-          id: product.id,
-          image: product.image,
-          name: product.name,
-          emoji: product.emoji,
-          price: product.price,
-          qty,
-          selectedColor,
-          selectedSize: product.sizes[sizeIdx],
-        });
-      }
-
-      window.localStorage.setItem(cartStorageKey(market), JSON.stringify(cart));
-      setAdded(true);
-      window.setTimeout(() => setAdded(false), 1800);
-    } catch {
-      setAdded(false);
-    }
+    if (!product || !basket.cartHydrated) return;
+    basket.addToCart(product, qty, product.colors[colorIdx]?.name, product.sizes[sizeIdx]);
+    setAdded(true);
   };
 
   if (loading) {
@@ -128,7 +98,12 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
         <Link href={shopHref} style={{ fontSize: 22, fontWeight: 900, color: "#111", textDecoration: "none" }}>
           ZAYVI<span style={{ color: STORE_COLOR }}>.</span>
         </Link>
-        <Link href={shopHref} style={{ fontSize: 14, color: "#555", textDecoration: "none" }}>← Continue shopping</Link>
+        <div className="flex flex-wrap items-center justify-end gap-x-4">
+          <Link href={shopHref} className="inline-flex min-h-11 items-center text-sm">Continue shopping</Link>
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold" onClick={() => setCartOpen(true)}>
+            View basket ({basket.cartCount})
+          </button>
+        </div>
       </header>
 
       <div className="mx-auto grid max-w-[1100px] gap-6 px-4 py-6 sm:grid-cols-2 sm:gap-12 sm:px-6 sm:py-10">
@@ -153,7 +128,9 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
                 {product.colors.map((colour, index) => (
                   <button
                     key={colour.name}
-                    onClick={() => setColorIdx(index)}
+                    aria-label={colour.name}
+                    aria-pressed={colorIdx === index}
+                    onClick={() => { setColorIdx(index); setAdded(false); }}
                     title={colour.name}
                     style={{
                       width: 32,
@@ -178,7 +155,8 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
                 {product.sizes.map((size, index) => (
                   <button
                     key={size}
-                    onClick={() => setSizeIdx(index)}
+                    aria-pressed={sizeIdx === index}
+                    onClick={() => { setSizeIdx(index); setAdded(false); }}
                     style={{
                       padding: "8px 16px",
                       borderRadius: 8,
@@ -198,11 +176,12 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
 
           <div style={{ display: "flex", gap: 12, marginBottom: 28, alignItems: "center" }}>
             <div style={{ display: "flex", border: "1px solid #ddd", borderRadius: 10, overflow: "hidden" }}>
-              <button onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>−</button>
+              <button aria-label="Decrease quantity" disabled={qty === 1} onClick={() => { setQty(qty - 1); setAdded(false); }} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>−</button>
               <span style={{ width: 44, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{qty}</span>
-              <button onClick={() => setQty(Math.min(20, qty + 1))} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>+</button>
+              <button aria-label="Increase quantity" disabled={qty === 20} onClick={() => { setQty(qty + 1); setAdded(false); }} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>+</button>
             </div>
             <button
+              disabled={!basket.cartHydrated}
               onClick={addToPreviewCart}
               style={{
                 flex: 1,
@@ -216,9 +195,11 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
                 cursor: "pointer",
               }}
             >
-              {added ? "Added to cart" : "Add to preview cart"}
+              Add to basket
             </button>
           </div>
+
+          <p role="status" className="mb-4 text-sm">{added ? "Added to your basket." : ""}</p>
 
           <div style={{ background: "#fff", borderRadius: 16, padding: 20, border: "1px solid #eee" }}>
             <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 12 }}>Key features</div>
@@ -234,6 +215,19 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           </div>
         </div>
       </div>
+
+      <CartDrawer
+        cart={basket.cart}
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        onQty={basket.updateQty}
+        onRemove={basket.removeFromCart}
+        onCreateDraftOrder={basket.createPreviewDraftOrder}
+        verifiedSubtotal={basket.verifiedSubtotal}
+        pricingState={basket.pricingState}
+        onRetryPricing={basket.retryPricing}
+        marketCode={market}
+      />
 
       <style>{`
         @media (max-width: 768px) {
