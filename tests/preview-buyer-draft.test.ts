@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  previewBuyerDraftKey,
+  previewBuyerDraftMaxAge,
+  readPreviewBuyerDraft,
+  signPreviewBuyerDraft,
+} from "../lib/preview-buyer-draft";
+
+const origin = "https://preview.zayvi.store";
+const orderId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const otherId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const key = Buffer.alloc(32, 1);
+const settings = {
+  VERCEL: "1",
+  VERCEL_ENV: "preview",
+  KREDAL_MODE: "test",
+  ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED: "true",
+  ZAYVI_PREVIEW_BUYER_HANDOFF_KEY: key.toString("hex"),
+};
+
+test("buyer draft handoff requires the opted-in canonical Preview test environment", () => {
+  const request = new Request(origin + "/api/storefront/checkout/status");
+  assert.deepEqual(previewBuyerDraftKey(request, settings), key);
+  for (const changed of [
+    { VERCEL: undefined },
+    { VERCEL_ENV: "production" },
+    { KREDAL_MODE: "live" },
+    { ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED: undefined },
+    { ZAYVI_PREVIEW_BUYER_HANDOFF_KEY: "short" },
+  ]) {
+    assert.equal(previewBuyerDraftKey(request, { ...settings, ...changed }), null);
+  }
+  assert.equal(previewBuyerDraftKey(new Request("https://zayvi.store/api/storefront/checkout/status"), settings), null);
+});
+
+test("only a same-origin draft submission can issue a buyer cookie", () => {
+  for (const source of [origin, "https://other.example", null]) {
+    const headers = source ? { origin: source } : undefined;
+    const request = new Request(origin + "/api/storefront/orders", { method: "POST", headers });
+    assert.deepEqual(previewBuyerDraftKey(request, settings), source === origin ? key : null);
+  }
+});
+
+test("a buyer proof binds one order and expiry to its signing key", () => {
+  const created = Date.UTC(2026, 11, 1);
+  const token = signPreviewBuyerDraft(orderId, key, created);
+  assert.ok(token);
+  assert.equal(signPreviewBuyerDraft("unbound-order", key, created), null);
+  assert.equal(readPreviewBuyerDraft(token, key, created), orderId);
+  assert.equal(readPreviewBuyerDraft(token.replace(orderId, otherId), key, created), null);
+  assert.equal(readPreviewBuyerDraft(token, Buffer.alloc(32, 2), created), null);
+  assert.equal(readPreviewBuyerDraft(token + ".other", key, created), null);
+  assert.equal(readPreviewBuyerDraft(token, key, created + previewBuyerDraftMaxAge * 1000), null);
+});

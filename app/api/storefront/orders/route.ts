@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { storefrontApiMarket } from "@/lib/storefront-market-server";
 import { isDeliveryQuote } from "@/lib/delivery";
+import {
+  previewBuyerDraftCookie,
+  previewBuyerDraftKey,
+  previewBuyerDraftMaxAge,
+  signPreviewBuyerDraft,
+} from "@/lib/preview-buyer-draft";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -151,10 +157,29 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(result.data, {
+  const response = NextResponse.json(result.data, {
     status: 201,
     headers: {
       "cache-control": "no-store",
     },
   });
+
+  if (marketCode === "NG" && payload.deliveryAddress != null && payload.expectedSubtotalMinor !== undefined) {
+    const key = previewBuyerDraftKey(request);
+    const order = (result.data as { order?: { id?: string; currency?: string; orderStatus?: string } } | null)?.order;
+    if (key && typeof order?.id === "string" && order.currency === "NGN" && order.orderStatus === "draft") {
+      const token = signPreviewBuyerDraft(order.id, key);
+      if (token) {
+        response.cookies.set(previewBuyerDraftCookie, token, {
+          httpOnly: true,
+          secure: true,
+          sameSite: "lax",
+          path: "/api/storefront/checkout",
+          maxAge: previewBuyerDraftMaxAge,
+        });
+      }
+    }
+  }
+
+  return response;
 }
