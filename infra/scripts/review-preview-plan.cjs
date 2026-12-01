@@ -314,13 +314,33 @@ function reviewMerchantCheckoutRelay(changes, blocked) {
 
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-checkout-relay','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','commerce-code','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-checkout-relay','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
   const blocked = [], notes = [];
   if (plan.errored || plan.complete === false) blocked.push('Incomplete or errored plan; do not use a targeted or deferred plan for this deployment.');
   const summary = changes.map(item => ({ address: item.address, actions: item.change.actions }));
+  if (scope === 'commerce-code') {
+    const [lambda] = changes;
+    if (changes.length !== 1 || lambda.mode !== 'managed' || lambda.address !== 'aws_lambda_function.api' ||
+        lambda.type !== 'aws_lambda_function' || lambda.change.actions.join('/') !== 'update' ||
+        lambda.previous_address || lambda.change.importing) {
+      blocked.push('Expected only an in-place code update to the Preview commerce Lambda.');
+      return { changes: summary, blocked, notes };
+    }
+
+    const { before, after, after_unknown: unknown } = lambda.change;
+    const codeFields = new Set([...versionFields, 'source_code_hash']);
+    if (before?.function_name !== 'zayvi-preview-api' || before.publish !== false ||
+        !/^[A-Za-z0-9+/]{43}=$/.test(after?.source_code_hash ?? '') ||
+        typeof before.source_code_hash !== 'string' || before.source_code_hash === after.source_code_hash ||
+        !isDeepStrictEqual(omitFields(before, codeFields), omitFields(after, codeFields)) ||
+        hasUnknownValue(omitFields(unknown, versionFields))) {
+      blocked.push('The Preview commerce Lambda update must change only the code archive hash.');
+    }
+    return { changes: summary, blocked, notes };
+  }
   if (scope === 'merchant-callbacks') {
     reviewMerchantCallbacks(plan, changes, blocked);
     return { changes: summary, blocked, notes };
@@ -416,7 +436,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-checkout-relay', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--commerce-code', '--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-checkout-relay', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);

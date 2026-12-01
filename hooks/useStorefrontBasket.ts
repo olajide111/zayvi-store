@@ -166,7 +166,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
       throw new Error("Name and email are required.");
     }
 
-    if (pricingState !== "verified") {
+    if (currentPricing?.subtotal == null) {
       throw new Error("Cart prices must be verified before saving an order.");
     }
 
@@ -217,6 +217,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
       body: JSON.stringify({
         ...details,
         idempotencyKey,
+        expectedSubtotalMinor: Math.round(currentPricing.subtotal * 100),
         marketCode,
         items: cart.map((item) => ({
           id: item.id,
@@ -230,6 +231,9 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
     const payload = await response.json();
 
     if (!response.ok) {
+      if (payload?.code === "draft_subtotal_changed") {
+        setPricingRetry((current) => current + 1);
+      }
       throw new Error(payload?.error || "Unable to create Preview draft order.");
     }
 

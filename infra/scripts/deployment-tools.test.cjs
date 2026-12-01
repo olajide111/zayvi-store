@@ -38,6 +38,44 @@ test('scope review blocks protected resource updates, deletion and unrelated IAM
   assert.ok(review(plan(change('aws_lambda_function',['delete','create']))).blocked.length);
 });
 
+test('commerce code scope permits only the existing Preview API package change', () => {
+  const lambda = change('aws_lambda_function', ['update'], 'aws_lambda_function.api');
+  const before = {
+    function_name: 'zayvi-preview-api',
+    filename: './zayvi-api-bootstrap.zip',
+    source_code_hash: Buffer.alloc(32, 1).toString('base64'),
+    publish: false,
+    environment: [{ variables: { DB_AUTH_MODE: 'iam' } }],
+  };
+  const after = { ...before, source_code_hash: Buffer.alloc(32, 2).toString('base64') };
+  Object.assign(lambda.change, { before, after, after_unknown: { last_modified: true } });
+  const allowed = plan(lambda);
+  assert.deepEqual(review(allowed, 'commerce-code').blocked, []);
+
+  for (const mutate of [
+    candidate => { candidate.resource_changes.push(change('aws_lambda_function', ['update'])); },
+    candidate => { candidate.resource_changes[0].change.actions = ['delete', 'create']; },
+    candidate => { candidate.resource_changes[0].change.after.environment = []; },
+    candidate => { candidate.resource_changes[0].change.after_unknown.source_code_hash = true; },
+    candidate => { candidate.resource_changes[0].change.after.function_name = 'zayvi-production-api'; },
+    candidate => { candidate.resource_changes[0].change.after.source_code_hash = before.source_code_hash; },
+    candidate => { candidate.complete = false; },
+  ]) {
+    const invalid = structuredClone(allowed);
+    mutate(invalid);
+    assert.ok(review(invalid, 'commerce-code').blocked.length);
+  }
+
+  const fixture = planFixture('001961766018', { args: ['--commerce-code'], plan: allowed });
+  try {
+    assert.equal(fixture.result.status, 0, fixture.result.stdout + fixture.result.stderr);
+    assert.ok(fixture.trace.includes('terraform plan'));
+    assert.ok(!fixture.trace.includes('terraform apply'));
+  } finally {
+    rmSync(fixture.root, { recursive: true, force: true });
+  }
+});
+
 test('only migration invocation replacement is exempted, and it requires review', () => {
   const report=review(plan(change('aws_lambda_invocation',['delete','create'],'aws_lambda_invocation.db_bootstrap[0]')));
   assert.equal(report.blocked.length,0);assert.equal(report.notes.length,1);

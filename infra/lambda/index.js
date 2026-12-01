@@ -977,6 +977,12 @@ async function createOrder(input) {
   const marketCode = String(input?.marketCode || "GB").trim().toUpperCase();
   const items = Array.isArray(input?.items) ? input.items : [];
 
+  const expectedSubtotalMinor = input?.expectedSubtotalMinor;
+  if (expectedSubtotalMinor !== undefined &&
+      (!Number.isSafeInteger(expectedSubtotalMinor) || expectedSubtotalMinor < 0)) {
+    throw checkoutError("Review the current basket subtotal before saving.");
+  }
+
   if (!["GB", "NG"].includes(marketCode)) {
     const error = new Error("Unsupported order market.");
     error.statusCode = 400;
@@ -1254,11 +1260,17 @@ async function createOrder(input) {
         throw error;
       }
 
-      const subtotal =
-        pricedLines.reduce(
-          (sum, line) => sum + Math.round(line.unitPrice * 100) * line.quantity,
-          0
-        ) / 100;
+      const subtotalMinor = pricedLines.reduce(
+        (sum, line) => sum + Math.round(line.unitPrice * 100) * line.quantity,
+        0
+      );
+      if (expectedSubtotalMinor !== undefined && expectedSubtotalMinor !== subtotalMinor) {
+        throw Object.assign(
+          checkoutError("The basket subtotal changed. Review the updated prices before saving.", 409),
+          { code: "draft_subtotal_changed" }
+        );
+      }
+      const subtotal = subtotalMinor / 100;
 
       if (shippingQuote && shippingQuote.currency !== marketCurrency) {
         throw checkoutError("The delivery fee does not match this market.", 409);
@@ -12599,7 +12611,8 @@ exports.handler = async (event, context) => {
         error:
           error?.statusCode && error.statusCode < 500
             ? error.message
-            : "order_create_failed"
+            : "order_create_failed",
+        ...(error?.code === "draft_subtotal_changed" ? { code: error.code } : {})
       });
     }
   }

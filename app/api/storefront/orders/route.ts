@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     items?: unknown;
     deliveryAddress?: unknown;
     shippingMinor?: unknown;
+    expectedSubtotalMinor?: unknown;
   };
 
   const customerName =
@@ -72,6 +73,12 @@ export async function POST(request: NextRequest) {
 
   if (!Array.isArray(payload.items) || payload.items.length === 0) {
     return NextResponse.json({ error: "Your cart is empty." }, { status: 400 });
+  }
+
+  if (payload.expectedSubtotalMinor !== undefined &&
+      (typeof payload.expectedSubtotalMinor !== "number" ||
+       !Number.isSafeInteger(payload.expectedSubtotalMinor) || payload.expectedSubtotalMinor < 0)) {
+    return NextResponse.json({ error: "Review the current basket subtotal before saving." }, { status: 400 });
   }
 
   const items = payload.items.map((raw) => {
@@ -122,21 +129,23 @@ export async function POST(request: NextRequest) {
       items,
       deliveryAddress: payload.deliveryAddress,
       shippingMinor: payload.shippingMinor,
+      expectedSubtotalMinor: payload.expectedSubtotalMinor,
     },
   });
 
   if (!result.ok) {
     const backend =
       result.data && typeof result.data === "object"
-        ? (result.data as { error?: unknown }).error
+        ? (result.data as { error?: unknown; code?: unknown })
         : undefined;
 
     return NextResponse.json(
       {
         error:
-          typeof backend === "string"
-            ? backend
+          typeof backend?.error === "string"
+            ? backend.error
             : "Unable to create Preview draft order.",
+        ...(backend?.code === "draft_subtotal_changed" ? { code: backend.code } : {}),
       },
       { status: result.status || 502 }
     );
