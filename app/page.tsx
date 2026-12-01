@@ -3,13 +3,22 @@ import Storefront from "@/components/Storefront";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { parseSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { resolveStorefrontMarket } from "@/lib/storefront-market-server";
+import { redirect } from "next/navigation";
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ market?: string | string[] }> }) {
-  const { market: requestedMarket } = await searchParams;
-  const [{ market, settings }, socialLinks] = await Promise.all([
-    resolveStorefrontMarket(requestedMarket),
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const [{ market, settings, unavailable }, socialLinks] = await Promise.all([
+    resolveStorefrontMarket(params.market),
     loadSocialLinks(),
   ]);
+  if (unavailable) {
+    const query = new URLSearchParams({ market });
+    for (const [name, value] of Object.entries(params)) {
+      if (name === "market" || value === undefined) continue;
+      for (const entry of Array.isArray(value) ? value : [value]) query.append(name, entry);
+    }
+    redirect(`/?${query}`);
+  }
   if(previewThemeStorefrontEnabled(process.env)){
     const response=await callZayviAwsApi('/theme-release');
     const release=response.ok?resolveReleasedTheme(response.data):null;
