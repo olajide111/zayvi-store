@@ -1,7 +1,7 @@
 "use client";
 
 import {useModalDialog} from "@/hooks/useModalDialog";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   isDeliveryQuote, type DeliveryAddress, type DeliveryQuote,
   type DraftOrderDetails, type DraftOrderReceipt,
@@ -21,6 +21,26 @@ export type CartItem = {
   selectedColor?: string;
   selectedSize?: string;
 };
+
+type DraftReceiptItem = Pick<CartItem, "id" | "name" | "qty" | "selectedColor" | "selectedSize">;
+
+export function DraftReceiptItems({ items }: { items: DraftReceiptItem[] }) {
+  return (
+    <ul aria-label="Items in this draft" className="space-y-2 border-y border-[#dfe6e1] py-2 text-sm">
+      {items.map(({ id, name, qty, selectedColor, selectedSize }) => (
+        <li key={JSON.stringify([id, selectedColor, selectedSize])} className="flex justify-between gap-2">
+          <div className="min-w-0">
+            <p className="break-words">{name}</p>
+            {(selectedColor || selectedSize) && (
+              <p className="break-words text-[#52635b]">{[selectedColor, selectedSize].filter(Boolean).join(" · ")}</p>
+            )}
+          </div>
+          <p className="shrink-0">Qty {qty}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 type Props = {
   cart: CartItem[];
@@ -55,7 +75,7 @@ export default function CartDrawer({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState(emptyAddress);
   const [saving, setSaving] = useState(false);
-  const [receipt, setReceipt] = useState<DraftOrderReceipt | null>(null);
+  const [receipt, setReceipt] = useState<(DraftOrderReceipt & { items: DraftReceiptItem[] }) | null>(null);
   const [draftMessage, setDraftMessage] = useState("");
   const [quoteResult, setQuoteResult] = useState<{ market: string; revision: number; quote: DeliveryQuote | null } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -64,6 +84,11 @@ export default function CartDrawer({
   const hasItems = cart.length > 0;
   const isNigeria = marketCode === "NG";
   const subtotal = pricingState === "verified" ? verifiedSubtotal : null;
+  const receiptHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (open && !hasItems && receipt) receiptHeading.current?.focus();
+  }, [open, hasItems, receipt]);
 
   useEffect(() => {
     if (!open || !hasItems) return;
@@ -84,6 +109,7 @@ export default function CartDrawer({
     if (saving || (!quote && !quoteFailed) || subtotal === null) return;
     setSaving(true);
     setDraftMessage("");
+    const items = cart.map(({ id, name, qty, selectedColor, selectedSize }) => ({ id, name, qty, selectedColor, selectedSize }));
     try {
       const result = await onCreateDraftOrder({
         customerName,
@@ -91,7 +117,7 @@ export default function CartDrawer({
         phone: phone.trim() || undefined,
         ...(quote ? { deliveryAddress: address, shippingMinor: quote.shippingMinor } : {}),
       });
-      setReceipt(result);
+      setReceipt({ ...result, items });
       setCustomerName("");
       setCustomerEmail("");
       setPhone("");
@@ -168,8 +194,9 @@ export default function CartDrawer({
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
           {!hasItems && receipt ? (
             <section aria-labelledby="draft-receipt" className="space-y-3 rounded-xl border border-[#dfe6e1] bg-[#f5f8f5] p-4">
-              <h2 id="draft-receipt" className="font-semibold">Draft order saved</h2>
+              <h2 id="draft-receipt" ref={receiptHeading} tabIndex={-1} className="font-semibold">Draft order saved</h2>
               <p className="break-words text-sm">{receipt.orderNumber}</p>
+              <DraftReceiptItems items={receipt.items} />
               <dl className="space-y-1 text-sm">
                 <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{formatMoney(receipt.subtotal, receipt.currency)}</dd></div>
                 <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{formatMoney(receipt.shippingTotal, receipt.currency)}</dd></div>
