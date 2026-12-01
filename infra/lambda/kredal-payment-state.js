@@ -24,4 +24,14 @@ function mapKredalPaymentState({ payment_state, hold_state }) {
   }
 }
 
-module.exports = { mapKredalPaymentState };
+function isKredalRefundRegression(orderPaymentStatus, attemptStatus, nextPaymentStatus) {
+  if (orderPaymentStatus === "refunded" || attemptStatus === "refunded") {
+    return nextPaymentStatus !== "refunded";
+  }
+  if (orderPaymentStatus === "partially_refunded" || attemptStatus === "partially_refunded") {
+    return nextPaymentStatus !== "partially_refunded" && nextPaymentStatus !== "refunded";
+  }
+  return false;
+}
+
+module.exports = { mapKredalPaymentState, isKredalRefundRegression };

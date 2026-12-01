@@ -626,3 +626,16 @@ test('checkout relay scope permits only the webhook code and its exact new secre
     assert.ok(review(invalid, 'merchant-checkout-relay').blocked.length);
   }
 });
+
+test('Kredal reconciliation preserves refunds across stale statuses from either record', () => {
+  const { isKredalRefundRegression, mapKredalPaymentState } = require('../lambda/kredal-payment-state');
+  const mappedStatus = payment_state => mapKredalPaymentState({ payment_state }).orderPaymentStatus;
+  for (const stale of ['created', 'pending', 'succeeded', 'failed', 'expired', 'cancelled']) {
+    assert.ok(isKredalRefundRegression('partially_refunded', 'captured', mappedStatus(stale)), stale);
+    assert.ok(isKredalRefundRegression('paid', 'refunded', mappedStatus(stale)), stale);
+  }
+  assert.ok(isKredalRefundRegression('partially_refunded', 'refunded', mappedStatus('partially_refunded')));
+  assert.equal(isKredalRefundRegression('partially_refunded', 'partially_refunded', mappedStatus('refunded')), false);
+  assert.equal(isKredalRefundRegression('refunded', 'refunded', mappedStatus('refunded')), false);
+  assert.equal(isKredalRefundRegression('pending', 'pending', mappedStatus('succeeded')), false);
+});
