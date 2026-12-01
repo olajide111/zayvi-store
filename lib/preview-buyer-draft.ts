@@ -1,0 +1,52 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { isMerchantPreviewRequest, merchantPreviewOrigin } from "./merchant-preview-connection";
+
+export const previewBuyerDraftCookie = "__Secure-zayvi-preview-draft";
+export const previewBuyerDraftMaxAge = 2 * 60 * 60;
+const orderIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+export function previewBuyerDraftKey(
+  request: Request,
+  env: Record<string, string | undefined> = process.env
+): Buffer | null {
+  const key = env.ZAYVI_PREVIEW_BUYER_HANDOFF_KEY;
+  if (!key || !/^[a-f0-9]{64}$/i.test(key)) return null;
+
+  return env.ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED === "true" &&
+    env.KREDAL_MODE === "test" &&
+    isMerchantPreviewRequest(request, env) &&
+    (request.method !== "POST" || request.headers.get("origin") === merchantPreviewOrigin)
+    ? Buffer.from(key, "hex")
+    : null;
+}
+
+function signature(fields: string, key: Buffer): Buffer {
+  return createHmac("sha256", key).update("zayvi-preview-buyer-draft:" + fields).digest();
+}
+
+export function signPreviewBuyerDraft(orderId: string, key: Buffer, now = Date.now()): string | null {
+  if (!orderIdPattern.test(orderId)) return null;
+
+  const expiresAt = Math.floor(now / 1000) + previewBuyerDraftMaxAge;
+  const fields = orderId + "." + expiresAt;
+  return fields + "." + signature(fields, key).toString("hex");
+}
+
+export function readPreviewBuyerDraft(token: string, key: Buffer, now = Date.now()): string | null {
+  if (token.length > 113) return null;
+
+  const [orderId, expiresAt, signed, extra] = token.split(".");
+  if (
+    extra !== undefined ||
+    !orderIdPattern.test(orderId) ||
+    !/^\d{1,11}$/.test(expiresAt ?? "") ||
+    !/^[a-f0-9]{64}$/.test(signed ?? "")
+  ) return null;
+
+  const nowSeconds = Math.floor(now / 1000);
+  const expires = Number(expiresAt);
+  if (expires <= nowSeconds || expires > nowSeconds + previewBuyerDraftMaxAge) return null;
+
+  const expected = signature(orderId + "." + expiresAt, key);
+  return timingSafeEqual(expected, Buffer.from(signed, "hex")) ? orderId : null;
+}

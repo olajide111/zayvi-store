@@ -187,7 +187,7 @@ export default function CartDrawer({
 
         <div style={{ padding: "12px 24px", background: "#fafafa", borderBottom: "1px solid #f0f0f0" }}>
           <div style={{ fontSize: 12, color: STORE_COLOR, fontWeight: 700 }}>
-            Preview {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} — checkout is not enabled yet
+            Preview {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} — Preview orders only
           </div>
         </div>
 
@@ -203,6 +203,12 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2 font-semibold"><dt>Draft total</dt><dd>{formatMoney(receipt.total, receipt.currency)}</dd></div>
               </dl>
               <p className="text-xs text-[#52635b]">Unpaid Preview order. Nothing will be shipped.</p>
+              {receipt.buyerTestCheckout && (
+                <a className="inline-flex min-h-11 items-center rounded-lg bg-[#215241] px-3 text-sm font-semibold text-white"
+                  href={"/checkout/test?" + new URLSearchParams({ order: receipt.orderNumber })}>
+                  Continue to test payment
+                </a>
+              )}
             </section>
           ) : !hasItems ? (
             <div style={{ textAlign: "center", padding: "60px 0" }}>

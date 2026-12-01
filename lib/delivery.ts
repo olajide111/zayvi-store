@@ -26,6 +26,7 @@ export type DraftOrderReceipt = {
   subtotal: number;
   shippingTotal: number;
   total: number;
+  buyerTestCheckout?: boolean;
 };
 
 export function isDeliveryQuote(value: unknown, marketCode: string): value is DeliveryQuote {

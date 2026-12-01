@@ -29,7 +29,7 @@ const referencePattern = /^zayvi-test-[a-f0-9-]{36}$/;
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-function checkoutUrlIsValid(value: unknown): value is string {
+export function checkoutUrlIsValid(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2048) return false;
   try {
     const url = new URL(value);
