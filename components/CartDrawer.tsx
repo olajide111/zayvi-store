@@ -31,6 +31,7 @@ type Props = {
   onCreateDraftOrder: (details: DraftOrderDetails) => Promise<DraftOrderReceipt>;
   verifiedSubtotal: number | null;
   pricingState: "idle" | "checking" | "verified" | "error";
+  pricingIssue?: { message: string; item: Pick<CartItem, "id" | "selectedColor" | "selectedSize"> };
   onRetryPricing: () => void;
   marketCode: "GB" | "NG";
 };
@@ -44,6 +45,7 @@ export default function CartDrawer({
   onCreateDraftOrder,
   verifiedSubtotal,
   pricingState,
+  pricingIssue,
   onRetryPricing,
   marketCode,
 }: Props) {
@@ -183,6 +185,11 @@ export default function CartDrawer({
             </div>
           ) : (
             cart.map((item) => {
+              const issue = pricingIssue?.item;
+              const issueMessage = issue?.id === item.id &&
+                issue.selectedColor === item.selectedColor && issue.selectedSize === item.selectedSize
+                ? pricingIssue?.message
+                : undefined;
               return (
                 <div
                   key={`${item.id}-${item.selectedColor || ""}-${item.selectedSize || ""}`}
@@ -214,11 +221,12 @@ export default function CartDrawer({
                       </div>
                       <div style={{ textAlign: "right" }}>
                         <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(item.price * item.qty)}</div>
-                        <button disabled={saving} onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
+                        <button aria-label={`Remove ${[item.name, item.selectedColor, item.selectedSize].filter(Boolean).join(", ")}`} disabled={saving} onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
                           Remove
                         </button>
                       </div>
                     </div>
+                    {issueMessage && <p role="alert" className="mt-2 text-sm text-red-800">{issueMessage} Remove this item to continue.</p>}
                   </div>
                 </div>
               );
@@ -233,7 +241,7 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{quote ? formatMoney(quote.shippingMinor / 100) : "—"}</dd></div>
                 <div className="flex justify-between gap-2 border-t border-[#dfe6e1] pt-2 font-semibold"><dt>Estimated draft total</dt><dd>{quote ? formatMoney(sub + quote.shippingMinor / 100) : "—"}</dd></div>
               </dl>
-              {pricingState === "error" && (
+              {pricingState === "error" && !pricingIssue && (
                 <div className="text-sm">
                   <p role="status">Cart prices could not be checked.</p>
                   <button type="button" disabled={saving} className="mt-2 min-h-11 text-[#215241] underline" onClick={onRetryPricing}>Check prices again</button>

@@ -286,6 +286,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         onCreateDraftOrder={basket.createPreviewDraftOrder}
         verifiedSubtotal={basket.verifiedSubtotal}
         pricingState={basket.pricingState}
+        pricingIssue={basket.pricingIssue}
         onRetryPricing={basket.retryPricing}
         marketCode={marketCode}
       />

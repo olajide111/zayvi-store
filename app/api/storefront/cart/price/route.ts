@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       !matchesStorefrontMarket(product, marketCode)
     ) {
       return NextResponse.json(
-        { error: "A product in your cart is no longer available." },
+        { error: "A product in your cart is no longer available.", item: { id: line.id, selectedColor: line.selectedColor, selectedSize: line.selectedSize } },
         { status: 409 }
       );
     }
@@ -96,21 +96,21 @@ export async function POST(request: NextRequest) {
       !product.colors.some((colour) => colour.name === line.selectedColor)
     ) {
       return NextResponse.json(
-        { error: "A selected colour is not available for this product." },
+        { error: "A selected colour is not available for this product.", item: { id: line.id, selectedColor: line.selectedColor, selectedSize: line.selectedSize } },
         { status: 409 }
       );
     }
 
     if (product.sizes.length > 0 && !line.selectedSize) {
       return NextResponse.json(
-        { error: "Please select a size for this product." },
+        { error: "Please select a size for this product.", item: { id: line.id, selectedColor: line.selectedColor, selectedSize: line.selectedSize } },
         { status: 409 }
       );
     }
 
     if (line.selectedSize && !product.sizes.includes(line.selectedSize)) {
       return NextResponse.json(
-        { error: "A selected size is not available for this product." },
+        { error: "A selected size is not available for this product.", item: { id: line.id, selectedColor: line.selectedColor, selectedSize: line.selectedSize } },
         { status: 409 }
       );
     }

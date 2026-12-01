@@ -48,3 +48,13 @@ test('a pricing failure offers a retry while keeping the basket visible',()=>{
  assert.match(html,/Handmade bowl/);
  assert.match(html,/type="button"[^>]*>Check prices again<\/button>/);
 });
+
+test('an unavailable basket variant is identified without clearing the other lines',()=>{
+ const base={id:'bottle',name:'Travel bottle',image:'',emoji:'',price:1000,qty:1};
+ const cart=[{...base,selectedColor:'Green'},{...base,selectedColor:'Blue'}];
+ const html=renderToStaticMarkup(<CartDrawer cart={cart} open onClose={noop} onQty={noop} onRemove={noop} onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={null} pricingState="error" pricingIssue={{message:'A selected colour is not available for this product.',item:{id:'bottle',selectedColor:'Blue'}}} onRetryPricing={noop} marketCode="NG"/>);
+ assert.match(html,/aria-label="Remove Travel bottle, Green"/);
+ assert.match(html,/aria-label="Remove Travel bottle, Blue".*Remove this item to continue/);
+ assert.equal((html.match(/role="alert"/g)??[]).length,1);
+ assert.doesNotMatch(html,/Check prices again/);
+});

@@ -225,6 +225,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
         onCreateDraftOrder={basket.createPreviewDraftOrder}
         verifiedSubtotal={basket.verifiedSubtotal}
         pricingState={basket.pricingState}
+        pricingIssue={basket.pricingIssue}
         onRetryPricing={basket.retryPricing}
         marketCode={market}
       />
