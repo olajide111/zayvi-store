@@ -44,6 +44,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const [cartHydrated, setCartHydrated] = useState(false);
   const [verifiedSubtotal, setVerifiedSubtotal] = useState<number | null>(null);
   const [pricingState, setPricingState] = useState<"idle" | "checking" | "verified" | "error">("idle");
+  const [pricingRetry, setPricingRetry] = useState(0);
   const [cartOpen, setCartOpen] = useState(false);
   const [qv, setQv] = useState<StorefrontProduct | null>(null);
   const [cat, setCat] = useState("All");
@@ -205,7 +206,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     return () => {
       cancelled = true;
     };
-  }, [cart, cartHydrated, marketCode]);
+  }, [cart, cartHydrated, marketCode, pricingRetry]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -521,6 +522,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         onCreateDraftOrder={createPreviewDraftOrder}
         verifiedSubtotal={verifiedSubtotal}
         pricingState={pricingState}
+        onRetryPricing={() => setPricingRetry((current) => current + 1)}
         marketCode={marketCode}
       />
 
