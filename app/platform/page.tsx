@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, BarChart3, Package, PanelsTopLeft } from "lucide-react";
+import { ArrowRight, BarChart3, Package, PanelsTopLeft } from "lucide-react";
 import styles from "./platform.module.css";
 
 export const metadata: Metadata = {
@@ -21,16 +21,16 @@ export default function PlatformHome() {
       <section className={styles.hero} aria-labelledby="platform-title">
         <div className={styles.heroCopy}>
           <p className={styles.kicker}>Commerce for independent businesses</p>
-          <h1 id="platform-title">Your shop.<br />Your way to sell<span>.</span></h1>
-          <p className={styles.lead}>Build a storefront that feels like your brand and manage orders, stock and sales in one merchant workspace.</p>
+          <h1 id="platform-title">Open your shop.<br />Run it in one place<span>.</span></h1>
+          <p className={styles.lead}>Set up your online storefront, manage orders and stock, and see how each market sells.</p>
           <div className={styles.actions}>
             <Link className={styles.primary} href="/platform/app#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
-            <a className={styles.textLink} href="#how-it-works">How it works <ArrowDownRight size={16} aria-hidden /></a>
+            <Link className={styles.textLink} href="/admin/pilots/default/demo">See a sample shop <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </div>
         <figure className={styles.heroArt}>
           <Image src="/demo-photos/textiles-display.webp" alt="Patterned textiles arranged for a retail collection" fill priority sizes="(max-width: 760px) 100vw, 48vw" />
-          <figcaption className={styles.artCaption}>Example storefront collection</figcaption>
+          <figcaption className={styles.artCaption}>Example shop · Fashion and textiles</figcaption>
         </figure>
       </section>
 

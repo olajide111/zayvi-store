@@ -83,7 +83,7 @@
 .collage { position: relative; padding-left: 14%; }
 .feature { display: block; background: #eef1f5; color: #1e2639; }
 .feature img { display: block; width: 100%; aspect-ratio: 1.55; object-fit: contain; }
-.feature span { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13px; }
+.feature > span { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13px; }
 .feature + .feature {
   position: absolute;
   width: 40%;
@@ -211,5 +211,13 @@
 
 @media (max-width: 640px) {
   .hero { grid-template-columns: 1fr; gap: 24px; padding-bottom: 36px; }
-  .feature span { padding: 8px; font-size: 12px; }
+  .feature > span { padding: 8px; font-size: 12px; }
+}
+
+
+.feature { border-radius: 16px; overflow: hidden; outline-offset: 4px; }
+.feature > .featureDetails { padding: 12px; flex-wrap: wrap; gap: 4px 12px; }
+.featurePrice { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .featurePrice { font-size: .75rem; }
 }

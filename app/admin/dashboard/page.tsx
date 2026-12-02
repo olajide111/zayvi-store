@@ -8,7 +8,7 @@ import SalesValueChart from '@/components/admin/SalesValueChart';
 import type {AnalyticsReport} from '@/lib/analytics-report';
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, CircleAlert, CircleCheck,
-  ClipboardList, Inbox, RefreshCw, ShoppingBag,
+  ClipboardList, CreditCard, Inbox, Package, RefreshCw, ShoppingBag, TrendingUp,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -391,6 +391,13 @@ function DashboardSetup({ source }: { source: Source<{ profile: StoreSetup | nul
   );
 }
 
+const dashboardActions = [
+  { title: "Orders", detail: "Track sales and fulfilment", href: "/admin/orders", icon: ShoppingBag },
+  { title: "Products", detail: "Manage your catalogue", href: "/admin/products", icon: Package },
+  { title: "Payments", detail: "Review payments and refunds", href: "/admin/payments", icon: CreditCard },
+  { title: "Growth", detail: "Build and track campaigns", href: "/admin/growth", icon: TrendingUp },
+];
+
 export default function AdminDashboard() {
   const [revision, setRevision] = useState(0);
   const [market, setMarket] = useState<MarketFilter>("all");
@@ -432,6 +439,15 @@ export default function AdminDashboard() {
             Operations audit <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
+        <nav aria-label="Manage your store" className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          {dashboardActions.map(({ title, detail, href, icon: Icon }) => (
+            <Link key={href} href={href} prefetch={false} className="group flex min-h-20 min-w-0 flex-col gap-2 rounded-2xl border border-[#dfe6e1] bg-white p-3 hover:border-[#82a693] sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+              <Icon size={20} className="shrink-0 text-[#215241]" aria-hidden="true" />
+              <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs text-[#52635b]">{detail}</span></span>
+              <ArrowRight size={15} className="ml-auto hidden shrink-0 text-[#215241] sm:block" aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
         <DashboardSetup source={setup} />
         <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <OperationsPanel source={operations} />
