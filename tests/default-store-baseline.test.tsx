@@ -92,9 +92,9 @@ test('sparse Default Store Preview fills open display slots without adding purch
  assert.doesNotMatch(collection([item], false), /data-preview-placeholder/);
  assert.equal(collection([], true), '');
 
- const hero = renderToStaticMarkup(<DefaultStorefrontHero products={[item]} loading={false} onShopAll={noop} />);
+ const hero = renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={[item]} loading={false} onShopAll={noop} />);
  assert.match(hero, /Sample image/);
- assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
+ assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
 });
 
 test('store setup starts at Default Store and preserves a saved choice outside the recommended industry', () => {

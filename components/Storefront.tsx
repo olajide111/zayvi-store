@@ -111,6 +111,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   }
 
   function openSearch() {
+    setCat("All");
     gridRef.current?.scrollIntoView();
     searchRef.current?.focus({ preventScroll: true });
   }
@@ -184,6 +185,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         products={products}
         loading={catalogueLoading}
         onShopAll={() => browseCategory("All")}
+        onCategory={browseCategory}
       /> : <Hero
         products={products}
         loading={catalogueLoading}

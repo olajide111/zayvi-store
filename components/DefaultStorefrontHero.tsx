@@ -6,11 +6,13 @@ import type { StorefrontProduct } from "@/lib/storefront-products";
 import CatalogueImage from "./CatalogueImage";
 import styles from "./default-storefront.module.css";
 
-export default function DefaultStorefrontHero({ products, loading, onShopAll }: {
+export default function DefaultStorefrontHero({ products, loading, onShopAll, onCategory }: {
   products: StorefrontProduct[];
   loading: boolean;
   onShopAll: () => void;
+  onCategory: (category: string) => void;
 }) {
+  const categories = [...new Set(products.map(product => product.category).filter(Boolean))].slice(0, 4);
   const featured = products.filter(product => product.image).slice(0, 2);
 
   const formatPrice = (product: StorefrontProduct) => new Intl.NumberFormat(
@@ -26,6 +28,13 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll }: 
         <button type="button" className={styles.primary} onClick={onShopAll}>
           Shop all products <ArrowUpRight size={18} aria-hidden="true" />
         </button>
+        {categories.length > 1 && (
+          <ul className={styles.heroCategories} aria-label="Shop by category">
+            {categories.map(category => (
+              <li key={category}><button type="button" onClick={() => onCategory(category)}>{category}</button></li>
+            ))}
+          </ul>
+        )}
       </div>
       {featured.length > 0 ? (
         <div className={styles.collage}>
