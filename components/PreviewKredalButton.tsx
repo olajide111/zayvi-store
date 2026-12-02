@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-export default function PreviewKredalButton({ orderNumber }: { orderNumber: string }) {
+export default function PreviewKredalButton({ orderNumber, provider = "kredal" }: { orderNumber: string; provider?: "kredal" | "square" }) {
   const opening = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -14,7 +14,7 @@ export default function PreviewKredalButton({ orderNumber }: { orderNumber: stri
     setError("");
 
     try {
-      const response = await fetch("/api/storefront/checkout/start", {
+      const response = await fetch(provider === "square" ? "/api/storefront/checkout/square" : "/api/storefront/checkout/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderNumber }),
@@ -43,7 +43,7 @@ export default function PreviewKredalButton({ orderNumber }: { orderNumber: stri
         onClick={openCheckout}
         className="min-h-11 rounded-lg bg-[#215241] px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {busy ? "Opening Kredal…" : "Open Kredal test checkout"}
+        {busy ? "Opening checkout…" : provider === "square" ? "Pay by card with Square (test)" : "Open Kredal test checkout"}
       </button>
       {error && <p className="mt-2 text-sm text-red-800" role="alert">{error}</p>}
     </div>

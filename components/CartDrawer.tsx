@@ -208,6 +208,7 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2 font-semibold"><dt>Draft total</dt><dd>{formatMoney(receipt.total, receipt.currency)}</dd></div>
               </dl>
               <p className="text-xs text-[#52635b]">Unpaid Preview order. Nothing will be shipped.</p>
+              {receipt.buyerSquareCheckout && <PreviewKredalButton orderNumber={receipt.orderNumber} provider="square" />}
               {receipt.buyerTestCheckout && <PreviewKredalButton orderNumber={receipt.orderNumber} />}
             </section>
           ) : !hasItems ? (

@@ -25,3 +25,8 @@ export async function identifyMerchantPreviewConnection(
   if (family === 6) return new URL(`http://[${address}]`).hostname.slice(1, -1);
   return null;
 }
+
+export function squareSandboxConfigured(env: Record<string, string | undefined> = process.env) {
+  return env.VERCEL_ENV === "preview" && env.SQUARE_MODE === "sandbox" &&
+    Boolean(env.SQUARE_SANDBOX_ACCESS_TOKEN && env.SQUARE_SANDBOX_LOCATION_ID);
+}

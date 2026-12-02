@@ -159,14 +159,14 @@ export async function POST(request: NextRequest) {
 
   const data = result.data as { order?: { id?: string; currency?: string; orderStatus?: string } } | null;
   const order = data?.order;
-  const key = marketCode === "NG" && payload.deliveryAddress != null && payload.expectedSubtotalMinor !== undefined
-    ? previewBuyerDraftKey(request)
+  const key = payload.deliveryAddress != null && payload.expectedSubtotalMinor !== undefined
+    ? previewBuyerDraftKey(request, process.env, marketCode)
     : null;
-  const token = key && typeof order?.id === "string" && order.currency === "NGN" && order.orderStatus === "draft"
+  const token = key && typeof order?.id === "string" && order.currency === (marketCode === "GB" ? "GBP" : "NGN") && order.orderStatus === "draft"
     ? signPreviewBuyerDraft(order.id, key)
     : null;
 
-  const response = NextResponse.json(token ? { ...data, buyerTestCheckout: true } : data, {
+  const response = NextResponse.json(token ? { ...data, buyerTestCheckout: marketCode === "NG", buyerSquareCheckout: marketCode === "GB" } : data, {
     status: 201,
     headers: {
       "cache-control": "no-store",
