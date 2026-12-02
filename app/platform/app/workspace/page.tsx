@@ -45,6 +45,9 @@ export default async function MerchantWorkspace() {
       <Link href="/platform/app/onboarding" className={styles.textLink}>Store setup</Link>
       <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
       <p className={styles.lead}>Manage your catalogue, delivery and payment setup.</p>
+      <div className={styles.actions}>
+        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
+      </div>
       <section className={styles.workspaceStatus} aria-labelledby="workspace-status">
         <h2 id="workspace-status">Selling setup</h2>
         <div className={styles.workspaceSteps}>
