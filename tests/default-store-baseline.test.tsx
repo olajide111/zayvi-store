@@ -137,14 +137,14 @@ test('the customer Default Store uses the blue campaign and dark footer while ke
   socialLinks:{facebook:'https://www.facebook.com/zayvi'}};
  const defaultShop = renderToStaticMarkup(<Storefront {...props} defaultDesign/>);
  assert.match(defaultShop, /Less standing still/);
- assert.match(defaultShop, /<footer class="darkFooter"/);
+ assert.match(defaultShop, /<footer class="footer"/);
  assert.match(defaultShop, /Returns Policy/);
  assert.match(defaultShop, /market=NG/);
  assert.match(defaultShop, /facebook.com\/zayvi/);
  assert.doesNotMatch(defaultShop, /Good questions/);
  const originalShop = renderToStaticMarkup(<Storefront {...props}/>);
  assert.match(originalShop, /Good questions/);
- assert.doesNotMatch(originalShop, /darkFooter|Less standing still/);
+ assert.doesNotMatch(originalShop, /Less standing still/);
 
  const campaign = renderToStaticMarkup(<DefaultStorefrontCampaign
   product={{id:'actual-product',name:'Travel Bottle',image:'/travel.webp',marketCode:'NG'}} onShopAll={()=>{}}/>);

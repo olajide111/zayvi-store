@@ -74,67 +74,41 @@
 
 .campaign {
   --storefront-focus: #fff;
-  background: #2846c8;
+  width: min(930px, calc(100% - 36px));
+  margin: clamp(18px, 3vw, 36px) auto 0;
+  border-radius: clamp(14px, 2.8vw, 28px);
+  background: radial-gradient(ellipse at 88% 0%, #5479e7, transparent 55%), #253eaa;
   color: #fff;
-  width: calc(100% - clamp(32px, 6vw, 80px));
-  max-width: 1200px;
-  margin-inline: auto;
+  overflow: hidden;
 }
 
 .campaignInner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, .66fr);
   align-items: center;
-  gap: clamp(18px, 3.5vw, 42px);
-  padding: clamp(18px, 2vw, 26px) clamp(18px, 4vw, 48px);
+  gap: clamp(14px, 4vw, 52px);
+  padding: clamp(18px, 3.5vw, 40px);
 }
-
-.campaign h2 {
-  font-size: clamp(30px, 3.8vw, 49px);
-  font-weight: 750;
-  line-height: 1.02;
-  letter-spacing: -.06em;
-}
-
-.campaign h2 em { font: italic 400 1em Georgia, serif; }
-
+.campaignInner > :only-child { grid-column: 1 / -1; }
+.campaign h2 { margin: 0; font-weight: 760; font-size: clamp(1.6rem, 4vw, 3.3rem); line-height: 1.04; letter-spacing: -.06em; }
+.campaign h2 em { font: italic 400 1.02em Georgia, serif; color: #e0e8ff; }
 .campaignShop {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 48px;
-  padding: 0 18px;
-  margin-top: 16px;
-  background: #fff;
-  color: #223baf;
-  font-weight: 650;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  margin-top: 16px; padding: 0 12px; border-radius: 8px; background: #fff;
+  color: #1f3690 !important; font-size: clamp(.7rem, 1.3vw, .9rem) !important; font-weight: 650 !important;
 }
-
+.campaignShop:hover { background: #e6edff; }
 .campaignProduct {
-  display: block;
-  overflow: hidden;
-  background: #f2f4f9;
-  color: #1e2639;
-  border-radius: 64px 0 0 0;
+  display: block; width: min(100%, 240px); justify-self: end;
+  border-radius: 45% 14px 14px 14px; overflow: hidden; background: #f6f7fb;
+  color: #202b45 !important; outline-offset: 3px;
 }
-
-.campaignProduct img {
-  display: block;
-  width: 100%;
-  height: clamp(120px, 15vw, 160px);
-  padding: 0;
-  object-fit: contain;
+.campaignProduct img { display: block; width: 100%; height: clamp(92px, 14vw, 150px); padding: 8px; object-fit: contain; }
+.campaignProduct > span { display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 7px 10px; font-size: .7rem; overflow-wrap: anywhere; }
+.campaignProduct > span svg { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .campaignInner.campaignInner { grid-template-columns: minmax(0, 1fr) minmax(0, .69fr); }
 }
-
-.campaignProduct span {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  font-size: 14px;
-}
-
 .darkFooter {
   --storefront-focus: #fff;
   --footer-background: #1e2639;
@@ -173,8 +147,6 @@
 }
 
 @media (max-width: 640px) {
-  .campaignInner { grid-template-columns: minmax(0, 1fr); }
-  .campaignProduct { width: min(100%, 17rem); }
   .browse.browse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

@@ -309,3 +309,18 @@
   .headerActions .basketButton { gap: 4px; padding-inline: 7px; }
   .headerActions .basketButton > span:not(.bagCount) { display: none; }
 }
+
+
+.footer { background: #192139; margin-top: clamp(20px, 4vw, 48px); padding-top: clamp(25px, 4vw, 48px); }
+.footerTop { grid-template-columns: 1.15fr 1fr 1fr; gap: clamp(18px, 4vw, 50px); padding-bottom: 24px; }
+.footerIdentity { display: grid; align-content: start; justify-items: start; gap: 12px; }
+.footerIdentity .footerBrand { font-size: clamp(34px, 5vw, 52px); }
+.footerIdentity nav { display: block; }
+.footerTop nav button { min-height: 36px; font-size: 12px; text-align: left; color: inherit; }
+.footerTop nav :is(a, button):hover { text-decoration: underline; text-underline-offset: 4px; }
+.footerBottom { padding-block: 16px; }
+@media (max-width: 600px) {
+  .footerTop { grid-template-columns: 1fr 1fr; }
+  .footerTop > .footerIdentity { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: start; }
+  .footerTop nav button { min-height: 44px; font-size: 11px; }
+}

@@ -4,7 +4,7 @@ import original from "./original.module.css";
 import { ArrowRight, Check, Search, X } from "lucide-react";
 import type { StorefrontMarketSettings } from "@/lib/storefront-market";
 import type { SocialLinks } from "@/lib/social-links";
-import type { ContentMarket } from "@/lib/storefront-content";
+import { contentUrl, type ContentMarket } from "@/lib/storefront-content";
 import { animateToBag } from "@/lib/animate-to-bag";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { useState, useEffect, useRef } from "react";
@@ -18,9 +18,10 @@ import CategoryGrid from "@/components/CategoryGrid";
 import ProductCard from "@/components/ProductCard";
 import CartDrawer from "@/components/CartDrawer";
 import DefaultStoreQuickShop from "./pilots/DefaultStoreQuickShop";
-import { marketDetails, productPath } from "@/lib/storefront-market";
+import { marketDetails, marketPath, productPath } from "@/lib/storefront-market";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
+import DefaultStoreFooter from "./pilots/DefaultStoreFooter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
@@ -304,11 +305,28 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         )}
       </section>
 
-      {defaultDesign && <TrustBar market={marketCode} />}
       {defaultDesign ? (
-        <DefaultStorefrontCampaign product={products.find(product => product.image)} onShopAll={() => browseCategory("All")} />
-      ) : <Newsletter market={marketCode} />}
-      <Footer market={marketCode} socialLinks={socialLinks} onShopAll={() => browseCategory("All")} defaultDesign={defaultDesign} />
+        <>
+          <TrustBar market={marketCode} />
+          <DefaultStorefrontCampaign product={products.find(product => product.image)} onShopAll={() => browseCategory("All")} />
+          <DefaultStoreFooter brand="ZAYVI" home={marketPath("/", marketCode)} socialLinks={socialLinks}
+            shop={[{label:"Explore the collection",action:()=>browseCategory("All")},...categories.filter(category=>category!=="All").map(category=>({label:category,action:()=>browseCategory(category)}))]}
+            help={[
+              {label:"Delivery",href:contentUrl(marketCode,"shipping")},
+              {label:"Returns Policy",href:contentUrl(marketCode,"returns")},
+              {label:"Track an order",href:contentUrl(marketCode,"tracking")},
+              {label:"FAQs",href:contentUrl(marketCode,"faqs")},
+              {label:"Contact",href:contentUrl(marketCode,"contact")},
+              {label:"Privacy",href:contentUrl(marketCode,"privacy")},
+              {label:"Terms of sale",href:contentUrl(marketCode,"terms")},
+              {label:"Guides",href:contentUrl(marketCode)},
+            ]}
+          />
+        </>
+      ) : <>
+        <Newsletter market={marketCode} />
+        <Footer market={marketCode} socialLinks={socialLinks} onShopAll={() => browseCategory("All")} />
+      </>}
       </>}
 
       <CartDrawer
