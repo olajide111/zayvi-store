@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LockKeyhole, ArrowUpRight, Laptop, Smartphone, Tablet } from "lucide-react";
 import { groupedThemes } from "@/components/themes/theme-gallery-groups";
 import { ALL_STUDIO_THEMES } from "@/lib/theme-registry";
-import { designDemoProducts, themeFitsIndustry } from "@/lib/theme-studio";
+import { themeFitsIndustry } from "@/lib/theme-studio";
 import styles from "./theme-gallery.module.css";
 
 const industries = [...new Set(ALL_STUDIO_THEMES.flatMap(theme => theme.industries))].sort();
@@ -46,15 +45,12 @@ export default function MerchantThemeGallery() {
           <p>{group.note}</p>
           <div className={styles.grid}>
             {group.themes.map(theme => {
-              const cover = designDemoProducts(theme)[0];
               const url = `/platform/app/workspace/themes/${theme.id}`;
               return (
                 <article key={theme.id} className={styles.card}>
                   <Link href={url} aria-label={`Preview ${theme.name}`} className={styles.cover}
-                    style={{ background: theme.canvas, color: theme.ink }} data-layout={theme.layout}>
-                    <span>{theme.name}</span>
-                    <strong style={{ fontFamily: theme.serif ? "Georgia, serif" : undefined }}>{theme.headline}</strong>
-                    {cover && <Image src={cover.image} alt="" fill unoptimized sizes="(max-width: 620px) 85vw, 380px" />}
+                    style={{ background: theme.canvas, color: theme.ink }}>
+                    <ThemeCover name={theme.name} src={`${url}/canvas`} />
                   </Link>
                   <div className={styles.cardBody}>
                     <div className={styles.title}><h3>{theme.name}</h3><span>
@@ -73,5 +69,29 @@ export default function MerchantThemeGallery() {
       ))}
       {!themes.length && <p>No themes match. Try another name or filter.</p>}
     </>
+  );
+}
+
+function ThemeCover({ name, src }: { name: string; src: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const viewportWidth = 1440;
+
+  useEffect(() => {
+    const cover = ref.current;
+    if (!cover) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(cover);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className={styles.coverFrame}>
+      {width > 0 && (
+        <iframe src={src} title={`${name} storefront sample`} loading="lazy" aria-hidden="true"
+          tabIndex={-1} width={viewportWidth} height={960}
+          style={{ transform: `scale(${width / viewportWidth})` }} />
+      )}
+    </div>
   );
 }
