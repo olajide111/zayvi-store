@@ -5,6 +5,7 @@ import { useState, useEffect,useId } from "react";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
 import styles from "./default-storefront.module.css";
+import SizePicker from "./SizePicker";
 import ProductGallery from "./ProductGallery";
 import { productPath } from "@/lib/storefront-market";
 
@@ -139,28 +140,7 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
             )}
 
             {product.sizes.length > 0 && (
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Size</div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {product.sizes.map((size, i) => (
-                    <button
-                      key={size}
-                      onClick={() => setSizeIdx(i)}
-                      style={{
-                        padding: "7px 12px",
-                        borderRadius: 8,
-                        border: sizeIdx === i ? "2px solid #17251e" : "1px solid #ddd",
-                        background: sizeIdx === i ? "#f0fdf4" : "#fff",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => setSizeIdx(index)} />
             )}
 
             <div style={{ display: "flex", gap: 10, marginTop: "auto" }}>

@@ -252,3 +252,16 @@
   .basketButton { gap: 6px; padding-inline: 9px; }
   .cardCategory { font-size: .68rem; }
 }
+
+.choose.choose {
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid #c2cbe5;
+  border-radius: 8px;
+  text-align: center;
+  text-decoration: none !important;
+}
+.choose.choose:hover { background: #e9edfb; border-color: #334a9f; }
+#default-store-size-guide { scroll-margin-top: 100px; }
