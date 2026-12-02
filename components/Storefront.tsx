@@ -258,7 +258,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>}
         </div>
 
-        <div hidden={defaultDesign && !catalogueToolsOpen} className="mb-5 flex flex-wrap items-center gap-3 [&[hidden]]:hidden">
+        <div className={defaultDesign && !catalogueToolsOpen ? "hidden" : "mb-5 flex flex-wrap items-center gap-3"}>
           <label className="relative block w-full sm:max-w-md">
             <span className="sr-only">Search the catalogue</span>
             <Search aria-hidden="true" size={18} className="pointer-events-none absolute top-3.5 left-3 text-[#52635b]" />
