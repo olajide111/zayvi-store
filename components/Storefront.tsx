@@ -17,6 +17,8 @@ import BestSellers from "@/components/BestSellers";
 import CategoryGrid from "@/components/CategoryGrid";
 import ProductCard from "@/components/ProductCard";
 import CartDrawer from "@/components/CartDrawer";
+import DefaultStoreQuickShop from "./pilots/DefaultStoreQuickShop";
+import { marketDetails, productPath } from "@/lib/storefront-market";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
@@ -229,8 +231,8 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         <CategoryGrid onSelect={browseCategory} products={products} />
       </>}
 
-      <section ref={gridRef} aria-labelledby="catalogue-title" className={`mx-auto max-w-[1280px] scroll-mt-36 px-4 sm:px-6 ${defaultDesign ? defaultStyles.shopCatalogue : "pt-8 pb-16"}`}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
+      <section ref={gridRef} aria-labelledby="catalogue-title" className={defaultDesign ? `${shopLayout.section} ${shopLayout.homeProducts} scroll-mt-36` : "mx-auto max-w-[1280px] scroll-mt-36 px-4 pt-8 pb-16 sm:px-6"}>
+        <div className={defaultDesign ? shopLayout.sectionHeading : "mb-6 flex flex-wrap items-center justify-between gap-3"}>
           <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? (defaultDesign ? "The current collection." : "All products") : cat}</h2>
           {defaultDesign && !catalogueToolsOpen && <button type="button" className={shopLayout.textLink} onClick={openSearch}>Search and sort</button>}
           {(!defaultDesign || categories.length > 2 || cat !== "All") && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -283,8 +285,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>
         ) : (
           <>
-            <div className={defaultDesign ? `${shopLayout.grid} ${defaultStyles.browse}` : original.browseGrid}
-              data-single-product={defaultDesign && filtered.length === 1 ? "" : undefined}>
+            <div className={defaultDesign ? shopLayout.grid : original.browseGrid}>
               {[...filtered].sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):0).map((p) => (
                 <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} defaultDesign={defaultDesign} />
               ))}
@@ -325,7 +326,24 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         marketCode={marketCode}
       />
 
-      <QuickView product={qv} open={!!qv} onClose={() => setQv(null)} onAdd={addToCart} defaultDesign={defaultDesign} />
+      {defaultDesign ? qv && <DefaultStoreQuickShop
+        key={qv.id}
+        name={qv.name}
+        image={qv.image}
+        category={qv.category}
+        description={qv.desc}
+        sizes={qv.sizes}
+        colours={qv.colors.map(colour => colour.name)}
+        ready={basket.cartHydrated}
+        maxQuantity={20}
+        formatTotal={quantity => new Intl.NumberFormat(marketCode === "NG" ? "en-NG" : "en-GB", {
+          style: "currency",
+          currency: marketDetails[marketCode].currency,
+        }).format(qv.price * quantity)}
+        productHref={productPath(qv.id, marketCode)}
+        onClose={() => setQv(null)}
+        onAdd={(quantity, colour, size) => addToCart(qv, quantity, colour, size)}
+      /> : <QuickView product={qv} open={!!qv} onClose={() => setQv(null)} onAdd={addToCart} />}
 
 
       {defaultDesign && toast && (

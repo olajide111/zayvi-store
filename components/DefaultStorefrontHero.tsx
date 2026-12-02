@@ -24,10 +24,10 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll, on
   return (
     <DefaultStoreHeroFrame
       headingId="default-storefront-heading"
-      intro="Find your next favourite in the Zayvi collection."
+      intro="Find your everyday favourites."
       actions={<>
         <button type="button" className={layout.primary} onClick={onShopAll}>
-          Shop all products <ArrowUpRight size={18} aria-hidden="true" />
+          Shop the collection <ArrowUpRight size={18} aria-hidden="true" />
         </button>
         {categories.length > 1 && (
           <ul className={styles.heroCategories} aria-label="Shop by category">

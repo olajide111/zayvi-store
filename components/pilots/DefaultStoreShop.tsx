@@ -1,4 +1,5 @@
 'use client';
+import DefaultStoreQuickShop from './DefaultStoreQuickShop';
 import DefaultStoreHeroFrame from './DefaultStoreHeroFrame';
 import SizePicker from '../SizePicker';
 import DefaultStoreMasthead from './DefaultStoreMasthead';
@@ -27,11 +28,11 @@ function Zoom({images,index,name,onChange,onClose}:{images:string[];index:number
  function step(delta:number){onChange((index+delta+images.length)%images.length);}
  return <div className={s.overlay} onClick={onClose}><div className={s.zoom} ref={dialog} role="dialog" aria-modal="true" aria-label={`${name} enlarged gallery`} tabIndex={-1} onClick={event=>event.stopPropagation()} onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();step(event.key==='ArrowRight'?1:-1);}}}><button onClick={onClose} aria-label="Close enlarged image">Close <ThemeIcon name="close"/></button><Photo src={images[index]} name={`${name}, image ${index+1}`}/><div className={s.galleryControls}><button disabled={images.length<2} onClick={()=>step(-1)} aria-label="Previous enlarged image"><ThemeIcon name="left"/></button><span role="status">{index+1} / {images.length}</span><button disabled={images.length<2} onClick={()=>step(1)} aria-label="Next enlarged image"><ThemeIcon name="right"/></button></div></div></div>;
 }
-function ProductDetail({product,ready,onAdd,department,filters,quick=false}:{product:DefaultStoreProduct;ready:boolean;onAdd:(line:DefaultStoreBagLine)=>void;department?:string;filters:DefaultStoreFilters;quick?:boolean}){
+function ProductDetail({product,ready,onAdd,department,filters}:{product:DefaultStoreProduct;ready:boolean;onAdd:(line:DefaultStoreBagLine)=>void;department?:string;filters:DefaultStoreFilters}){
  const [image,setImage]=useState(0),[size,setSize]=useState(''),[colour,setColour]=useState(''),[qty,setQty]=useState(1),[error,setError]=useState(''),[zoom,setZoom]=useState(false);
  const images=defaultStoreGallery([product.image,...product.images]);
  function add(){if(!size||!colour){setError('Choose a size and colour to continue.');return;}setError('');onAdd({productId:product.id,size,colour,qty});}
- return <section className={s.detail}><div className={s.productMedia}>{quick ? <Photo src={product.image} name={product.name} className={s.quickImage} /> : <><Link className={s.back} href={href('collection',department,undefined,filters)}><ThemeIcon name="left"/>{" Back to collection"}</Link><button className={s.mainPhoto} aria-label={`Enlarge ${product.name} image ${image+1}`} onClick={()=>setZoom(true)}><Photo src={images[image]||product.image} name={product.name} priority/><span>Tap to enlarge · {image+1}/{images.length}</span></button><div className={s.galleryControls}><button disabled={images.length<2} aria-label="Previous product image" onClick={()=>setImage(value=>(value-1+images.length)%images.length)}><ThemeIcon name="left"/></button><span role="status">Image {image+1} of {images.length}</span><button disabled={images.length<2} aria-label="Next product image" onClick={()=>setImage(value=>(value+1)%images.length)}><ThemeIcon name="right"/></button></div><div className={s.thumbnails} aria-label="Product image gallery">{images.map((src,index)=><button key={src} aria-label={`View ${product.name} image ${index+1}`} aria-pressed={image===index} onClick={()=>setImage(index)} onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const next=(index+(event.key==='ArrowRight'?1:-1)+images.length)%images.length;setImage(next);(event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus();}}}><Photo src={src} name={`${product.name} image ${index+1}`}/></button>)}</div><p className={s.note}>Illustrative style gallery · sample photography and options, not verified product views.</p></>}</div><div className={s.purchase}><p className={s.eyebrow}>DEFAULT STORE / {product.category}</p>{quick ? <h2>{product.name}</h2> : <h1>{product.name}</h1>}<p className={s.price}>{money(product.price)}</p><p>Explore the fit, colour and styling before adding your selection.</p><SizePicker sizes={product.sizes} selected={size} required guideId="default-store-size-guide" onSelect={value=>{setSize(value);setError('');}} /><fieldset><legend>Colour <span>— required</span></legend><div className={s.options}>{product.colours.map(value=><button key={value} aria-pressed={colour===value} onClick={()=>{setColour(value);setError('');}}>{value}</button>)}</div></fieldset><label className={s.quantity}>Quantity<button aria-label="Decrease product quantity" disabled={qty<=1} onClick={()=>setQty(value=>Math.max(1,value-1))}><ThemeIcon name="minus"/></button><output>{qty}</output><button aria-label="Increase product quantity" disabled={qty>=10} onClick={()=>setQty(value=>Math.min(10,value+1))}><ThemeIcon name="plus"/></button></label>{error&&<p role="alert" className={s.error}>{error}</p>}<div className={s.purchaseAction}><p>{size||'Choose size'} · {colour||'Choose colour'}</p><button className={s.primary} disabled={!ready} onClick={add}>Add to basket · {money(product.price*qty)}</button></div><p className={s.note}>Preview basket only. No order, stock reservation or payment is created.</p><details id="default-store-size-guide"><summary>Size guide & fit</summary><p>These are example size labels. Product-specific measurements, fit notes and age guidance must be added to real products before selling. Photos do not change when a sample colour is selected.</p></details><details><summary>Delivery & returns</summary><p>The store’s delivery coverage, charges and return policy are not configured yet. No free-delivery or return-period promise applies to this preview.</p></details></div>{zoom&&<Zoom images={images} index={image} name={product.name} onChange={setImage} onClose={()=>setZoom(false)}/>}</section>;
+ return <section className={s.detail}><div className={s.productMedia}><Link className={s.back} href={href('collection',department,undefined,filters)}><ThemeIcon name="left"/>{" Back to collection"}</Link><button className={s.mainPhoto} aria-label={`Enlarge ${product.name} image ${image+1}`} onClick={()=>setZoom(true)}><Photo src={images[image]||product.image} name={product.name} priority/><span>Tap to enlarge · {image+1}/{images.length}</span></button><div className={s.galleryControls}><button disabled={images.length<2} aria-label="Previous product image" onClick={()=>setImage(value=>(value-1+images.length)%images.length)}><ThemeIcon name="left"/></button><span role="status">Image {image+1} of {images.length}</span><button disabled={images.length<2} aria-label="Next product image" onClick={()=>setImage(value=>(value+1)%images.length)}><ThemeIcon name="right"/></button></div><div className={s.thumbnails} aria-label="Product image gallery">{images.map((src,index)=><button key={src} aria-label={`View ${product.name} image ${index+1}`} aria-pressed={image===index} onClick={()=>setImage(index)} onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();const next=(index+(event.key==='ArrowRight'?1:-1)+images.length)%images.length;setImage(next);(event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus();}}}><Photo src={src} name={`${product.name} image ${index+1}`}/></button>)}</div><p className={s.note}>Illustrative style gallery · sample photography and options, not verified product views.</p></div><div className={s.purchase}><p className={s.eyebrow}>DEFAULT STORE / {product.category}</p><h1>{product.name}</h1><p className={s.price}>{money(product.price)}</p><p>Explore the fit, colour and styling before adding your selection.</p><SizePicker sizes={product.sizes} selected={size} required guideId="default-store-size-guide" onSelect={value=>{setSize(value);setError('');}} /><fieldset><legend>Colour <span>— required</span></legend><div className={s.options}>{product.colours.map(value=><button key={value} aria-pressed={colour===value} onClick={()=>{setColour(value);setError('');}}>{value}</button>)}</div></fieldset><label className={s.quantity}>Quantity<button aria-label="Decrease product quantity" disabled={qty<=1} onClick={()=>setQty(value=>Math.max(1,value-1))}><ThemeIcon name="minus"/></button><output>{qty}</output><button aria-label="Increase product quantity" disabled={qty>=10} onClick={()=>setQty(value=>Math.min(10,value+1))}><ThemeIcon name="plus"/></button></label>{error&&<p role="alert" className={s.error}>{error}</p>}<div className={s.purchaseAction}><p>{size||'Choose size'} · {colour||'Choose colour'}</p><button className={s.primary} disabled={!ready} onClick={add}>Add to basket · {money(product.price*qty)}</button></div><p className={s.note}>Preview basket only. No order, stock reservation or payment is created.</p><details id="default-store-size-guide"><summary>Size guide & fit</summary><p>These are example size labels. Product-specific measurements, fit notes and age guidance must be added to real products before selling. Photos do not change when a sample colour is selected.</p></details><details><summary>Delivery & returns</summary><p>The store’s delivery coverage, charges and return policy are not configured yet. No free-delivery or return-period promise applies to this preview.</p></details></div>{zoom&&<Zoom images={images} index={image} name={product.name} onChange={setImage} onClose={()=>setZoom(false)}/>}</section>;
 }
 export function DefaultStoreBasketItem({line,product,productHref,onNavigate,onChange,onRemove,onEdit}:{line:DefaultStoreBagLine;product:DefaultStoreProduct;productHref:string;onNavigate:()=>void;onChange:(delta:number)=>void;onRemove:()=>void;onEdit:(size:string,colour:string)=>string|undefined}){
  const [editing,setEditing]=useState(false),[size,setSize]=useState(line.size),[colour,setColour]=useState(line.colour),[error,setError]=useState('');
@@ -49,7 +50,6 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
  const urlFilters=searchParams?defaultStoreFiltersFromSearchParams(searchParams):route.filters||{};
  const [bag,setBag]=useState<DefaultStoreBagLine[]>([]),[ready,setReady]=useState(false),[storage,setStorage]=useState(''),[drawer,setDrawer]=useState(false),[added,setAdded]=useState(''),[query,setQuery]=useState(route.filters?.query||''),[sort,setSort]=useState(route.filters?.sort||'featured'),[sizeFilter,setSizeFilter]=useState(route.filters?.size||''),[colourFilter,setColourFilter]=useState(route.filters?.colour||''),[budget,setBudget]=useState(route.filters?.budget||''),[removed,setRemoved]=useState<DefaultStoreBagLine|null>(null),[feedback,setFeedback]=useState(''),[basketError,setBasketError]=useState('');
  const [quickProduct,setQuickProduct]=useState<DefaultStoreProduct|null>(null);
- const quickDialog=useModalDialog(Boolean(quickProduct),()=>setQuickProduct(null));
  const bagTrigger=useRef<HTMLButtonElement>(null);
  const focusTarget=useRef<string|null>(null);
  useEffect(()=>{if(!focusTarget.current)return;const button=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-default-focus]')).reverse().find(item=>item.dataset.defaultFocus===focusTarget.current&&item.getClientRects().length>0);focusTarget.current=null;button?.focus({preventScroll:true});},[bag]);
@@ -72,7 +72,10 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
   try {
    const next=addDefaultStoreLine(bag,line);
    const product=DEFAULT_STORE_SAMPLE_PRODUCTS.find(item=>item.id===line.productId);
-   if(product && quickProduct) animateToBag(product.image,quickDialog.current?.querySelector('img') ?? null,bagTrigger.current);
+   if(product && quickProduct) {
+    const image = document.activeElement?.closest('[role="dialog"]')?.querySelector('img') ?? null;
+    animateToBag(product.image,image,bagTrigger.current);
+   }
    setBag(next);
    setQuickProduct(null);
    setAdded(product?.name||'Your selection');
@@ -107,8 +110,8 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
  {route.view==='home'&&<>
  <DefaultStoreHeroFrame
   headingId="default-store-home-title"
-  intro="Fashion for every generation. Find your everyday favourites."
-  actions={<Link className={s.primary} href={href('collection')}>Find your next look <ThemeIcon name="external"/></Link>}
+  intro="Find your everyday favourites."
+  actions={<Link className={s.primary} href={href('collection')}>Shop the collection <ThemeIcon name="external"/></Link>}
   collection={<>
    <Link className={s.heroMain} href={href('collection','Sportswear')}><Photo src={DEFAULT_STORE_SAMPLE_PRODUCTS.find(product=>product.category==='Sportswear')!.image} name="Sportswear style inspiration" priority/><span>Shop sportswear <ThemeIcon name="external"/></span></Link>
    <Link className={s.heroInset} href={href('collection','Women')}><Photo src="/demo-photos/denim.webp" name="Denim wardrobe inspiration"/><span>Shop women <ThemeIcon name="external"/></span></Link>
@@ -123,16 +126,23 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
  {route.view==='product'&&selected&&<section className={s.section}><div className={s.sectionHeading}><div><p className={s.eyebrow}>KEEP EXPLORING</p><h2>More styles to explore.</h2></div><Link href={href('collection',selected.category)}>Shop {selected.category}{" "}<ThemeIcon name="external"/></Link></div>{cards(4,relatedDefaultStoreProducts(selected))}</section>}
  {route.view==='bag'&&<section className={`${s.section} ${s.fullBasket}`}><Link className={s.back} href={href('collection',route.department,undefined,filters)}><ThemeIcon name="left"/>{" Continue shopping"}</Link><h1>Your basket.</h1>{basket()}</section>}
  <footer className={s.footer}><div className={s.footerTop}><div><Link className={s.footerBrand} href={href('home')}>DEFAULT<span>EVERY KIND OF YOU.</span></Link><p>General fashion.<br/>Personal style.</p></div><nav aria-label="Footer departments"><h2>Find your fit</h2>{DEFAULT_STORE_PILOT.departments.map(department=><Link key={department} href={href('collection',department,undefined,filters)}>{department}</Link>)}</nav><div className={s.footerInfo}><h2>The Default Store preview</h2><Link href={href('collection')}>{"Explore the collection "}<ThemeIcon name="external"/></Link><Link href={href('bag',route.department,undefined,filters)}>{"Review your basket "}<ThemeIcon name="external"/></Link><Link href="/admin/pilots/default" target="_blank" rel="noopener noreferrer">{"About this pilot "}<ThemeIcon name="external"/></Link><p className={s.note}>Illustrative collection. Real stock, size measurements, delivery and returns will be confirmed before selling.</p></div></div><div className={s.footerBottom}><span>DEFAULT STORE / GENERAL FASHION</span><span>DESIGN PREVIEW · NO CHECKOUT</span></div></footer>
- {quickProduct&&(
-   <div className={s.quickOverlay} onClick={()=>setQuickProduct(null)}>
-    <section ref={quickDialog} role="dialog" aria-modal="true" aria-label={`Quick shop ${quickProduct.name}`} tabIndex={-1} className={s.quickShop} onClick={event=>event.stopPropagation()}>
-     <button type="button" className={s.closeQuick} aria-label="Close quick shop" onClick={()=>setQuickProduct(null)}><ThemeIcon name="close"/></button>
-     <ProductDetail quick key={quickProduct.id} product={quickProduct} filters={filters} ready={ready} onAdd={add}/>
-     {storage&&<p role="alert" className={s.error}>{storage}</p>}
-     <Link className={s.quickDetails} href={href('product',route.department,quickProduct.id,filters)}>View full product details</Link>
-    </section>
-   </div>
- )}
+ {quickProduct&&<DefaultStoreQuickShop
+   key={quickProduct.id}
+   name={quickProduct.name}
+   image={quickProduct.image}
+   category={quickProduct.category}
+   sizeGuide="These are sample sizes. Check the product’s measurements and fit before ordering."
+   sizes={quickProduct.sizes}
+   colours={quickProduct.colours}
+   ready={ready}
+   maxQuantity={10}
+   error={storage}
+   formatTotal={quantity=>money(quickProduct.price*quantity)}
+   productHref={href('product',route.department,quickProduct.id,filters)}
+   onClose={()=>setQuickProduct(null)}
+   onAdd={(qty,colour,size)=>{if(colour&&size)add({productId:quickProduct.id,qty,colour,size});}}
+ />}
+
  {added&&<aside hidden={drawer} className={defaultStyles.basketConfirmation} aria-label="Basket update">
    <ThemeIcon name="check"/>
    <p role="status">Added</p>
