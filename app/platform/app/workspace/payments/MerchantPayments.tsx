@@ -40,6 +40,7 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
         {shopper ? "Back to shop" : `Back to ${store.name}`}
       </Link>
       <h1>{shopper ? "Checkout" : "Payments"}<span>.</span></h1>
+      {shopper && <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>}
       <div className={shopper ? styles.merchantCheckout : styles.onboardingGrid}>
         {!shopper && <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
           <h2 id="kredal-pay">Kredal Pay</h2>
