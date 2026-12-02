@@ -54,7 +54,7 @@ export default function MerchantThemeGallery() {
                     style={{ background: theme.canvas, color: theme.ink }} data-layout={theme.layout}>
                     <span>{theme.name}</span>
                     <strong style={{ fontFamily: theme.serif ? "Georgia, serif" : undefined }}>{theme.headline}</strong>
-                    {cover && <Image src={cover.image} alt="" fill sizes="(max-width: 620px) 85vw, 380px" />}
+                    {cover && <Image src={cover.image} alt="" fill unoptimized sizes="(max-width: 620px) 85vw, 380px" />}
                   </Link>
                   <div className={styles.cardBody}>
                     <div className={styles.title}><h3>{theme.name}</h3><span>
