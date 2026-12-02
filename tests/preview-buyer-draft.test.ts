@@ -36,6 +36,21 @@ test("buyer draft handoff requires the opted-in canonical Preview test environme
   assert.equal(previewBuyerDraftKey(new Request("https://zayvi.store/api/storefront/checkout/status"), settings), null);
 });
 
+test("the UK buyer handoff uses the Square Preview configuration independently", () => {
+  const env = { VERCEL: "1", VERCEL_ENV: "preview", SQUARE_MODE: "sandbox",
+    SQUARE_SANDBOX_ACCESS_TOKEN: "test-token", SQUARE_SANDBOX_LOCATION_ID: "test-location" };
+  const request = new Request(origin + "/api/storefront/orders", { method: "POST", headers: { origin } });
+  const squareKey = previewBuyerDraftKey(request, env, "GB");
+  assert.ok(squareKey);
+  assert.equal(previewBuyerDraftKey(request, env), null);
+  assert.equal(previewBuyerDraftKey(request, { ...env, VERCEL_ENV: "production" }, "GB"), null);
+  assert.equal(previewBuyerDraftKey(request, { ...env, SQUARE_SANDBOX_ACCESS_TOKEN: undefined }, "GB"), null);
+  assert.equal(previewBuyerDraftKey(new Request(request.url, { method: "POST" }), env, "GB"), null);
+  const draft = signPreviewBuyerDraft(orderId, squareKey);
+  assert.ok(draft);
+  assert.equal(readPreviewBuyerDraft(draft, key), null);
+});
+
 test("only a same-origin draft submission can issue a buyer cookie", () => {
   for (const source of [origin, "https://other.example", null]) {
     const headers = source ? { origin: source } : undefined;
