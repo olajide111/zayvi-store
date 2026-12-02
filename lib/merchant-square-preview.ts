@@ -25,13 +25,22 @@ export async function readSquareQuote(session: NonNullable<Awaited<ReturnType<ty
 
 type SquareQuote = NonNullable<Awaited<ReturnType<typeof readSquareQuote>>>;
 
+export async function readSquareSampleQuote(session: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>, token: string): Promise<SquareQuote | null> {
+  const store = await session.runtime.readStore(token);
+  if (!store) return null;
+  return { storeId: store.id, product: "Sample UK product", area: "United Kingdom", price: 1000,
+    shipping: 395, total: 1395, revision: "square-sandbox-sample-v1" };
+}
+
 export function squareQuoteFingerprint(quote: SquareQuote) {
   return createHash("sha256").update(JSON.stringify(quote)).digest("hex");
 }
 
-export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string) {
+export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean) {
   if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
+  const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
+  if (sample) callback.searchParams.set("market", "GB");
   const data = await squareRequest("/online-checkout/payment-links", {
     method: "POST",
     body: JSON.stringify({
@@ -41,7 +50,7 @@ export async function createSquareSandboxLink(quote: SquareQuote, attemptId: str
         price_money: { amount: quote.total, currency: "GBP" },
         location_id: process.env.SQUARE_SANDBOX_LOCATION_ID,
       },
-      checkout_options: { redirect_url: new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin).href },
+      checkout_options: { redirect_url: callback.href },
     }),
   });
   const url = new URL(data.payment_link?.url);

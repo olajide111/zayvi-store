@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { readSquareQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
+import { readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
@@ -10,12 +10,13 @@ import MerchantPayments from "../payments/MerchantPayments";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[] }> }) {
-  const { testOrder, squareReturned, squareError, orderId } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[]; market?: string | string[] }> }) {
+  const { testOrder, squareReturned, squareError, orderId, market } = await searchParams;
   const session = await getMerchantPreviewSession();
+  const sample = market === "GB";
   const product = session?.token ? await session.runtime.firstProduct.read(session.token).catch(() => null) : null;
-  if (session?.token && product?.market === "GB") {
-    const quote = await readSquareQuote(session, session.token).catch(() => null);
+  if (session?.token && (sample || product?.market === "GB")) {
+    const quote = await (sample ? readSquareSampleQuote : readSquareQuote)(session, session.token).catch(() => null);
     const result = squareReturned === "1"
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId).catch(() => "unavailable")
       : null;
@@ -27,6 +28,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         <section className={`${styles.merchantCheckout} ${styles.onboardingChecklist}`}>
           <h2>UK test checkout</h2>
           <p>Square sandbox · No real money moves.</p>
+          {sample && <p>Sample product and delivery. This test does not use your live catalogue or change your selling market.</p>}
+          <Link className={styles.textLink} href="/platform/app/workspace">Back to selling setup</Link>
           {squareReturned !== "1" && (quote ? (
             <ul>
               <li><strong>{quote.product}</strong><p>{money.format(quote.price / 100)}</p></li>
@@ -42,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
               <Link className={styles.textLink} href="/platform/app/workspace/preview">Return to store preview</Link>
             </div>
           ) : !squareSandboxConfigured() ? <p>Square card testing is unavailable in this deployment.</p> : quote && (
-            <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote))}>
+            <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample)}>
               <button className={styles.primary}>Pay by card with Square</button>
             </form>
           )}
