@@ -23,9 +23,15 @@ export async function readSquareQuote(session: NonNullable<Awaited<ReturnType<ty
     revision: delivery.settings.revision };
 }
 
-export async function createSquareSandboxLink(quote: NonNullable<Awaited<ReturnType<typeof readSquareQuote>>>) {
+type SquareQuote = NonNullable<Awaited<ReturnType<typeof readSquareQuote>>>;
+
+export function squareQuoteFingerprint(quote: SquareQuote) {
+  return createHash("sha256").update(JSON.stringify(quote)).digest("hex");
+}
+
+export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string) {
   if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
-  const key = createHash("sha256").update(JSON.stringify(quote)).digest("hex").slice(0, 40);
+  const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const data = await squareRequest("/online-checkout/payment-links", {
     method: "POST",
     body: JSON.stringify({
@@ -83,10 +89,10 @@ export function issueSquareCheckout(orderId: string, total: number, sessionToken
   return body + "." + signCheckout(body, sessionToken).toString("hex");
 }
 
-export async function verifySquareCheckout(cookie: string | undefined, sessionToken: string) {
+export async function verifySquareCheckout(cookie: string | undefined, sessionToken: string, returnedOrderId: unknown) {
   if (!squareSandboxConfigured() || !cookie || cookie.length > 300) return "unavailable";
   const [orderId, amount, expiry, signature, extra] = cookie.split(".");
-  if (extra !== undefined || !validSquareId(orderId) ||
+  if (extra !== undefined || !validSquareId(orderId) || orderId !== returnedOrderId ||
       !/^[1-9]\d{0,11}$/.test(amount ?? "") ||
       !/^\d{1,12}$/.test(expiry ?? "") || Number(expiry) <= Math.floor(Date.now() / 1000) ||
       !/^[a-f0-9]{64}$/.test(signature ?? "")) return "unavailable";
