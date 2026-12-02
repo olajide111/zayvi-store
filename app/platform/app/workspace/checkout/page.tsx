@@ -1,9 +1,56 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { readSquareQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
+import { getMerchantPreviewSession } from "../../merchant-session";
+import { startSquareSandbox } from "./square-actions";
+import styles from "../../../platform.module.css";
 import MerchantPayments from "../payments/MerchantPayments";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[] }> }) {
-  const { testOrder } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[] }> }) {
+  const { testOrder, squareReturned, squareError, orderId } = await searchParams;
+  const session = await getMerchantPreviewSession();
+  const product = session?.token ? await session.runtime.firstProduct.read(session.token).catch(() => null) : null;
+  if (session?.token && product?.market === "GB") {
+    const quote = await readSquareQuote(session, session.token).catch(() => null);
+    const result = squareReturned === "1"
+      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId).catch(() => "unavailable")
+      : null;
+    const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+    return (
+      <div className={styles.innerPage}>
+        <Link className={styles.textLink} href="/platform/app/workspace/preview">Back to shop</Link>
+        <h1>Checkout<span>.</span></h1>
+        <section className={`${styles.merchantCheckout} ${styles.onboardingChecklist}`}>
+          <h2>UK test checkout</h2>
+          <p>Square sandbox · No real money moves.</p>
+          {squareReturned !== "1" && (quote ? (
+            <ul>
+              <li><strong>{quote.product}</strong><p>{money.format(quote.price / 100)}</p></li>
+              <li><strong>Delivery to {quote.area}</strong><p>{money.format(quote.shipping / 100)}</p></li>
+              <li><strong>Total</strong><p>{money.format(quote.total / 100)}</p></li>
+            </ul>
+          ) : <p><Link href="/platform/app/workspace/delivery">Set up UK delivery</Link> to see the order total.</p>)}
+          {squareReturned === "1" ? (
+            <div role="status">
+              <p>{result === "paid" ? "Square test payment verified." :
+                result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
+                "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
+              <Link className={styles.textLink} href="/platform/app/workspace/preview">Return to store preview</Link>
+            </div>
+          ) : !squareSandboxConfigured() ? <p>Square card testing is unavailable in this deployment.</p> : quote && (
+            <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote))}>
+              <button className={styles.primary}>Pay by card with Square</button>
+            </form>
+          )}
+          {squareError === "quote" && <p role="alert">The order changed. Review the current total before paying.</p>}
+          {squareError === "1" && <p role="alert">Square checkout could not open. Try again shortly.</p>}
+        </section>
+      </div>
+    );
+  }
   return <MerchantPayments testOrder={testOrder} shopper />;
 }

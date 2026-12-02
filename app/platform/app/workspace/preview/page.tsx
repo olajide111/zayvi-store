@@ -33,7 +33,7 @@ export default async function MerchantStorefrontPreview() {
       <PreviewBag
         storeName={store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
-        product={product ? { name: product.name, price: price || product.price, testMarket: product.market === "NG" } : undefined}
+        product={product ? { name: product.name, price: price || product.price } : undefined}
         hero={
           <DefaultStoreHeroFrame
             headingId="merchant-preview-title"

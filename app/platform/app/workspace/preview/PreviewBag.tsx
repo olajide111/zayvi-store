@@ -15,7 +15,7 @@ export default function PreviewBag({ children, hero, storeName, product, marketL
   children: ReactNode;
   hero: ReactNode;
   storeName: string;
-  product?: { name: string; price: string; testMarket: boolean };
+  product?: { name: string; price: string };
   marketLabel?: string;
 }) {
   const [added, setAdded] = useState(false);
@@ -50,14 +50,10 @@ export default function PreviewBag({ children, hero, storeName, product, marketL
           {added && product ? (
             <>
               <p>{product.name} · Qty 1 · {product.price}</p>
-              {product.testMarket ? (
-                <>
-                  <p>Review delivery and the total in test checkout. No real money moves.</p>
-                  <Link className={shop.primary} href={checkout} onClick={() => bag.current?.close()}>
-                    Continue to test checkout
-                  </Link>
-                </>
-              ) : <p>Checkout testing is currently available for Nigeria products.</p>}
+              <p>Review delivery and the total in test checkout. No real money moves.</p>
+              <Link className={shop.primary} href={checkout} onClick={() => bag.current?.close()}>
+                Continue to test checkout
+              </Link>
 
             </>
           ) : <p>Your bag is empty.</p>}

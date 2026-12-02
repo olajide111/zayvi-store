@@ -1,0 +1,116 @@
+import "server-only";
+
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { merchantPreviewOrigin } from "./merchant-preview-connection";
+import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
+
+export function squareSandboxConfigured() {
+  return process.env.VERCEL_ENV === "preview" &&
+    process.env.SQUARE_MODE === "sandbox" &&
+    Boolean(process.env.SQUARE_SANDBOX_ACCESS_TOKEN && process.env.SQUARE_SANDBOX_LOCATION_ID);
+}
+
+export async function readSquareQuote(session: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>, token: string) {
+  const [product, delivery, store] = await Promise.all([
+    session.runtime.firstProduct.read(token), session.runtime.delivery.read(token), session.runtime.readStore(token),
+  ]);
+  if (product?.market !== "GB" || delivery?.market !== "GB" || !delivery.settings || !store) return null;
+  const price = Math.round(Number(product.price) * 100);
+  const shipping = Math.round(Number(delivery.settings.fee) * 100);
+  const total = price + shipping;
+  if (!Number.isSafeInteger(total) || price <= 0 || shipping < 0) return null;
+  return { storeId: store.id, product: product.name, area: delivery.settings.area, price, shipping, total,
+    revision: delivery.settings.revision };
+}
+
+type SquareQuote = NonNullable<Awaited<ReturnType<typeof readSquareQuote>>>;
+
+export function squareQuoteFingerprint(quote: SquareQuote) {
+  return createHash("sha256").update(JSON.stringify(quote)).digest("hex");
+}
+
+export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string) {
+  if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
+  const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
+  const data = await squareRequest("/online-checkout/payment-links", {
+    method: "POST",
+    body: JSON.stringify({
+      idempotency_key: key,
+      quick_pay: {
+        name: "Zayvi test order · " + quote.product,
+        price_money: { amount: quote.total, currency: "GBP" },
+        location_id: process.env.SQUARE_SANDBOX_LOCATION_ID,
+      },
+      checkout_options: { redirect_url: new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin).href },
+    }),
+  });
+  const url = new URL(data.payment_link?.url);
+  if (url.protocol !== "https:" || url.username || url.password || url.port ||
+      url.hostname !== "sandbox.square.link") {
+    throw new Error("Square returned an unexpected checkout URL.");
+  }
+  const orderId = data.payment_link?.order_id;
+  if (!validSquareId(orderId)) throw new Error("Square returned no order reference.");
+  return { url: url.href, orderId };
+}
+
+export const squareCheckoutCookie = "__Secure-zayvi-square-sandbox";
+export const squareCheckoutMaxAge = 2 * 60 * 60;
+
+async function squareRequest(path: string, request?: RequestInit) {
+  if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
+  const response = await fetch("https://connect.squareupsandbox.com/v2" + path, {
+    ...request,
+    headers: {
+      Authorization: `Bearer ${process.env.SQUARE_SANDBOX_ACCESS_TOKEN}`,
+      "Square-Version": "2026-09-16",
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("Square sandbox request failed.");
+  return response.json();
+}
+
+function validSquareId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,192}$/.test(value);
+}
+
+function signCheckout(body: string, sessionToken: string) {
+  return createHmac("sha256", process.env.SQUARE_SANDBOX_ACCESS_TOKEN ?? "")
+    .update(JSON.stringify(["zayvi-square-sandbox-v1", sessionToken, process.env.SQUARE_SANDBOX_LOCATION_ID, body]))
+    .digest();
+}
+
+export function issueSquareCheckout(orderId: string, total: number, sessionToken: string) {
+  const expiry = Math.floor(Date.now() / 1000) + squareCheckoutMaxAge;
+  const body = `${orderId}.${total}.${expiry}`;
+  return body + "." + signCheckout(body, sessionToken).toString("hex");
+}
+
+export async function verifySquareCheckout(cookie: string | undefined, sessionToken: string, returnedOrderId: unknown) {
+  if (!squareSandboxConfigured() || !cookie || cookie.length > 300) return "unavailable";
+  const [orderId, amount, expiry, signature, extra] = cookie.split(".");
+  if (extra !== undefined || !validSquareId(orderId) || orderId !== returnedOrderId ||
+      !/^[1-9]\d{0,11}$/.test(amount ?? "") ||
+      !/^\d{1,12}$/.test(expiry ?? "") || Number(expiry) <= Math.floor(Date.now() / 1000) ||
+      !/^[a-f0-9]{64}$/.test(signature ?? "")) return "unavailable";
+  const expected = signCheckout(`${orderId}.${amount}.${expiry}`, sessionToken);
+  if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) return "unavailable";
+
+  const location = process.env.SQUARE_SANDBOX_LOCATION_ID;
+  const { order } = await squareRequest("/orders/" + encodeURIComponent(orderId));
+  if (order?.id !== orderId || order.location_id !== location ||
+      order.total_money?.currency !== "GBP" || order.total_money?.amount !== Number(amount)) return "unavailable";
+  if (!order.tenders?.length) return "pending";
+  if (!Array.isArray(order.tenders) || order.tenders.length !== 1) return "unavailable";
+  const paymentId = order.tenders[0].payment_id ?? order.tenders[0].id;
+  if (!validSquareId(paymentId)) return "unavailable";
+  const { payment } = await squareRequest("/payments/" + encodeURIComponent(paymentId));
+  if (payment?.id !== paymentId || payment.order_id !== orderId || payment.location_id !== location ||
+      payment.amount_money?.amount !== Number(amount) || payment.amount_money?.currency !== "GBP") return "unavailable";
+  if (payment.status === "COMPLETED" && !payment.refunded_money?.amount) return "paid";
+  if (payment.status === "APPROVED" || payment.status === "PENDING") return "pending";
+  return "unavailable";
+}
