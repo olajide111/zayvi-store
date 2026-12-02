@@ -20,7 +20,7 @@ import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 
-test('Default Store keeps its categories in one Shop menu', () => {
+test('Default Store shares the shop masthead and shows available departments', () => {
  const noop = () => {};
  const renderHeader = (categories: string[]) => renderToStaticMarkup(<Header defaultDesign
   market="NG" categories={categories} cartCount={1} scrolled={false}
@@ -28,12 +28,12 @@ test('Default Store keeps its categories in one Shop menu', () => {
  const single = renderHeader(['Travel']);
  assert.match(single, /Travel/);
  assert.doesNotMatch(single, /Featured/);
- assert.match(single, /aria-label="Cart, 1 item"/);
- assert.doesNotMatch(single, /aria-label="Product categories"/);
+ assert.match(single, /aria-label="Basket, 1 item"/);
+ assert.match(single, /aria-label="Shop departments"/);
  const multiple = renderHeader(['Travel', 'Home']);
  assert.match(multiple, /Travel/);
  assert.match(multiple, /Home/);
- assert.doesNotMatch(multiple, /aria-label="Product categories"/);
+ assert.match(multiple, /aria-label="Shop departments"/);
 });
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
  assert.equal(DEFAULT_STORE_PILOT.name,'Default Store');assert.equal(DEFAULT_STORE_PILOT.version,1);

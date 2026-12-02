@@ -1,7 +1,7 @@
 'use client';
 import DefaultStoreHeroFrame from './DefaultStoreHeroFrame';
 import SizePicker from '../SizePicker';
-import { ShoppingBag } from 'lucide-react';
+import DefaultStoreMasthead from './DefaultStoreMasthead';
 import ThemeIcon from '../themes/ThemeIcon';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
@@ -103,7 +103,7 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
    </article>
   ))}</div>;
  }
- return <main className={s.shop}><div className={s.preview}>DEFAULT STORE · VERSION 1 <span>Design preview · GBP · No live checkout</span></div><header className={s.header}><Link className={s.brand} href={href('home')}>DEFAULT<span>STORE</span></Link><Link href={href('collection')}>Shop all</Link><button ref={bagTrigger} className={s.basketButton} onClick={()=>{setAdded('');setDrawer(true);}} aria-label={ready ? `Basket, ${count} ${count === 1 ? 'item' : 'items'}` : 'Basket, loading'}><ShoppingBag size={16} aria-hidden="true"/> <span>Bag</span><span className={s.bagCount}>{ready?count:'…'}</span></button></header><nav className={s.departments} aria-label="Shop departments">{DEFAULT_STORE_PILOT.departments.map(department=><Link key={department} aria-current={route.department===department?'page':undefined} href={href('collection',department,undefined,filters)}>{department}</Link>)}</nav>{storage&&<p role="alert" className={s.error} style={{padding:'12px 24px'}}>{storage}</p>}
+ return <main className={s.shop}><div className={s.preview}>DEFAULT STORE · VERSION 1 <span>Design preview · GBP · No live checkout</span></div><DefaultStoreMasthead home={href('home')} brand={['DEFAULT','STORE']} shop={<Link href={href('collection')}>Shop all</Link>} bagCount={ready?count:null} onBag={()=>{setAdded('');setDrawer(true);}} bagRef={bagTrigger}/><nav className={s.departments} aria-label="Shop departments">{DEFAULT_STORE_PILOT.departments.map(department=><Link key={department} aria-current={route.department===department?'page':undefined} href={href('collection',department,undefined,filters)}>{department}</Link>)}</nav>{storage&&<p role="alert" className={s.error} style={{padding:'12px 24px'}}>{storage}</p>}
  {route.view==='home'&&<>
  <DefaultStoreHeroFrame
   headingId="default-store-home-title"
@@ -135,8 +135,8 @@ export default function DefaultStoreShop({route}:{route:DefaultStoreRoute}){
  )}
  {added&&<aside hidden={drawer} className={defaultStyles.basketConfirmation} aria-label="Basket update">
    <ThemeIcon name="check"/>
-   <p role="status">{added} added to bag</p>
-   <button type="button" onClick={()=>setDrawer(true)}>View bag</button>
+   <p role="status">Added</p>
+   <button type="button" onClick={()=>setDrawer(true)}>Bag</button>
    <button type="button" aria-label="Dismiss basket update" onClick={()=>setAdded('')}><ThemeIcon name="close"/></button>
  </aside>}
  {drawer&&<div className={s.overlay} onClick={()=>setDrawer(false)}><section ref={dialog} role="dialog" aria-modal="true" aria-label="Your default store basket" tabIndex={-1} className={s.drawer} onClick={event=>event.stopPropagation()}><header><h2>Your basket</h2><button aria-label="Close basket" onClick={()=>setDrawer(false)}>Close <ThemeIcon name="close"/></button></header>{basket()}<div className={s.drawerActions}><Link className={s.primary} href={href('bag',route.department,undefined,filters)} onClick={()=>setDrawer(false)}>Review full basket ({count})</Link><button className={s.secondary} onClick={()=>setDrawer(false)}>Continue shopping</button></div></section></div>}

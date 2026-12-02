@@ -23,6 +23,8 @@ import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
 import defaultStyles from "./default-storefront.module.css";
+import shopLayout from "./pilots/default-store-shop.module.css";
+import { marketDetails } from "@/lib/storefront-market";
 import ThemedShop from "@/components/themes/ThemedShop";
 import { themeCatalogue } from "@/lib/theme-catalogue";
 import type { resolveReleasedTheme } from "@/lib/released-theme";
@@ -134,7 +136,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       animateToBag(product.image, image ?? active, bagButtonRef.current);
       setQv(null);
     }
-    showToast(`${product.name} added to basket`);
+    showToast(defaultDesign ? "Added" : `${product.name} added to basket`);
   };
 
   const categories = ["All", ...new Set(products.map((p) => p.category))];
@@ -149,10 +151,17 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const draft = releasedDesign?.config.draft;
 
   return (
-    <div className={defaultDesign && !releasedDesign ? `${original.root} ${defaultStyles.defaultPalette}` : original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
+    <div className={defaultDesign && !releasedDesign ? `${original.root} ${shopLayout.shop}` : original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
       <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-white ${defaultDesign ? "bg-[#1e2639]" : "bg-[#142e26]"}`}>
-        <span className="py-1">Zayvi Store Preview</span>
-        <MarketSwitcher market={marketCode} settings={marketSettings} />
+        {defaultDesign ? <>
+          <span className="py-1">{marketDetails[marketCode].currency} · Preview</span>
+          {marketSettings.showSwitcher && marketSettings.enabledMarkets.length > 1
+            ? <MarketSwitcher market={marketCode} settings={marketSettings} />
+            : <span className="py-1">Ship to {marketDetails[marketCode].name}</span>}
+        </> : <>
+          <span className="py-1">Zayvi Store Preview</span>
+          <MarketSwitcher market={marketCode} settings={marketSettings} />
+        </>}
       </div>
 
       {releasedDesign && draft ? (
@@ -271,7 +280,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>
         ) : (
           <>
-            <div className={defaultDesign ? `${original.browseGrid} ${defaultStyles.browse}` : original.browseGrid}
+            <div className={defaultDesign ? `${shopLayout.grid} ${defaultStyles.browse}` : original.browseGrid}
               data-single-product={defaultDesign && filtered.length === 1 ? "" : undefined}>
               {[...filtered].sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):0).map((p) => (
                 <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} defaultDesign={defaultDesign} />
@@ -321,7 +330,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           <Check size={18} aria-hidden="true" />
           <p role="status">{toast}</p>
           <button type="button" onClick={() => setCartOpen(true)}>
-            View bag <ArrowRight size={16} aria-hidden="true" />
+            Bag <ArrowRight size={16} aria-hidden="true" />
           </button>
           <button type="button" onClick={() => setToast(null)} aria-label="Dismiss basket update"><X size={18} aria-hidden="true" /></button>
         </aside>
