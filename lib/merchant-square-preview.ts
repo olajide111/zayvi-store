@@ -98,10 +98,16 @@ export function issueSquareCheckout(orderId: string, total: number, sessionToken
   return body + "." + signCheckout(body, sessionToken).toString("hex");
 }
 
-export async function verifySquareCheckout(cookie: string | undefined, sessionToken: string, returnedOrderId: unknown) {
+export async function verifySquareCheckout(
+  cookie: string | undefined,
+  sessionToken: string,
+  returnedOrderId: unknown,
+  { allowMissingOrderId = false } = {},
+) {
   if (!squareSandboxConfigured() || !cookie || cookie.length > 300) return "unavailable";
   const [orderId, amount, expiry, signature, extra] = cookie.split(".");
-  if (extra !== undefined || !validSquareId(orderId) || orderId !== returnedOrderId ||
+  const missingOrderId = allowMissingOrderId && returnedOrderId === undefined;
+  if (extra !== undefined || !validSquareId(orderId) || (!missingOrderId && orderId !== returnedOrderId) ||
       !/^[1-9]\d{0,11}$/.test(amount ?? "") ||
       !/^\d{1,12}$/.test(expiry ?? "") || Number(expiry) <= Math.floor(Date.now() / 1000) ||
       !/^[a-f0-9]{64}$/.test(signature ?? "")) return "unavailable";
