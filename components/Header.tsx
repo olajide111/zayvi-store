@@ -33,7 +33,7 @@ export default function Header({ categories=[],market, cartCount, onCartOpen, on
 
   const item = "block min-h-11 w-full rounded-md px-3 py-2 text-left text-sm font-medium hover:bg-[#edf4ee]";
   const editLabel = defaultDesign ? "Featured" : "The current edit";
-  const showCategoryBar = categories.length > (defaultDesign ? 1 : 0);
+  const showCategoryBar = !defaultDesign && categories.length > 0;
 
   return (
     <nav aria-label="Storefront" className={`sticky top-0 z-[900] border-b border-[#e4eae5] bg-white text-[#172a21]${scrolled ? " shadow-sm" : ""}${defaultDesign ? ` ${styles.navigation}` : ""}`}>
@@ -57,13 +57,13 @@ export default function Header({ categories=[],market, cartCount, onCartOpen, on
             </summary>
             <ul className="absolute top-full left-1/2 z-10 mt-1 w-40 -translate-x-1/2 rounded-xl border border-[#dfe6e1] bg-white p-1.5 shadow-lg">
               <li><button type="button" className={item} onClick={() => select(onShopAll)}>All products</button></li>
-              <li><button type="button" className={item} onClick={() => select(onBestSellers)}>{editLabel}</button></li>
+              {!defaultDesign && <li><button type="button" className={item} onClick={() => select(onBestSellers)}>{editLabel}</button></li>}
               {categories.map((category) => (
                 <li key={category}><button type="button" className={item} onClick={() => select(() => onCategory(category))}>{category}</button></li>
               ))}
             </ul>
           </details>
-          <button type="button" onClick={onBestSellers} className="hidden min-h-11 items-center rounded-md px-2 hover:bg-[#edf4ee] sm:inline-flex">{editLabel}</button>
+          {!defaultDesign && <button type="button" onClick={onBestSellers} className="hidden min-h-11 items-center rounded-md px-2 hover:bg-[#edf4ee] sm:inline-flex">{editLabel}</button>}
           <Link href={contentUrl(market)} className="inline-flex min-h-11 items-center rounded-md px-2 hover:bg-[#edf4ee]">Guides</Link>
         </div>
 

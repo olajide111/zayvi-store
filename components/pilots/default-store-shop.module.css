@@ -221,3 +221,11 @@
 .quickEdits{padding-block:16px}
 @media(max-width:800px){.collectionSection{padding-block:20px 32px}}
 @media(max-width:600px){.collectionSection{padding-block:16px 28px}.collectionSection .collectionHeading{padding-bottom:10px}.collectionSection .collectionHeading h1{font-size:32px}.collectionSection .tools{gap:10px;margin-top:10px}.collectionSection .filters{margin-bottom:12px}.collectionSection .filterChips{margin-bottom:12px}.quickEdits{padding-block:12px}}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer { animation: openBag 220ms cubic-bezier(.2,.7,.25,1) both; }
+}
+@keyframes openBag {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}

@@ -20,17 +20,20 @@ import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 
-test('Default Store keeps a single category in the Shop menu and restores the category row as the catalogue grows', () => {
+test('Default Store keeps its categories in one Shop menu', () => {
  const noop = () => {};
  const renderHeader = (categories: string[]) => renderToStaticMarkup(<Header defaultDesign
   market="NG" categories={categories} cartCount={1} scrolled={false}
   onCartOpen={noop} onSearch={noop} onShopAll={noop} onBestSellers={noop} onCategory={noop}/>);
  const single = renderHeader(['Travel']);
  assert.match(single, /Travel/);
- assert.match(single, /Featured/);
+ assert.doesNotMatch(single, /Featured/);
  assert.match(single, /aria-label="Cart, 1 item"/);
  assert.doesNotMatch(single, /aria-label="Product categories"/);
- assert.match(renderHeader(['Travel', 'Home']), /aria-label="Product categories"/);
+ const multiple = renderHeader(['Travel', 'Home']);
+ assert.match(multiple, /Travel/);
+ assert.match(multiple, /Home/);
+ assert.doesNotMatch(multiple, /aria-label="Product categories"/);
 });
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
  assert.equal(DEFAULT_STORE_PILOT.name,'Default Store');assert.equal(DEFAULT_STORE_PILOT.version,1);
@@ -93,7 +96,7 @@ test('sparse Default Store Preview fills open display slots without adding purch
  assert.equal(collection([], true), '');
 
  const hero = renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={[item]} loading={false} onShopAll={noop} />);
- assert.match(hero, /Sample image/);
+ assert.doesNotMatch(hero, /data-preview-placeholder/);
  assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
 });
 

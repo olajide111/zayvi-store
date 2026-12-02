@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { productPath } from "@/lib/storefront-market";
 import type { StorefrontProduct } from "@/lib/storefront-products";
@@ -23,8 +22,8 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll, on
   return (
     <section className={styles.hero} aria-labelledby="default-storefront-heading">
       <div className={styles.copy}>
-        <h1 id="default-storefront-heading">Find your<br />next <em>favourite.</em></h1>
-        <p>Browse the collection and see what’s available in your market.</p>
+        <h1 id="default-storefront-heading">The everyday<br /><em>edit.</em></h1>
+        <p>Find your next favourite in the Zayvi collection.</p>
         <button type="button" className={styles.primary} onClick={onShopAll}>
           Shop all products <ArrowUpRight size={18} aria-hidden="true" />
         </button>
@@ -47,12 +46,7 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll, on
               </span>
             </Link>
           ))}
-          {featured.length === 1 && (
-            <div className={`${styles.feature} ${styles.sampleFeature}`} data-preview-placeholder>
-              <Image src="/demo-photos/textiles-display.webp" alt="" width={900} height={1350} sizes="(max-width: 640px) 40vw, 20vw" />
-              <span>Sample image</span>
-            </div>
-          )}
+
         </div>
       ) : loading ? <p className={styles.loading} role="status">Loading the current collection…</p> : null}
     </section>

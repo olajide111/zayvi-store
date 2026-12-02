@@ -1,7 +1,7 @@
 "use client";
 
 import original from "./original.module.css";
-import { Search } from "lucide-react";
+import { ArrowRight, Check, Search, X } from "lucide-react";
 import type { StorefrontMarketSettings } from "@/lib/storefront-market";
 import type { SocialLinks } from "@/lib/social-links";
 import type { ContentMarket } from "@/lib/storefront-content";
@@ -50,6 +50,11 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const gridRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const bestRef = useRef<HTMLDivElement>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
 
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 40);
@@ -98,10 +103,13 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2200);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (!defaultDesign) toastTimer.current = setTimeout(() => setToast(null), 2200);
   };
 
-  const scrollToGrid = () => gridRef.current?.scrollIntoView({ behavior: "smooth" });
+  const scrollToGrid = () => gridRef.current?.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
   const scrollToBest = () => bestRef.current?.scrollIntoView({ behavior: "smooth" });
 
   function browseCategory(category: string) {
@@ -118,6 +126,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
   const addToCart = (product: StorefrontProduct, qty = 1, color?: string, size?: string) => {
     basket.addToCart(product, qty, color, size);
+    if (defaultDesign) setQv(null);
     showToast(`${product.name} added to basket`);
   };
 
@@ -171,9 +180,9 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       <Header
         market={marketCode}
         categories={categories.filter(c=>c!=="All")}
-        onBestSellers={scrollToBest}
+        onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
-        onCartOpen={() => setCartOpen(true)}
+        onCartOpen={() => { setToast(null); setCartOpen(true); }}
         onShopAll={() => browseCategory("All")}
         onCategory={browseCategory}
         onSearch={openSearch}
@@ -193,15 +202,15 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         onBestSellers={scrollToBest}
       />}
 
-      <TrustBar market={marketCode} />
+      {!defaultDesign && <>
+        <TrustBar market={marketCode} />
+        <div ref={bestRef} className="scroll-mt-36">
+          <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} />
+        </div>
+        <CategoryGrid onSelect={browseCategory} products={products} />
+      </>}
 
-      <div ref={bestRef} className="scroll-mt-36">
-        <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} defaultDesign={defaultDesign} />
-      </div>
-
-      {(!defaultDesign || categories.length > 2) && <CategoryGrid onSelect={browseCategory} products={products} />}
-
-      <section ref={gridRef} aria-labelledby="catalogue-title" className={`mx-auto max-w-[1280px] scroll-mt-36 px-4 sm:px-6 ${defaultDesign ? "pt-5 pb-7" : "pt-8 pb-16"}`}>
+      <section ref={gridRef} aria-labelledby="catalogue-title" className={`mx-auto max-w-[1280px] scroll-mt-36 px-4 sm:px-6 ${defaultDesign ? defaultStyles.shopCatalogue : "pt-8 pb-16"}`}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
           <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? "All products" : cat}</h2>
           {(!defaultDesign || categories.length > 2 || cat !== "All") && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -249,14 +258,15 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>
         ) : catalogueError ? (
           <div style={{ textAlign: "center", padding: 60, color: "#9a3412" }}>
-            {catalogueError}
+            <p role="status">{catalogueError}</p>
+            <button type="button" className="min-h-11 underline" onClick={() => setCatalogueRetry(value => value + 1)}>Retry catalogue</button>
           </div>
         ) : (
           <>
             <div className={defaultDesign ? `${original.browseGrid} ${defaultStyles.browse}` : original.browseGrid}
               data-single-product={defaultDesign && filtered.length === 1 ? "" : undefined}>
               {[...filtered].sort((a,b)=>sort==="price-low"?a.price-b.price:sort==="price-high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):0).map((p) => (
-                <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} />
+                <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} defaultDesign={defaultDesign} />
               ))}
             </div>
 
@@ -273,6 +283,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         )}
       </section>
 
+      {defaultDesign && <TrustBar market={marketCode} />}
       {defaultDesign ? (
         <DefaultStorefrontCampaign product={products.find(product => product.image)} onShopAll={() => browseCategory("All")} />
       ) : <Newsletter market={marketCode} />}
@@ -283,6 +294,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         cart={basket.cart}
         open={cartOpen}
         onClose={() => setCartOpen(false)}
+        defaultDesign={defaultDesign}
         onQty={basket.updateQty}
         onRemove={basket.removeFromCart}
         onCreateDraftOrder={basket.createPreviewDraftOrder}
@@ -293,10 +305,20 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         marketCode={marketCode}
       />
 
-      <QuickView product={qv} open={!!qv} onClose={() => setQv(null)} onAdd={addToCart} />
+      <QuickView product={qv} open={!!qv} onClose={() => setQv(null)} onAdd={addToCart} defaultDesign={defaultDesign} />
 
 
-      {toast && (
+      {defaultDesign && toast && (
+        <aside hidden={cartOpen || Boolean(qv)} className={defaultStyles.basketConfirmation} aria-label="Basket update">
+          <Check size={18} aria-hidden="true" />
+          <p role="status">{toast}</p>
+          <button type="button" onClick={() => setCartOpen(true)}>
+            View bag <ArrowRight size={16} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss basket update"><X size={18} aria-hidden="true" /></button>
+        </aside>
+      )}
+      {!defaultDesign && toast && (
         <div style={{ position: "fixed", bottom: 28, left: "50%", transform: "translateX(-50%)", background: "#111", color: "#fff", padding: "12px 24px", borderRadius: 40, fontSize: 13, fontWeight: 700, zIndex: 9999, boxShadow: "0 8px 28px rgba(0,0,0,.2)" }}>
           {toast}
         </div>
