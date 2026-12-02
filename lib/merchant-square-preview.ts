@@ -78,7 +78,10 @@ async function squareRequest(path: string, request?: RequestInit) {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new Error("Square sandbox request failed.");
+  if (!response.ok) {
+    console.warn("Square sandbox API request failed", { resource: path.split("/")[1], status: response.status });
+    throw new Error("Square sandbox request failed.");
+  }
   return response.json();
 }
 
@@ -104,28 +107,30 @@ export async function verifySquareCheckout(
   returnedOrderId: unknown,
   { allowMissingOrderId = false } = {},
 ) {
-  if (!squareSandboxConfigured() || !cookie || cookie.length > 300) return "unavailable";
+  if (!squareSandboxConfigured()) return "unconfigured";
+  if (!cookie || cookie.length > 300) return "missing_checkout";
   const [orderId, amount, expiry, signature, extra] = cookie.split(".");
   const missingOrderId = allowMissingOrderId && returnedOrderId === undefined;
   if (extra !== undefined || !validSquareId(orderId) || (!missingOrderId && orderId !== returnedOrderId) ||
       !/^[1-9]\d{0,11}$/.test(amount ?? "") ||
-      !/^\d{1,12}$/.test(expiry ?? "") || Number(expiry) <= Math.floor(Date.now() / 1000) ||
+      !/^\d{1,12}$/.test(expiry ?? "") ||
       !/^[a-f0-9]{64}$/.test(signature ?? "")) return "unavailable";
+  if (Number(expiry) <= Math.floor(Date.now() / 1000)) return "expired_checkout";
   const expected = signCheckout(`${orderId}.${amount}.${expiry}`, sessionToken);
-  if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) return "unavailable";
+  if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) return "checkout_mismatch";
 
   const location = process.env.SQUARE_SANDBOX_LOCATION_ID;
   const { order } = await squareRequest("/orders/" + encodeURIComponent(orderId));
   if (order?.id !== orderId || order.location_id !== location ||
-      order.total_money?.currency !== "GBP" || order.total_money?.amount !== Number(amount)) return "unavailable";
+      order.total_money?.currency !== "GBP" || order.total_money?.amount !== Number(amount)) return "order_mismatch";
   if (!order.tenders?.length) return "pending";
   if (!Array.isArray(order.tenders) || order.tenders.length !== 1) return "unavailable";
   const paymentId = order.tenders[0].payment_id ?? order.tenders[0].id;
   if (!validSquareId(paymentId)) return "unavailable";
   const { payment } = await squareRequest("/payments/" + encodeURIComponent(paymentId));
   if (payment?.id !== paymentId || payment.order_id !== orderId || payment.location_id !== location ||
-      payment.amount_money?.amount !== Number(amount) || payment.amount_money?.currency !== "GBP") return "unavailable";
-  if (payment.status === "COMPLETED" && !payment.refunded_money?.amount) return "paid";
+      payment.amount_money?.amount !== Number(amount) || payment.amount_money?.currency !== "GBP") return "payment_mismatch";
+  if (payment.status === "COMPLETED") return payment.refunded_money?.amount ? "refunded" : "paid";
   if (payment.status === "APPROVED" || payment.status === "PENDING") return "pending";
   return "unavailable";
 }
