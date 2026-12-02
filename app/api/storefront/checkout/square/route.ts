@@ -1,0 +1,43 @@
+import { NextRequest, NextResponse } from "next/server";
+import { callZayviAwsApi } from "@/lib/aws-api";
+import { createSquareSandboxLink, issueSquareCheckout, squareCheckoutCookie, squareCheckoutMaxAge } from "@/lib/merchant-square-preview";
+import { previewBuyerDraftCookie, previewBuyerDraftKey, readPreviewBuyerDraft } from "@/lib/preview-buyer-draft";
+
+export async function POST(request: NextRequest) {
+  const headers = { "cache-control": "no-store" };
+  const key = previewBuyerDraftKey(request, process.env, "GB");
+  const token = request.cookies.get(previewBuyerDraftCookie)?.value;
+  const id = key && token ? readPreviewBuyerDraft(token, key) : null;
+  const body = await request.json().catch(() => null);
+  if (!id || typeof body?.orderNumber !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(body.orderNumber)) {
+    return NextResponse.json({ error: "Open Square from your saved UK bag." }, { status: 404, headers });
+  }
+  try {
+    const result = await callZayviAwsApi("/orders/" + encodeURIComponent(id));
+    const order = result.ok ? result.data as { order?: {
+      id: string; orderNumber: string; total: number | string; currency: string; marketCode: string;
+      source: string; orderStatus: string; paymentStatus: string; deliveryAddress?: { countryCode?: string };
+    } } : null;
+    const draft = order?.order;
+    const amount = Number(draft?.total) * 100;
+    const total = Math.round(amount);
+    if (draft?.id !== id || draft.orderNumber !== body.orderNumber || draft.source !== "preview" ||
+        draft.currency !== "GBP" || draft.marketCode !== "GB" || draft.deliveryAddress?.countryCode !== "GB" ||
+        draft.orderStatus !== "draft" || draft.paymentStatus !== "unpaid" ||
+        !Number.isSafeInteger(total) || total <= 0 || Math.abs(amount - total) > 0.000001) {
+      return NextResponse.json({ error: "This checkout requires an unpaid UK Preview order." }, { status: 409, headers });
+    }
+
+    const payment = await createSquareSandboxLink({
+      storeId: id, product: draft.orderNumber, area: "United Kingdom",
+      price: total, shipping: 0, total, revision: "storefront-draft-v1",
+    }, id, false, draft.orderNumber);
+    const response = NextResponse.json({ checkoutUrl: payment.url }, { headers });
+    response.cookies.set(squareCheckoutCookie, issueSquareCheckout(payment.orderId, total, "buyer:" + draft.orderNumber), {
+      httpOnly: true, secure: true, sameSite: "lax", path: "/checkout/square", maxAge: squareCheckoutMaxAge,
+    });
+    return response;
+  } catch {
+    return NextResponse.json({ error: "Could not open Square test checkout. Try again." }, { status: 503, headers });
+  }
+}

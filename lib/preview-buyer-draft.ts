@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { isMerchantPreviewRequest, merchantPreviewOrigin } from "./merchant-preview-connection";
+import { isMerchantPreviewRequest, merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
 
 export const previewBuyerDraftCookie = "__Secure-zayvi-preview-draft";
 export const previewBuyerDraftMaxAge = 2 * 60 * 60;
@@ -7,13 +7,14 @@ const orderIdPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
 export function previewBuyerDraftKey(
   request: Request,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  market: "NG" | "GB" = "NG"
 ): Buffer | null {
   const key = env.ZAYVI_PREVIEW_BUYER_HANDOFF_KEY;
   if (!key || !/^[a-f0-9]{64}$/i.test(key)) return null;
 
   return env.ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED === "true" &&
-    env.KREDAL_MODE === "test" &&
+    (market === "NG" ? env.KREDAL_MODE === "test" : squareSandboxConfigured(env)) &&
     isMerchantPreviewRequest(request, env) &&
     (request.method !== "POST" || request.headers.get("origin") === merchantPreviewOrigin)
     ? Buffer.from(key, "hex")

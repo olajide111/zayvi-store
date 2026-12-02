@@ -1,14 +1,10 @@
 import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { merchantPreviewOrigin } from "./merchant-preview-connection";
+import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
 import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
 
-export function squareSandboxConfigured() {
-  return process.env.VERCEL_ENV === "preview" &&
-    process.env.SQUARE_MODE === "sandbox" &&
-    Boolean(process.env.SQUARE_SANDBOX_ACCESS_TOKEN && process.env.SQUARE_SANDBOX_LOCATION_ID);
-}
+export { squareSandboxConfigured } from "./merchant-preview-connection";
 
 export async function readSquareQuote(session: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>, token: string) {
   const [product, delivery, store] = await Promise.all([
@@ -36,11 +32,15 @@ export function squareQuoteFingerprint(quote: SquareQuote) {
   return createHash("sha256").update(JSON.stringify(quote)).digest("hex");
 }
 
-export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean) {
+export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean, buyerOrderNumber?: string) {
   if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
   if (sample) callback.searchParams.set("market", "GB");
+  if (buyerOrderNumber) {
+    callback.pathname = "/checkout/square";
+    callback.search = new URLSearchParams({ order: buyerOrderNumber }).toString();
+  }
   const data = await squareRequest("/online-checkout/payment-links", {
     method: "POST",
     body: JSON.stringify({
