@@ -6,7 +6,7 @@ import shop from "@/components/pilots/default-store-shop.module.css";
 
 import styles from "./preview-bag.module.css";
 
-const payments = "/platform/app/workspace/payments#test-checkout";
+const checkout = "/platform/app/workspace/checkout";
 
 export default function PreviewBag({ children, name, price, testMarket }: {
   children: ReactNode;
@@ -38,7 +38,7 @@ export default function PreviewBag({ children, name, price, testMarket }: {
               {testMarket ? (
                 <>
                   <p>Review delivery and the total in test checkout. No real money moves.</p>
-                  <Link className={shop.primary} href={payments} onClick={() => bag.current?.close()}>
+                  <Link className={shop.primary} href={checkout} onClick={() => bag.current?.close()}>
                     Continue to test checkout
                   </Link>
                 </>
