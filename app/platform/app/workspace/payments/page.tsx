@@ -95,10 +95,10 @@ export default async function MerchantPaymentsPage({ searchParams }: { searchPar
                   <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
                   {payment.status === "pending" && payment.checkoutUrl && (
                     <>
-                      <a className={styles.textLink} href={payment.checkoutUrl} target="_blank" rel="noreferrer">
-                        Open Kredal test checkout (opens in a new tab)
+                      <a className={styles.textLink} href={payment.checkoutUrl}>
+                        Resume Kredal test checkout
                       </a>
-                      <p>Complete the simulation in Kredal Pay. If you return to this tab, select Check payment status.</p>
+                      <p>Complete the simulation in Kredal Pay. If the result stays pending after you return, select Check payment status.</p>
                     </>
                   )}
                   {payment.status === "paid" && (

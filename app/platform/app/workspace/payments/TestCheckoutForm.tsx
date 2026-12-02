@@ -10,8 +10,8 @@ type CheckoutFormProps = { secondary?: boolean; verifyOnReturn?: boolean } & (
 );
 
 const labels = {
-  start: ["Create test checkout", "Creating checkout…"],
-  restart: ["Run another test", "Creating checkout…"],
+  start: ["Pay with Kredal (test)", "Opening Kredal…"],
+  restart: ["Run another test", "Opening Kredal…"],
   verify: ["Check payment status", "Verifying payment…"],
 } as const;
 
