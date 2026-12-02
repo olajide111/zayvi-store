@@ -10,6 +10,12 @@ import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 const paymentsPath = "/platform/app/workspace/payments";
+const checkoutPath = "/platform/app/workspace/checkout";
+
+function refreshPaymentPages() {
+  revalidatePath(paymentsPath);
+  revalidatePath(checkoutPath);
+}
 
 export async function updateTestConnection(_state: { error?: string }, form: FormData): Promise<{ error?: string }> {
   const session = await getMerchantPreviewSession();
@@ -85,7 +91,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       let current = order.payment;
       if (!current) {
-        const callback = new URL(paymentsPath, merchantPreviewOrigin);
+        const callback = new URL(checkoutPath, merchantPreviewOrigin);
         callback.searchParams.set("testOrder", order.reference);
         const provider = await createKredalPayment({
           connectionId: order.connectionId,
@@ -102,7 +108,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
         const saved = await checkout.save(session.token, payment);
         current = saved.order?.payment ?? null;
       }
-      revalidatePath(paymentsPath);
+      refreshPaymentPages();
       if (!current || current.status !== "pending" || !checkoutUrlIsValid(current.checkoutUrl)) {
         return { message: "Review the status shown for your test order." };
       }
@@ -114,7 +120,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
       const verified = acceptKredalTestPayment(order, provider);
       if (!verified) throw new Error("Kredal payment verification did not match the test order.");
       const saved = await checkout.save(session.token, verified);
-      revalidatePath(paymentsPath);
+      refreshPaymentPages();
       return {
         message: saved.order?.payment?.status === "pending"
           ? "Kredal still shows this test payment as pending. Complete the simulation in Kredal and check again."
@@ -123,7 +129,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     }
   } catch {
     console.warn(intent === "verify" ? "merchant_test_payment_unconfirmed" : "merchant_test_checkout_unconfirmed");
-    if (intent === "restart") revalidatePath(paymentsPath);
+    if (intent === "restart") refreshPaymentPages();
     return {
       error: intent !== "verify"
         ? "We couldn’t open the Kredal test checkout. Try again to continue the same test order."
