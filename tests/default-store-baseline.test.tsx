@@ -15,22 +15,41 @@ import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
 import DefaultStorefrontCampaign from '../components/DefaultStorefrontCampaign';
 import Storefront from '../components/Storefront';
 import Header from '../components/Header';
+import MarketSwitcher from '../components/MarketSwitcher';
+import {selectStorefrontMarket,type StorefrontMarketSettings} from '../lib/storefront-market';
 import type {StorefrontProduct} from '../lib/storefront-products';
 import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 
-test('Default Store keeps a single category in the Shop menu and restores the category row as the catalogue grows', () => {
+test('Default Store shares the shop masthead and shows available departments', () => {
  const noop = () => {};
  const renderHeader = (categories: string[]) => renderToStaticMarkup(<Header defaultDesign
   market="NG" categories={categories} cartCount={1} scrolled={false}
   onCartOpen={noop} onSearch={noop} onShopAll={noop} onBestSellers={noop} onCategory={noop}/>);
  const single = renderHeader(['Travel']);
  assert.match(single, /Travel/);
- assert.match(single, /Featured/);
- assert.match(single, /aria-label="Cart, 1 item"/);
- assert.doesNotMatch(single, /aria-label="Product categories"/);
- assert.match(renderHeader(['Travel', 'Home']), /aria-label="Product categories"/);
+ assert.doesNotMatch(single, /Featured/);
+ assert.match(single, /aria-label="Basket, 1 item"/);
+ assert.match(single, /aria-label="Shop departments"/);
+ const multiple = renderHeader(['Travel', 'Home']);
+ assert.match(multiple, /Travel/);
+ assert.match(multiple, /Home/);
+ assert.match(multiple, /aria-label="Shop departments"/);
+});
+test('the Default Store shows the country control beside the bag and only offers enabled markets', () => {
+ const settings: StorefrontMarketSettings = {enabledMarkets:['GB','NG'], defaultMarket:'GB', showSwitcher:true};
+ const markup = renderToStaticMarkup(<Storefront marketCode="NG" marketSettings={settings} socialLinks={{}} defaultDesign/>);
+ assert.match(markup, /Ship to Nigeria\. Change country/);
+ assert.match(markup, /<button[^>]*value="GB"[^>]*name="market"/);
+ assert.ok(markup.indexOf('Change country') < markup.indexOf('Basket, 0 items'));
+ assert.doesNotMatch(markup, /<button[^>]*value="NG"[^>]*name="market"/);
+ const single = renderToStaticMarkup(<MarketSwitcher market="NG" settings={{...settings, enabledMarkets:['NG'], defaultMarket:'NG'}} compact/>);
+ assert.match(single, /Ships to Nigeria/);
+ assert.doesNotMatch(single, /change-market/);
+ assert.equal(selectStorefrontMarket(settings, 'NG', 'GB'), 'NG');
+ assert.equal(selectStorefrontMarket(settings, undefined, 'NG'), 'NG');
+ assert.equal(selectStorefrontMarket(settings, undefined, 'US'), 'GB');
 });
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
  assert.equal(DEFAULT_STORE_PILOT.name,'Default Store');assert.equal(DEFAULT_STORE_PILOT.version,1);
@@ -60,7 +79,7 @@ test('the dashboard opens Default Store and both design routes exist independent
 });
 
 test('admin storefront shortcuts use the same customer Preview across desktop and mobile', () => {
- assert.equal(customerPreview.href, 'https://preview.zayvi.store/');
+ assert.equal(customerPreview.href, '/');
  for (const file of ['components/admin/AdminWorkspace.tsx','components/admin/AdminMobileNav.tsx','app/admin/themes/releases/page.tsx']) {
   const markup = readFileSync(file, 'utf8');
   assert.match(markup, /href=\{customerPreview\.href\}/);
@@ -92,9 +111,9 @@ test('sparse Default Store Preview fills open display slots without adding purch
  assert.doesNotMatch(collection([item], false), /data-preview-placeholder/);
  assert.equal(collection([], true), '');
 
- const hero = renderToStaticMarkup(<DefaultStorefrontHero products={[item]} loading={false} onShopAll={noop} />);
- assert.match(hero, /Sample image/);
- assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
+ const hero = renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={[item]} loading={false} onShopAll={noop} />);
+ assert.doesNotMatch(hero, /data-preview-placeholder/);
+ assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
 });
 
 test('store setup starts at Default Store and preserves a saved choice outside the recommended industry', () => {
@@ -118,14 +137,14 @@ test('the customer Default Store uses the blue campaign and dark footer while ke
   socialLinks:{facebook:'https://www.facebook.com/zayvi'}};
  const defaultShop = renderToStaticMarkup(<Storefront {...props} defaultDesign/>);
  assert.match(defaultShop, /Less standing still/);
- assert.match(defaultShop, /<footer class="darkFooter"/);
+ assert.match(defaultShop, /<footer class="footer"/);
  assert.match(defaultShop, /Returns Policy/);
  assert.match(defaultShop, /market=NG/);
  assert.match(defaultShop, /facebook.com\/zayvi/);
  assert.doesNotMatch(defaultShop, /Good questions/);
  const originalShop = renderToStaticMarkup(<Storefront {...props}/>);
  assert.match(originalShop, /Good questions/);
- assert.doesNotMatch(originalShop, /darkFooter|Less standing still/);
+ assert.doesNotMatch(originalShop, /Less standing still/);
 
  const campaign = renderToStaticMarkup(<DefaultStorefrontCampaign
   product={{id:'actual-product',name:'Travel Bottle',image:'/travel.webp',marketCode:'NG'}} onShopAll={()=>{}}/>);

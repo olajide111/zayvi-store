@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import SizePicker from "@/components/SizePicker";
 import ProductGallery from "@/components/ProductGallery";
 import CartDrawer from "@/components/CartDrawer";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
@@ -149,29 +150,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           )}
 
           {product.sizes.length > 0 && (
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Size</div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {product.sizes.map((size, index) => (
-                  <button
-                    key={size}
-                    aria-pressed={sizeIdx === index}
-                    onClick={() => { setSizeIdx(index); setAdded(false); }}
-                    style={{
-                      padding: "8px 16px",
-                      borderRadius: 8,
-                      border: sizeIdx === index ? `2px solid ${STORE_COLOR}` : "1px solid #ddd",
-                      background: sizeIdx === index ? "#f0fdf4" : "#fff",
-                      fontWeight: 600,
-                      fontSize: 13,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => { setSizeIdx(index); setAdded(false); }} />
           )}
 
           <div style={{ display: "flex", gap: 12, marginBottom: 28, alignItems: "center" }}>

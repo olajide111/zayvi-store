@@ -1,5 +1,6 @@
 "use client";
 
+import defaultStyles from "./default-storefront.module.css";
 import PreviewKredalButton from "@/components/PreviewKredalButton";
 import {useModalDialog} from "@/hooks/useModalDialog";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -46,6 +47,7 @@ export function DraftReceiptItems({ items }: { items: DraftReceiptItem[] }) {
 type Props = {
   cart: CartItem[];
   open: boolean;
+  defaultDesign?: boolean;
   onClose: () => void;
   onQty: (id: string, color: string | undefined, size: string | undefined, d: number) => void;
   onRemove: (id: string, color: string | undefined, size: string | undefined) => void;
@@ -60,6 +62,7 @@ type Props = {
 export default function CartDrawer({
   cart,
   open,
+  defaultDesign = false,
   onClose,
   onQty,
   onRemove,
@@ -142,6 +145,7 @@ export default function CartDrawer({
   return (
     <>
       <div
+        className={defaultDesign ? defaultStyles.bagMotion : undefined}
         onClick={onClose}
         style={{
           position: "fixed",
@@ -153,7 +157,7 @@ export default function CartDrawer({
           transition: "opacity .3s",
         }}
       />
-      <div ref={dialog} role="dialog" aria-modal={open?true:undefined} aria-label="Your shopping cart" aria-hidden={!open} inert={!open} tabIndex={-1}
+      <div ref={dialog} role="dialog" aria-modal={open?true:undefined} aria-label={defaultDesign ? "Your shopping bag" : "Your shopping cart"} className={defaultDesign ? defaultStyles.bagMotion : undefined} aria-hidden={!open} inert={!open} tabIndex={-1}
         style={{
           position: "fixed",
           top: 0,
@@ -172,7 +176,7 @@ export default function CartDrawer({
       >
         <div style={{ padding: "20px 24px", borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#111" }}>Your Cart</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: "#111" }}>{defaultDesign ? "Your bag" : "Your Cart"}</div>
             <div style={{ fontSize: 12, color: "#aaa", marginTop: 2 }}>
               {cnt} item{cnt !== 1 ? "s" : ""}
             </div>

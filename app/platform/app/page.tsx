@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
-import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
+import { MERCHANT_SIGN_IN_START } from "@/lib/owner-auth-http";
+import { getMerchantPreviewSession } from "./merchant-session";
+import MerchantAccountAction from "./onboarding/MerchantAccountAction";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -13,20 +13,26 @@ export const metadata: Metadata = {
 };
 
 export default async function MerchantEntry() {
-  const previewAccess = Boolean(getMerchantPreviewRuntime()) &&
-    (await headers()).get("host") === new URL(merchantPreviewOrigin).host;
+  const session = await getMerchantPreviewSession();
+  const previewAccess = Boolean(session);
   return (
     <div className={styles.innerPage}>
       <section className={styles.merchantHero} aria-labelledby="merchant-app-title">
         <div className={styles.merchantHeroCopy}>
           <p className={styles.kicker}>Merchant app</p>
           <h1 id="merchant-app-title">Manage your Zayvi shop<span>.</span></h1>
-          <p className={styles.lead}>Set up your storefront and manage orders, stock and sales from your dashboard.</p>
+          <p className={styles.lead}>Create a merchant account or sign in to continue setting up your store.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "/admin"}>
-              {previewAccess ? "Open merchant Preview" : "Sign in to dashboard"} <ArrowRight size={17} aria-hidden />
-            </Link>
-            <Link className={styles.textLink} href="#pilot-access">New to Zayvi?</Link>
+            {session?.token ? (
+              <Link className={styles.primary} href="/platform/app/workspace">Open your workspace <ArrowRight size={17} aria-hidden /></Link>
+            ) : previewAccess ? (
+              <>
+                <MerchantAccountAction action={MERCHANT_SIGN_IN_START} label="Sign in" pendingLabel="Opening sign-in…" primary />
+                <Link className={styles.textLink} href="/platform/app/onboarding">Create an account</Link>
+              </>
+            ) : (
+              <Link className={styles.primary} href="#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
+            )}
           </div>
         </div>
         <div className={styles.merchantHeroPhoto}>
@@ -47,14 +53,14 @@ export default async function MerchantEntry() {
       </div>
       <section id="store-setup" className={styles.innerSection}>
         <h2>Set up your store</h2>
-        <p>Use the dashboard to save your business details and open the launch checklist.</p>
+        <p>After signing in, you can add your first product and set up delivery and test payments in your merchant workspace.</p>
         <ol className={styles.steps}>
           <li><h3>Describe your business</h3><p>Enter your store name, what you sell and the style you want for your shop.</p></li>
           <li><h3>Prepare your storefront</h3><p>Review your theme, catalogue, selling markets and delivery options.</p></li>
           <li><h3>Review a test order</h3><p>Check the merchant workflow through fulfilment and sales reporting.</p></li>
         </ol>
         <div className={styles.actions}>
-          <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "/admin?next=setup"}>Open store setup <ArrowRight size={17} aria-hidden /></Link>
+          <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "#pilot-access"}>Open store setup <ArrowRight size={17} aria-hidden /></Link>
         </div>
       </section>
     </div>

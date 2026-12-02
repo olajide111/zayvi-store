@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { createAdminSession, isAdminSessionCookieValid } from "../lib/admin-auth";
 import {
   decideMarketPublication,
 } from "../lib/market-publication-policy";
@@ -337,5 +338,30 @@ test("vendor session accepts valid signed state and rejects tampering and expiry
     } else {
       process.env.ZAYVI_UPLOAD_SECRET = previousSecret;
     }
+  }
+});
+
+test("admin session validation fails closed and rotation invalidates existing sessions", () => {
+  const oldPassword = process.env.ZAYVI_ADMIN_PASSWORD;
+  const oldSecret = process.env.ZAYVI_UPLOAD_SECRET;
+  try {
+    process.env.ZAYVI_ADMIN_PASSWORD = "test-admin-password";
+    process.env.ZAYVI_UPLOAD_SECRET = "test-signing-key";
+    const session = createAdminSession();
+    assert.ok(session);
+    assert.equal(isAdminSessionCookieValid(session), true);
+    assert.equal(isAdminSessionCookieValid(session + ".extra"), false);
+    const vendor = createVendorSession({ accountId: "vendor", supplierId: "supplier", role: "owner", email: "vendor@example.test" });
+    assert.equal(isAdminSessionCookieValid(vendor), false);
+    process.env.ZAYVI_ADMIN_PASSWORD = "rotated-test-admin-password";
+    assert.equal(isAdminSessionCookieValid(session), false);
+    delete process.env.ZAYVI_UPLOAD_SECRET;
+    assert.equal(isAdminSessionCookieValid(session), false);
+    assert.equal(createAdminSession(), null);
+  } finally {
+    if (oldPassword === undefined) delete process.env.ZAYVI_ADMIN_PASSWORD;
+    else process.env.ZAYVI_ADMIN_PASSWORD = oldPassword;
+    if (oldSecret === undefined) delete process.env.ZAYVI_UPLOAD_SECRET;
+    else process.env.ZAYVI_UPLOAD_SECRET = oldSecret;
   }
 });

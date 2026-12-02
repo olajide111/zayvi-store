@@ -1,0 +1,16 @@
+.picker.picker { border: 0; min-width: 0; padding: 0; margin: 0 0 18px; }
+.picker.picker legend { font-size: 1rem; font-weight: 700; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; min-height: 36px; color: #515d72; font-size: .8125rem; }
+.meta a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.tile { position: relative; max-width: 100%; }
+.tile input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.tile > span { min-width: 56px; min-height: 48px; padding: 8px 12px; border-radius: 9px; border: 1px solid #b8c0d0; background: white; color: #19243b; font-size: .875rem; font-weight: 650; display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; }
+.tile:hover > span { border-color: #4057a5; }
+.tile input:checked + span { border-color: #253b94; background: #e9edfb; box-shadow: inset 0 0 0 1px #253b94; color: #1d307d; }
+.tile input:focus-visible + span { outline: 3px solid #a14c17; outline-offset: 3px; }
+.check { display: none; flex-shrink: 0; }
+.tile input:checked + span .check { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .tile > span { transition: background-color 150ms ease, border-color 150ms ease; }
+}

@@ -1,26 +1,35 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { updateTestCheckout } from "./actions";
 import styles from "../../../platform.module.css";
 
-type CheckoutFormProps = { secondary?: boolean } & (
+type CheckoutFormProps = { secondary?: boolean; verifyOnReturn?: boolean } & (
   { intent: "start" | "verify"; previousReference?: never }
   | { intent: "restart"; previousReference: string }
 );
 
 const labels = {
-  start: ["Create test checkout", "Creating checkout…"],
-  restart: ["Run another test", "Creating checkout…"],
-  verify: ["Verify test payment", "Verifying payment…"],
+  start: ["Pay with Kredal (test)", "Opening Kredal…"],
+  restart: ["Run another test", "Opening Kredal…"],
+  verify: ["Check payment status", "Verifying payment…"],
 } as const;
 
-export default function TestCheckoutForm({ intent, previousReference, secondary }: CheckoutFormProps) {
+export default function TestCheckoutForm({ intent, previousReference, secondary, verifyOnReturn }: CheckoutFormProps) {
   const [state, submit, pending] = useActionState(updateTestCheckout, {});
   const [label, pendingLabel] = labels[intent];
 
+  const form = useRef<HTMLFormElement>(null);
+  const checkedOnReturn = useRef(false);
+
+  useEffect(() => {
+    if (intent !== "verify" || !verifyOnReturn || checkedOnReturn.current || !form.current) return;
+    checkedOnReturn.current = true;
+    form.current.requestSubmit();
+  }, [intent, verifyOnReturn]);
+
   return (
-    <form action={submit} aria-busy={pending}>
+    <form ref={form} action={submit} aria-busy={pending}>
       <input type="hidden" name="intent" value={intent} />
       {previousReference && <input type="hidden" name="previousReference" value={previousReference} />}
       <button className={secondary ? styles.testCheckoutSecondary : styles.primary} type="submit" disabled={pending}>{pending ? pendingLabel : label}</button>

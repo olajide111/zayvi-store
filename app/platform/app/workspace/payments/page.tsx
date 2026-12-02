@@ -20,7 +20,7 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPaymentsPage() {
+export default async function MerchantPaymentsPage({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[] }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -34,11 +34,16 @@ export default async function MerchantPaymentsPage() {
   const quote = checkout?.quote;
   const order = checkout?.order;
   const payment = order?.payment;
+  const { testOrder } = await searchParams;
+  const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
   return (
     <div className={styles.innerPage}>
-      <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+      <nav aria-label="Store setup" className={styles.actions}>
+        <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+        <Link href="/platform/app/workspace/preview" className={styles.textLink}>Return to store preview</Link>
+      </nav>
       <h1>Payments<span>.</span></h1>
       <div className={styles.onboardingGrid}>
         <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
@@ -62,8 +67,8 @@ export default async function MerchantPaymentsPage() {
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>
-        <section className={styles.onboardingChecklist} aria-labelledby="test-checkout">
-          <h2 id="test-checkout">Test checkout</h2>
+        <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
+          <h2 id="test-checkout-heading">Test checkout</h2>
           {!setup ? (
             <p role="status">Test checkout is currently unavailable.</p>
           ) : !setup.ready ? (
@@ -90,17 +95,26 @@ export default async function MerchantPaymentsPage() {
                   <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
                   {payment.status === "pending" && payment.checkoutUrl && (
                     <>
-                      <a className={styles.textLink} href={payment.checkoutUrl} target="_blank" rel="noreferrer">
-                        Open Kredal test checkout (opens in a new tab)
+                      <a className={styles.textLink} href={payment.checkoutUrl}>
+                        Resume Kredal test checkout
                       </a>
-                      <p>Complete the simulation in Kredal Pay, then return here to see the result.</p>
+                      <p>Complete the simulation in Kredal Pay. If the result stays pending after you return, select Check payment status.</p>
+                    </>
+                  )}
+                  {payment.status === "paid" && (
+                    <>
+                      <p>This test order is complete. Your store is still in setup.</p>
+                      <div className={styles.actions}>
+                        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
+                        <Link className={styles.textLink} href="/platform/app/workspace">Continue store setup</Link>
+                      </div>
                     </>
                   )}
                   <div className={styles.testCheckoutActions}>
                     {payment.status !== "pending" && (
                       <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} />
                     )}
-                    <TestCheckoutForm key="verify" intent="verify" secondary={payment.status !== "pending"} />
+                    <TestCheckoutForm key="verify" intent="verify" verifyOnReturn={verifyOnReturn} secondary={payment.status !== "pending"} />
                   </div>
                 </>
               ) : <TestCheckoutForm key="start" intent="start" />}

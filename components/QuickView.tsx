@@ -4,6 +4,8 @@ import {useModalDialog} from "@/hooks/useModalDialog";
 import { useState, useEffect,useId } from "react";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
+import styles from "./default-storefront.module.css";
+import SizePicker from "./SizePicker";
 import ProductGallery from "./ProductGallery";
 import { productPath } from "@/lib/storefront-market";
 
@@ -12,11 +14,12 @@ const STORE_COLOR = "#215241";
 type Props = {
   product: StorefrontProduct | null;
   open: boolean;
+  defaultDesign?: boolean;
   onClose: () => void;
   onAdd: (p: StorefrontProduct, qty: number, color?: string, size?: string) => void;
 };
 
-export default function QuickView({ product, open, onClose, onAdd }: Props) {
+export default function QuickView({ product, open, onClose, onAdd, defaultDesign = false }: Props) {
   const dialog=useModalDialog(open && !!product,onClose),titleId=useId();
   const [qty, setQty] = useState(1);
   const [col, setCol] = useState(0);
@@ -36,6 +39,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
 
   const handleAdd = () => {
     onAdd(product, Math.min(20, qty), product.colors[col]?.name, product.sizes[sizeIdx]);
+    if (defaultDesign) return;
     setAdded(true);
     setTimeout(() => setAdded(false), 1800);
   };
@@ -43,6 +47,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
   return (
     <>
       <div
+        className={defaultDesign ? styles.shade : undefined}
         onClick={onClose}
         style={{
           position: "fixed",
@@ -67,7 +72,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
           pointerEvents: open ? "all" : "none",
         }}
       >
-        <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="z-original-quick-view"
+        <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`z-original-quick-view${defaultDesign ? ` ${styles.quickPanel}` : ""}`}
           style={{
             background: "#fff",
             borderRadius: 20,
@@ -106,7 +111,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
               ✕
             </button>
             <h2 id={titleId} style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>{product.name}</h2>
-            <p style={{ fontSize: 12, color: "#777", marginBottom: 12 }}>Preview catalogue · Not yet available to purchase</p>
+            {!defaultDesign && <p style={{ fontSize: 12, color: "#777", marginBottom: 12 }}>Preview catalogue · Not yet available to purchase</p>}
             <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 16 }}>{product.desc}</p>
 
             {product.colors.length > 0 && (
@@ -135,28 +140,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
             )}
 
             {product.sizes.length > 0 && (
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Size</div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {product.sizes.map((size, i) => (
-                    <button
-                      key={size}
-                      onClick={() => setSizeIdx(i)}
-                      style={{
-                        padding: "7px 12px",
-                        borderRadius: 8,
-                        border: sizeIdx === i ? "2px solid #17251e" : "1px solid #ddd",
-                        background: sizeIdx === i ? "#f0fdf4" : "#fff",
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => setSizeIdx(index)} />
             )}
 
             <div style={{ display: "flex", gap: 10, marginTop: "auto" }}>
