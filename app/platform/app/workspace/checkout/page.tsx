@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { readSquareQuote, squareSandboxConfigured } from "@/lib/merchant-square-preview";
+import { readSquareQuote, squareSandboxConfigured, squareCheckoutCookie, verifySquareCheckout } from "@/lib/merchant-square-preview";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
@@ -14,6 +15,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const product = session?.token ? await session.runtime.firstProduct.read(session.token).catch(() => null) : null;
   if (session?.token && product?.market === "GB") {
     const quote = await readSquareQuote(session, session.token).catch(() => null);
+    const result = squareReturned === "1"
+      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token).catch(() => "unavailable")
+      : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
       <div className={styles.innerPage}>
@@ -22,15 +26,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         <section className={`${styles.merchantCheckout} ${styles.onboardingChecklist}`}>
           <h2>UK test checkout</h2>
           <p>Square sandbox · No real money moves.</p>
-          {quote ? (
+          {squareReturned !== "1" && (quote ? (
             <ul>
               <li><strong>{quote.product}</strong><p>{money.format(quote.price / 100)}</p></li>
               <li><strong>Delivery to {quote.area}</strong><p>{money.format(quote.shipping / 100)}</p></li>
               <li><strong>Total</strong><p>{money.format(quote.total / 100)}</p></li>
             </ul>
-          ) : <p><Link href="/platform/app/workspace/delivery">Set up UK delivery</Link> to see the order total.</p>}
+          ) : <p><Link href="/platform/app/workspace/delivery">Set up UK delivery</Link> to see the order total.</p>)}
           {squareReturned === "1" ? (
-            <p role="status">You returned from Square. Check the Square sandbox dashboard for the payment result.</p>
+            <div role="status">
+              <p>{result === "paid" ? "Square test payment verified." :
+                result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
+                "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
+              <Link className={styles.textLink} href="/platform/app/workspace/preview">Return to store preview</Link>
+            </div>
           ) : !squareSandboxConfigured() ? <p>Square card testing is unavailable in this deployment.</p> : quote && (
             <form action={startSquareSandbox}>
               <button className={styles.primary}>Pay by card with Square</button>
