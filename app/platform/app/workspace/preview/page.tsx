@@ -25,36 +25,36 @@ export default async function MerchantStorefrontPreview() {
   }).format(Number(product.price));
 
   return (
-    <div className={shop.shop}>
-      <div className={shop.preview}>Private storefront preview · Test mode</div>
-      <header className={shop.header}>
-        <span className={shop.brand}>{store.name}</span>
-        <Link className={shop.textLink} href="/platform/app/workspace">Back to setup</Link>
-      </header>
-      <DefaultStoreHeroFrame
-        headingId="merchant-preview-title"
-        intro={`Welcome to ${store.name}.`}
-        actions={<a className={shop.primary} href="#merchant-preview-collection">View collection</a>}
-        collection={null}
-      />
-      <section id="merchant-preview-collection" className={`${shop.section} ${shop.homeProducts}`} aria-labelledby="merchant-preview-products">
-        <div className={shop.sectionHeading}><h2 id="merchant-preview-products">The current collection.</h2>{market && <span>{market.name} · {market.currency}</span>}</div>
+    <div id="merchant-preview-top" className={shop.shop}>
+      <div className={shop.preview}>
+        Private storefront preview · Test mode{" · "}
+        <Link href="/platform/app/workspace">Back to setup</Link>
+      </div>
+      <PreviewBag
+        storeName={store.name}
+        marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
+        product={product ? { name: product.name, price: price || product.price, testMarket: product.market === "NG" } : undefined}
+        hero={
+          <DefaultStoreHeroFrame
+            headingId="merchant-preview-title"
+            intro={`Welcome to ${store.name}.`}
+            actions={<a className={shop.primary} href="#merchant-preview-collection">View collection</a>}
+            collection={null}
+          />
+        }
+      >
         {product ? (
-          <div className={shop.grid}>
-            <article className={shop.card}>
-              <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
-              <PreviewBag name={product.name} price={price || product.price} testMarket={product.market === "NG"}>
-                <p className={shop.cardCategory}>{product.industry}</p>
-                <h3 className={shop.cardTitle}>{product.name}</h3>
-                <p className={shop.cardPrice}>{price}</p>
-                {product.description && <p>{product.description}</p>}
-              </PreviewBag>
-            </article>
-          </div>
+          <>
+            <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
+            <p className={shop.cardCategory}>{product.industry}</p>
+            <h3 className={shop.cardTitle}>{product.name}</h3>
+            <p className={shop.cardPrice}>{price}</p>
+            {product.description && <p>{product.description}</p>}
+          </>
         ) : (
           <p role="status">{product === null ? "Add your first product to see it here." : "Your catalogue is temporarily unavailable. Try again shortly."}</p>
         )}
-      </section>
+      </PreviewBag>
     </div>
   );
 }
