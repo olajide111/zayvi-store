@@ -12,7 +12,7 @@ import type {createStoreDatabaseAdapters,StoreDatabaseClient} from './store-data
 import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
 import {parseMerchantFirstProduct,type MerchantFirstProduct} from './merchant-first-product';
-import {createFirstMerchantProduct,readFirstMerchantProduct} from './merchant-first-product-db';
+import {createFirstMerchantProduct,readFirstMerchantProduct,listMerchantProductDrafts} from './merchant-first-product-db';
 import {parseDeliveryUpdate,parseMerchantDelivery,type DeliveryUpdate} from './merchant-delivery';
 import {readMerchantDelivery,saveMerchantDelivery} from './merchant-delivery-db';
 import type {TenantMembershipDirectory} from './tenant-access';
@@ -21,7 +21,7 @@ export type OwnerSummaryRequest={version:1;operation:'owner.store.summary';proof
 export type MerchantSummaryRequest={version:1;operation:'merchant.store.summary';proof:string};
 type MerchantSummaryConfig=Pick<OwnerLifecycleConfig,'deployment'|'providerIssuer'>;
 export class OwnerOperationUnavailable extends Error{constructor(){super('Owner store operation is unavailable.');this.name='OwnerOperationUnavailable';}}
-export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create';proof:string};
+export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.drafts.list'|'merchant.product.drafts.create';proof:string};
 export type MerchantDeliveryRequest={version:1;operation:'merchant.delivery.read'|'merchant.delivery.save';proof:string};
 type DeliveryOperation=MerchantDeliveryRequest['operation'];
 type ProductOperation=MerchantProductRequest['operation'];
@@ -34,6 +34,8 @@ const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:o
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
 const productReadProtocol={operation:'merchant.product.first.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-first-product-read+jwt', resultKey:'product', permission:'catalogue.read'} as const;
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
+const draftListProtocol={...productReadProtocol,operation:'merchant.product.drafts.list',typ:'zayvi-product-drafts-list+jwt'} as const;
+const draftCreateProtocol={...productCreateProtocol,operation:'merchant.product.drafts.create',typ:'zayvi-product-drafts-create+jwt',lockStore:true} as const;
 const deliveryReadProtocol={operation:'merchant.delivery.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-merchant-delivery-read+jwt',resultKey:'delivery'} as const;
 const deliverySaveProtocol={...deliveryReadProtocol,operation:'merchant.delivery.save',typ:'zayvi-merchant-delivery-save+jwt',inputKey:'delivery',permission:'store.update'} as const;
 const kredalReadProtocol={...merchantProtocol,operation:'merchant.kredal.read',typ:'zayvi-merchant-kredal-read+jwt',resultKey:'kredal',permission:'integrations.manage'} as const;
@@ -91,7 +93,13 @@ export function createRemoteMerchantStoreSummary(input:MerchantSummaryConfig,sec
 export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<ProductOperation>){
  const read = createRemoteStoreOperation(registeredMerchantStore(input,secret,'first-product-read'),productReadProtocol,dependencies,value=>value===null?null:checkedProduct(value));
  const create = createRemoteStoreOperation(registeredMerchantStore(input,secret,'first-product-create'),productCreateProtocol,dependencies,checkedProduct);
- return {read,create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product))};
+ const list = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-drafts-list'),draftListProtocol,dependencies,value=>{
+  if(!Array.isArray(value)) throw new Error('Invalid product draft list.');
+  return value.map(checkedProduct);
+ });
+ const createDraft = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-drafts-create'),draftCreateProtocol,dependencies,checkedProduct);
+ return {read,list,create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product)),
+  createDraft:(token:string,product:MerchantFirstProduct,key:string)=>createDraft(token,checkedDraft({product,key}))};
 }
 
 export function createRemoteMerchantDelivery(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<DeliveryOperation>){
@@ -158,6 +166,12 @@ function checkedDeliveryUpdate(value:unknown){
  return delivery;
 }
 
+function checkedDraft(value:unknown){
+ if(!record(value)||!exact(value,['product','key'])||typeof value.key!=='string'||
+  !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.key)) throw new Error('Invalid draft key.');
+ return {product:checkedProduct(value.product),key:value.key};
+}
+
 function checkedProduct(value:unknown){
  const product=parseMerchantFirstProduct(value);
  if(!product)throw new OwnerOperationUnavailable();
@@ -168,7 +182,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey}=protocol, {key}=mode;
- return async(token:string|undefined,input?:MerchantFirstProduct|DeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:MerchantFirstProduct|ReturnType<typeof checkedDraft>|DeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -198,7 +212,13 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
  const read = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-read'),productReadProtocol,dependencies,readFirstMerchantProduct);
  const create = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-create'),productCreateProtocol,dependencies,
   (client,context,product)=>createFirstMerchantProduct(client,context,checkedProduct(product)));
- return {read,create};
+ const list = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-drafts-list'),draftListProtocol,dependencies,listMerchantProductDrafts);
+ const createDraft = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-drafts-create'),draftCreateProtocol,dependencies,
+  (client,context,value)=>{
+   const {product,key}=checkedDraft(value);
+   return createFirstMerchantProduct(client,context,product,key);
+  });
+ return {read,create,list,createDraft};
 }
 
 export function createPrivateMerchantDelivery(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){

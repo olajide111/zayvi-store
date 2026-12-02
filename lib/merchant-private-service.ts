@@ -63,6 +63,10 @@ export function createMerchantPrivateService(
           return firstProduct.read(event);
         case "merchant.product.first.create":
           return firstProduct.create(event);
+        case "merchant.product.drafts.list":
+          return firstProduct.list(event);
+        case "merchant.product.drafts.create":
+          return firstProduct.createDraft(event);
         case "merchant.delivery.read":
           return delivery.read(event);
         case "merchant.delivery.save":

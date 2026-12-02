@@ -95,6 +95,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
     async invoke(input){
      proof=input;
+     if(input.operation==='merchant.product.drafts.list') return productPrivate.list(input);
+     if(input.operation==='merchant.product.drafts.create') return productPrivate.createDraft(input);
      return input.operation==='merchant.product.first.read'?productPrivate.read(input):productPrivate.create(input);
     },
    });
@@ -112,6 +114,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
      JOIN tenant_product_markets tpm ON tpm.tenant_catalogue_product_id=tcp.id`)).rows;
     assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
    }finally{await db.exec('SET ROLE zayvi_app');}
+   const second={...draft,name:'Canvas tote',description:'A second saved draft.'};
+   const key='c60ce91a-12ec-4430-9210-ea37cbb62e16';
+   assert.deepEqual(await products.createDraft(token,second,key),second);
+   assert.deepEqual(await products.createDraft(token,{...second,name:'Duplicate attempt'},key),second);
+   assert.deepEqual((await products.list(token)).map(product=>product.name).sort(),[second.name,draft.name].sort());
+   assert.deepEqual(await products.read(token),draft);
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });

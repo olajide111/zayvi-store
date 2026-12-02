@@ -8,8 +8,7 @@ function firstProductSlug(storeId: string) {
   return "merchant-first-" + createHash("sha256").update(storeId).digest("hex");
 }
 
-export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
-  const { rows } = await client.query(`
+const merchantProductQuery = `
     SELECT cp.name, cp.attributes->>'desc' AS description, tcp.listing_overrides->>'industry' AS industry,
       tcp.listing_overrides->>'fulfilment' AS fulfilment, tpm.market_code AS market,
       trim_scale(tpm.customer_price)::text AS price
@@ -18,6 +17,11 @@ export async function readFirstMerchantProduct(client: StoreDatabaseClient, cont
     JOIN public.tenant_product_markets tpm
       ON tpm.tenant_id = tcp.tenant_id AND tpm.tenant_catalogue_product_id = tcp.id
       AND tpm.market_code = tcp.listing_overrides->>'firstMarket'
+`;
+
+export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { rows } = await client.query(`
+    ${merchantProductQuery}
     WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND cp.slug = $3 AND tcp.status <> 'archived'
   `, [context.tenantId, context.store.id, firstProductSlug(context.store.id)]);
   if (rows.length === 0) return null;
@@ -27,10 +31,11 @@ export async function readFirstMerchantProduct(client: StoreDatabaseClient, cont
 }
 
 export async function createFirstMerchantProduct(
-  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct,
+  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct, draftKey?: string,
 ) {
   const { tenantId, store, membershipId } = context;
-  const slug = firstProductSlug(store.id);
+  const firstSlug = firstProductSlug(store.id);
+  const slug = draftKey ? `${firstSlug}-${draftKey}` : firstSlug;
   const { rows } = await client.query(`
     INSERT INTO public.catalogue_products (slug, name, product_type, lifecycle_status, attributes)
     VALUES ($1, $2, $3, 'draft', $4::jsonb)
@@ -53,7 +58,26 @@ export async function createFirstMerchantProduct(
   }
 
   // Concurrent or lost-response retries return the original draft for this store.
-  const saved = await readFirstMerchantProduct(client, context);
+  const { rows: savedRows } = await client.query(`
+    ${merchantProductQuery}
+    WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND cp.slug = $3 AND tcp.status <> 'archived'
+  `, [tenantId, store.id, slug]);
+  const saved = savedRows.length === 1 ? parseMerchantFirstProduct(savedRows[0]) : null;
   if (!saved) throw new Error("First product is unavailable.");
   return saved;
+}
+
+
+export async function listMerchantProductDrafts(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { rows } = await client.query(`
+    ${merchantProductQuery}
+    WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.status <> 'archived'
+      AND (cp.slug = $3 OR starts_with(cp.slug, $3 || '-'))
+    ORDER BY tcp.created_at, tcp.id
+  `, [context.tenantId, context.store.id, firstProductSlug(context.store.id)]);
+  return rows.map(row => {
+    const product = parseMerchantFirstProduct(row);
+    if (!product) throw new Error("Product draft is invalid.");
+    return product;
+  });
 }

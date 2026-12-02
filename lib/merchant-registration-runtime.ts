@@ -73,6 +73,8 @@ export function createPreviewMerchantRegistrationRuntime(
         async save() { throw new OwnerOperationUnavailable(); },
       },
       firstProduct: {
+        async list() { throw new OwnerOperationUnavailable(); },
+        async createDraft() { throw new OwnerOperationUnavailable(); },
         async read() { throw new OwnerOperationUnavailable(); },
         async create() { throw new OwnerOperationUnavailable(); },
       },

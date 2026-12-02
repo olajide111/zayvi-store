@@ -16,7 +16,7 @@ function field(data: FormData, name: keyof MerchantFirstProduct, maxLength: numb
   return typeof value === "string" ? value.slice(0, maxLength + 1) : "";
 }
 
-export async function saveFirstProduct(_state: SaveState, data: FormData): Promise<SaveState> {
+async function saveProduct(data: FormData, draft: boolean): Promise<SaveState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
@@ -33,12 +33,30 @@ export async function saveFirstProduct(_state: SaveState, data: FormData): Promi
 
   let savedProduct: MerchantFirstProduct;
   try {
-    savedProduct = await session.runtime.firstProduct.create(session.token, product);
+    if (draft) {
+      const key = data.get("draftKey");
+      if (typeof key !== "string" || !await session.runtime.firstProduct.read(session.token)) {
+        return { error: "Save your first product from store setup before adding another.", values };
+      }
+      savedProduct = await session.runtime.firstProduct.createDraft(session.token, product, key);
+    } else {
+      savedProduct = await session.runtime.firstProduct.create(session.token, product);
+    }
   } catch {
     console.warn("merchant_first_product_save_unconfirmed");
     return { error: "We couldn’t confirm the save. Try again to check or save your draft.", values };
   }
 
   revalidatePath("/platform/app/workspace");
+  if (draft) redirect("/platform/app/workspace/catalogue?saved=1");
   return { savedProduct };
+}
+
+
+export async function saveFirstProduct(_state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(data, false);
+}
+
+export async function saveAnotherProduct(_state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(data, true);
 }

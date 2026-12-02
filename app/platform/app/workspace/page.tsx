@@ -29,7 +29,7 @@ export default async function MerchantWorkspace() {
     : undefined;
   const paymentConnected = paymentSetup?.ready && paymentSetup.connection?.status === "active";
   const steps = [
-    { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: "#first-product", action: product ? "View product" : "Open catalogue", complete: Boolean(product) },
+    { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: product ? "/platform/app/workspace/catalogue" : "#first-product", action: product ? "Manage catalogue" : "Add first product", complete: Boolean(product) },
     { title: "Delivery", detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"), href: product ? "/platform/app/workspace/delivery" : undefined, action: "Manage delivery", complete: Boolean(delivery?.settings) },
     ...(product?.market === "NG" ? [{
       title: "Kredal Pay",
