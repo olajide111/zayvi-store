@@ -16,7 +16,7 @@ export default function DefaultStoreFooter({ brand, home, shop, help, socialLink
   note?: string;
 }) {
   return (
-    <footer className={styles.footer}>
+    <footer className={styles.footer} role="contentinfo">
       <div className={styles.footerTop}>
         <div className={styles.footerIdentity}>
           <Link className={styles.footerBrand} href={home}>{brand}</Link>
