@@ -83,6 +83,7 @@ export default async function MerchantWorkspace() {
               <div><dt>Store status</dt><dd>{store.status === "draft" ? "Draft" : "Active"}</dd></div>
               <div><dt>Starter theme</dt><dd>{DEFAULT_STORE_THEME.name}</dd></div>
             </dl>
+            <Link href="/platform/app/workspace/themes" className={styles.textLink}>Browse theme demos</Link>
 
           </section>
           <div className={styles.onboardingForm}>
