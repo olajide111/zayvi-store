@@ -40,7 +40,10 @@ export default async function MerchantPaymentsPage({ searchParams }: { searchPar
 
   return (
     <div className={styles.innerPage}>
-      <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+      <nav aria-label="Store setup" className={styles.actions}>
+        <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+        <Link href="/platform/app/workspace/preview" className={styles.textLink}>Return to store preview</Link>
+      </nav>
       <h1>Payments<span>.</span></h1>
       <div className={styles.onboardingGrid}>
         <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
@@ -64,8 +67,8 @@ export default async function MerchantPaymentsPage({ searchParams }: { searchPar
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>
-        <section className={styles.onboardingChecklist} aria-labelledby="test-checkout">
-          <h2 id="test-checkout">Test checkout</h2>
+        <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
+          <h2 id="test-checkout-heading">Test checkout</h2>
           {!setup ? (
             <p role="status">Test checkout is currently unavailable.</p>
           ) : !setup.ready ? (

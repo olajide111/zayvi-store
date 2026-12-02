@@ -7,6 +7,8 @@ import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
+import PreviewBag from "./PreviewBag";
+
 export const metadata: Metadata = { title: "Merchant storefront preview | Zayvi", robots: { index: false, follow: false } };
 
 export default async function MerchantStorefrontPreview() {
@@ -24,7 +26,7 @@ export default async function MerchantStorefrontPreview() {
 
   return (
     <div className={shop.shop}>
-      <div className={shop.preview}>Private storefront preview · Checkout unavailable</div>
+      <div className={shop.preview}>Private storefront preview · Test mode</div>
       <header className={shop.header}>
         <span className={shop.brand}>{store.name}</span>
         <Link className={shop.textLink} href="/platform/app/workspace">Back to setup</Link>
@@ -41,12 +43,12 @@ export default async function MerchantStorefrontPreview() {
           <div className={shop.grid}>
             <article className={shop.card}>
               <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
-              <div>
+              <PreviewBag name={product.name} price={price || product.price} testMarket={product.market === "NG"}>
                 <p className={shop.cardCategory}>{product.industry}</p>
                 <h3 className={shop.cardTitle}>{product.name}</h3>
                 <p className={shop.cardPrice}>{price}</p>
                 {product.description && <p>{product.description}</p>}
-              </div>
+              </PreviewBag>
             </article>
           </div>
         ) : (
