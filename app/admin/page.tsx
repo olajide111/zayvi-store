@@ -18,9 +18,9 @@ export default async function AdminPage({ searchParams }: {
     const orderId = returnedKredalOrderId(order_id);
     destination = orderId ? kredalTestReturnPath(orderId) : "/admin/payments";
   }
-  const cookieStore = await cookies();
+  const sessions = (await cookies()).getAll(ADMIN_COOKIE);
 
-  if (isAdminSessionCookieValid(cookieStore.get(ADMIN_COOKIE)?.value)) redirect(destination);
+  if (sessions.length === 1 && isAdminSessionCookieValid(sessions[0].value)) redirect(destination);
 
   return <AdminSignIn destination={destination} />;
 }
