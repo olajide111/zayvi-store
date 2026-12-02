@@ -229,3 +229,26 @@
   from { transform: translateX(100%); }
   to { transform: translateX(0); }
 }
+
+
+.preview { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; }
+.preview span { color: #dce2f0; font-weight: 400; letter-spacing: .01em; }
+.basketButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.bagCount { display: inline-grid; min-width: 22px; min-height: 22px; place-items: center; border-radius: 20px; background: #ffffff22; padding: 0 5px; font-variant-numeric: tabular-nums; }
+.basketButton:hover { background: #263353; }
+.departments a:hover { color: var(--accent); }
+.heroMain, .heroInset { border-radius: 9px; overflow: hidden; }
+.heroMain > span { border-radius: 4px; }
+.cardPhoto { border-radius: 10px; }
+.cardCategory { font-size: .72rem; letter-spacing: 0; }
+.cardTitle { overflow-wrap: anywhere; }
+.cardTitle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.choose { gap: 6px; color: #263b91 !important; text-decoration-color: #8593bd !important; }
+.choose:hover { text-decoration-color: currentColor !important; }
+.drawerActions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); align-items: stretch; }
+.drawerActions :is(.primary, .secondary) { gap: 6px; padding-inline: 12px; }
+@media (max-width: 600px) {
+  .header { gap: 14px; }
+  .basketButton { gap: 6px; padding-inline: 9px; }
+  .cardCategory { font-size: .68rem; }
+}
