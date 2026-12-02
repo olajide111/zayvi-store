@@ -10,7 +10,7 @@ export default async function SquareCheckoutResult({ searchParams }: {
   const host = (await headers()).get("host");
   const result = host === new URL(merchantPreviewOrigin).host &&
       typeof order === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(order)
-    ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, "buyer:" + order, orderId).catch(() => "unavailable")
+    ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, "buyer:" + order, orderId, { allowMissingOrderId: true }).catch(() => "unavailable")
     : "unavailable";
   return (
     <main className="mx-auto max-w-xl px-6 py-12">
