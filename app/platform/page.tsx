@@ -24,7 +24,7 @@ export default function PlatformHome() {
           <h1 id="platform-title">Open your shop.<br />Run it in one place<span>.</span></h1>
           <p className={styles.lead}>Set up your online storefront, manage orders and stock, and see how each market sells.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href="/platform/app#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
+            <Link className={styles.primary} href="/platform/app">Start your store <ArrowRight size={17} aria-hidden /></Link>
             <Link className={styles.textLink} href="/">Explore the storefront <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </div>
