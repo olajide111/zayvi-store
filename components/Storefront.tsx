@@ -21,6 +21,7 @@ import DefaultStoreQuickShop from "./pilots/DefaultStoreQuickShop";
 import { marketDetails, marketPath, productPath } from "@/lib/storefront-market";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
+import { DEFAULT_STORE_PILOT } from "@/lib/default-store-pilot";
 import DefaultStoreFooter from "./pilots/DefaultStoreFooter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
@@ -148,7 +149,11 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     showToast(defaultDesign ? "Added" : `${product.name} added to basket`);
   };
 
-  const categories = ["All", ...new Set(products.map((p) => p.category))];
+  const marketCategories = [...new Set(products.map(product => product.category).filter(Boolean))];
+  const departments = defaultDesign
+    ? [...new Set([...DEFAULT_STORE_PILOT.departments, ...marketCategories])]
+    : marketCategories;
+  const categories = ["All", ...marketCategories];
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = products.filter((product) => {
     if (cat !== "All" && product.category !== cat) return false;
@@ -199,7 +204,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       ) : <>
       <Header
         market={marketCode}
-        categories={categories.filter(c=>c!=="All")}
+        categories={departments}
         onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
         bagButtonRef={bagButtonRef}
@@ -294,7 +299,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
             {filtered.length === 0 && (
               <div className="rounded-xl border border-[#dfe6e1] bg-white px-4 py-10 text-center text-sm text-[#52635b]">
-                <p>{terms.length ? "No products match your search." : "No products are available in this selection yet."}</p>
+                <p>{terms.length ? "No products match your search." : cat !== "All" ? `No ${cat} products are available in this market yet.` : "No products are available in this market yet."}</p>
                 {(terms.length > 0 || cat !== "All") && (
                   <button type="button" onClick={() => { setCat("All"); setQuery(""); searchRef.current?.focus(); }}
                     className="mt-2 min-h-11 font-semibold text-[#215241] underline">Clear filters</button>
