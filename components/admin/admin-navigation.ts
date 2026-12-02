@@ -10,7 +10,7 @@ export type AdminNavigationItem={title:string;href:`/admin${string}`;icon:Lucide
 export type AdminNavigationGroup={label:string;items:readonly AdminNavigationItem[]};
 
 export const customerPreview = {
-  title: "Open customer Preview",
+  title: "Open connected store Preview",
   href: "https://preview.zayvi.store/",
 } as const;
 
