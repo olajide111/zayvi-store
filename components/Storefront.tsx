@@ -5,6 +5,7 @@ import { ArrowRight, Check, Search, X } from "lucide-react";
 import type { StorefrontMarketSettings } from "@/lib/storefront-market";
 import type { SocialLinks } from "@/lib/social-links";
 import type { ContentMarket } from "@/lib/storefront-content";
+import { animateToBag } from "@/lib/animate-to-bag";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { useState, useEffect, useRef } from "react";
 import type { StorefrontProduct, StorefrontProductsResponse } from "@/lib/storefront-products";
@@ -47,6 +48,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const [sort,setSort]=useState("featured");
   const [scrolled, setScrolled] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const bagButtonRef = useRef<HTMLButtonElement>(null);
   const gridRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const bestRef = useRef<HTMLDivElement>(null);
@@ -126,7 +128,12 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
   const addToCart = (product: StorefrontProduct, qty = 1, color?: string, size?: string) => {
     basket.addToCart(product, qty, color, size);
-    if (defaultDesign) setQv(null);
+    if (defaultDesign) {
+      const active = document.activeElement;
+      const image = active?.closest('[role="dialog"]')?.querySelector('img');
+      animateToBag(product.image, image ?? active, bagButtonRef.current);
+      setQv(null);
+    }
     showToast(`${product.name} added to basket`);
   };
 
@@ -142,7 +149,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const draft = releasedDesign?.config.draft;
 
   return (
-    <div className={original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
+    <div className={defaultDesign && !releasedDesign ? `${original.root} ${defaultStyles.defaultPalette}` : original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
       <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-white ${defaultDesign ? "bg-[#1e2639]" : "bg-[#142e26]"}`}>
         <span className="py-1">Zayvi Store Preview</span>
         <MarketSwitcher market={marketCode} settings={marketSettings} />
@@ -182,6 +189,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         categories={categories.filter(c=>c!=="All")}
         onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
+        bagButtonRef={bagButtonRef}
         onCartOpen={() => { setToast(null); setCartOpen(true); }}
         onShopAll={() => browseCategory("All")}
         onCategory={browseCategory}

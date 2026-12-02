@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { marketPath } from "@/lib/storefront-market";
-import { useRef } from "react";
+import { useRef, type Ref } from "react";
 import { ChevronDown, Search, ShoppingBag } from "lucide-react";
 import { contentUrl, type ContentMarket } from "@/lib/storefront-content";
 import styles from "./default-storefront.module.css";
@@ -18,9 +18,10 @@ type Props = {
   onCategory: (category: string) => void;
   scrolled: boolean;
   defaultDesign?: boolean;
+  bagButtonRef?: Ref<HTMLButtonElement>;
 };
 
-export default function Header({ categories=[],market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false }: Props) {
+export default function Header({ categories=[],market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false, bagButtonRef }: Props) {
   const shop = useRef<HTMLDetailsElement>(null);
 
   function select(action: () => void) {
@@ -71,7 +72,7 @@ export default function Header({ categories=[],market, cartCount, onCartOpen, on
           <button type="button" onClick={onSearch} aria-label="Search products" className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-[#edf4ee]">
             <Search size={19} aria-hidden="true" />
           </button>
-          <button type="button" onClick={onCartOpen} aria-label={cartCount ? `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"} className={`relative flex size-11 shrink-0 items-center justify-center rounded-full bg-[#f5f7f3] hover:bg-[#edf4ee]${defaultDesign ? ` ${styles.navigationCart}` : ""}`}>
+          <button ref={bagButtonRef} type="button" onClick={onCartOpen} aria-label={cartCount ? `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"} className={`relative flex size-11 shrink-0 items-center justify-center rounded-full bg-[#f5f7f3] hover:bg-[#edf4ee]${defaultDesign ? ` ${styles.navigationCart}` : ""}`}>
             <ShoppingBag size={19} aria-hidden="true" />
             {cartCount > 0 && <span aria-hidden="true" className={`absolute -top-1 -right-1 min-w-5 rounded-full px-1 text-xs leading-5 font-semibold text-white ${defaultDesign ? styles.navigationCount : "bg-[#215241]"}`}>{cartCount}</span>}
           </button>

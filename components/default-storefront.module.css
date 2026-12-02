@@ -298,3 +298,5 @@
 }
 
 .basketConfirmation[hidden] { display: none; }
+
+.defaultPalette { --paper: #f7f8fb; --soft: #e7edf8; --accent: #2846c8; --ink: #171b29; background: var(--paper); color: var(--ink); }
