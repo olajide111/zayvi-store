@@ -54,7 +54,9 @@ export default function FirstProductForm({ storeName }: { storeName: string }) {
             {Object.entries(merchantFulfilmentOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
           <label htmlFor="first-product-description">Description (optional)</label>
+          <p id="first-product-description-help">Describe what it is, who it’s for, and any details shoppers need, such as material, dimensions or what’s included.</p>
           <textarea id="first-product-description" name="description" maxLength={1000} rows={4}
+            aria-describedby="first-product-description-help"
             defaultValue={state.values?.description} />
           <button type="submit" className={styles.primary}>{pending ? "Saving product…" : "Save product draft"}</button>
         </fieldset>

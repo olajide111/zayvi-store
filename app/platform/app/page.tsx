@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
-import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
+import { MERCHANT_SIGN_IN_START } from "@/lib/owner-auth-http";
+import { getMerchantPreviewSession } from "./merchant-session";
+import MerchantAccountAction from "./onboarding/MerchantAccountAction";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -13,8 +13,8 @@ export const metadata: Metadata = {
 };
 
 export default async function MerchantEntry() {
-  const previewAccess = Boolean(getMerchantPreviewRuntime()) &&
-    (await headers()).get("host") === new URL(merchantPreviewOrigin).host;
+  const session = await getMerchantPreviewSession();
+  const previewAccess = Boolean(session);
   return (
     <div className={styles.innerPage}>
       <section className={styles.merchantHero} aria-labelledby="merchant-app-title">
@@ -23,10 +23,16 @@ export default async function MerchantEntry() {
           <h1 id="merchant-app-title">Manage your Zayvi shop<span>.</span></h1>
           <p className={styles.lead}>Create a merchant account or sign in to continue setting up your store.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href={previewAccess ? "/platform/app/onboarding" : "#pilot-access"}>
-              {previewAccess ? "Create account or sign in" : "Get pilot access"} <ArrowRight size={17} aria-hidden />
-            </Link>
-            <Link className={styles.textLink} href="/platform/app/onboarding">Prepare your store brief</Link>
+            {session?.token ? (
+              <Link className={styles.primary} href="/platform/app/workspace">Open your workspace <ArrowRight size={17} aria-hidden /></Link>
+            ) : previewAccess ? (
+              <>
+                <MerchantAccountAction action={MERCHANT_SIGN_IN_START} label="Sign in" pendingLabel="Opening sign-in…" primary />
+                <Link className={styles.textLink} href="/platform/app/onboarding">Create an account</Link>
+              </>
+            ) : (
+              <Link className={styles.primary} href="#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
+            )}
           </div>
         </div>
         <div className={styles.merchantHeroPhoto}>

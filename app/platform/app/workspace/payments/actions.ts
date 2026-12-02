@@ -82,13 +82,15 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
         : await checkout.start(session.token);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (!order.payment) {
+        const callback = new URL(paymentsPath, merchantPreviewOrigin);
+        callback.searchParams.set("testOrder", order.reference);
         const provider = await createKredalPayment({
           connectionId: order.connectionId,
           amountMinor: order.quote.priceMinor + order.quote.deliveryMinor,
           reference: order.reference,
           idempotencyKey: order.reference,
           description: "Zayvi merchant test order " + order.reference,
-          callbackUrl: new URL(paymentsPath, merchantPreviewOrigin).href,
+          callbackUrl: callback.href,
           metadata: { mode: "test", zayvi_merchant_test_reference: order.reference },
           expiresInHours: 2,
         });

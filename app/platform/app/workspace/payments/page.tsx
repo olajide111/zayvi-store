@@ -20,7 +20,7 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPaymentsPage() {
+export default async function MerchantPaymentsPage({ searchParams }: { searchParams: Promise<{ testOrder?: string | string[] }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -34,6 +34,8 @@ export default async function MerchantPaymentsPage() {
   const quote = checkout?.quote;
   const order = checkout?.order;
   const payment = order?.payment;
+  const { testOrder } = await searchParams;
+  const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
   return (
@@ -93,14 +95,23 @@ export default async function MerchantPaymentsPage() {
                       <a className={styles.textLink} href={payment.checkoutUrl} target="_blank" rel="noreferrer">
                         Open Kredal test checkout (opens in a new tab)
                       </a>
-                      <p>Complete the simulation in Kredal Pay, then return here to see the result.</p>
+                      <p>Complete the simulation in Kredal Pay. If you return to this tab, select Check payment status.</p>
+                    </>
+                  )}
+                  {payment.status === "paid" && (
+                    <>
+                      <p>This test order is complete. Your store is still in setup.</p>
+                      <div className={styles.actions}>
+                        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
+                        <Link className={styles.textLink} href="/platform/app/workspace">Continue store setup</Link>
+                      </div>
                     </>
                   )}
                   <div className={styles.testCheckoutActions}>
                     {payment.status !== "pending" && (
                       <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} />
                     )}
-                    <TestCheckoutForm key="verify" intent="verify" secondary={payment.status !== "pending"} />
+                    <TestCheckoutForm key="verify" intent="verify" verifyOnReturn={verifyOnReturn} secondary={payment.status !== "pending"} />
                   </div>
                 </>
               ) : <TestCheckoutForm key="start" intent="start" />}
