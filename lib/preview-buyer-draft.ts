@@ -10,13 +10,18 @@ export function previewBuyerDraftKey(
   env: Record<string, string | undefined> = process.env,
   market: "NG" | "GB" = "NG"
 ): Buffer | null {
-  const key = env.ZAYVI_PREVIEW_BUYER_HANDOFF_KEY;
-  if (!key || !/^[a-f0-9]{64}$/i.test(key)) return null;
+  if (!isMerchantPreviewRequest(request, env) ||
+      (request.method === "POST" && request.headers.get("origin") !== merchantPreviewOrigin)) return null;
 
-  return env.ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED === "true" &&
-    (market === "NG" ? env.KREDAL_MODE === "test" : squareSandboxConfigured(env)) &&
-    isMerchantPreviewRequest(request, env) &&
-    (request.method !== "POST" || request.headers.get("origin") === merchantPreviewOrigin)
+  if (market === "GB") {
+    const token = env.SQUARE_SANDBOX_ACCESS_TOKEN;
+    if (!squareSandboxConfigured(env) || !token) return null;
+    return createHmac("sha256", token).update("zayvi-square-buyer-draft-v1:" + env.SQUARE_SANDBOX_LOCATION_ID).digest();
+  }
+
+  const key = env.ZAYVI_PREVIEW_BUYER_HANDOFF_KEY;
+  return key && /^[a-f0-9]{64}$/i.test(key) &&
+    env.ZAYVI_PREVIEW_BUYER_HANDOFF_ENABLED === "true" && env.KREDAL_MODE === "test"
     ? Buffer.from(key, "hex")
     : null;
 }
