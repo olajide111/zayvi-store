@@ -1,0 +1,26 @@
+.devices, .title, .demoLink { display: flex; align-items: center; gap: 12px; }
+.devices { flex-wrap: wrap; margin: 20px 0 28px; }
+.devices span, .title span { display: inline-flex; gap: 6px; align-items: center; font-size: .82rem; }
+.filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; padding: 20px; background: #f0f2ec; border-radius: 12px; }
+.filters label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; }
+.filters input, .filters select { min-width: 0; width: 100%; padding: 10px; background: white; border: 1px solid #aeb5a7; border-radius: 6px; }
+.result { margin-top: 12px; color: #535b51; }
+.group { margin: 34px 0; }
+.group h2 { font-size: clamp(1.5rem, 3vw, 2.25rem); }
+.group > p { margin: 6px 0 18px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.card { overflow: hidden; border: 1px solid #d9ddd4; border-radius: 14px; background: white; }
+.cover { position: relative; isolation: isolate; display: grid; align-content: center; gap: 12px; min-height: 200px; padding: 20px; overflow: hidden; }
+.cover strong, .cover span { max-width: 49%; justify-self: start; }
+.cover strong { font-size: clamp(1.15rem, 2.4vw, 2rem); line-height: 1.05; }
+.cover span { font-size: .78rem; }
+.cover img { inset: 16px 16px 16px auto !important; width: 42% !important; height: calc(100% - 32px) !important; object-fit: cover; border-radius: 8px; }
+.cover:is([data-layout="poster"], [data-layout="orbit"]) img { border-radius: 48% 48% 8px 8px; }
+.cardBody { display: grid; gap: 10px; padding: 18px; }
+.title { justify-content: space-between; flex-wrap: wrap; }
+.title h3 { font-size: 1.2rem; }
+.title span { background: #eef1e9; border-radius: 20px; padding: 4px 10px; }
+.industries { color: #535b51; font-size: .82rem; }
+.demoLink { justify-self: start; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .filters, .grid { grid-template-columns: 1fr; } }
