@@ -20,7 +20,7 @@ export default async function MerchantThemeDemo({ params }: { params: Promise<{ 
   return (
     <>
       {engine === "signature" ? <LondonSignaturePreview theme={theme} {...appearance} colours={{}} /> :
-        engine === "direction" ? <ZdxStudioPreview theme={theme} {...appearance} colours={{}} /> : <ThemedShop theme={theme} {...appearance} headline="" source="" />}
+        engine === "direction" ? <ZdxStudioPreview theme={theme} {...appearance} colours={{}} /> : <ThemedShop theme={theme} {...appearance} headline="" source="demo" />}
     </>
   );
 }
