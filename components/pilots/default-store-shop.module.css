@@ -303,3 +303,9 @@
 .headerActions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .departments button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: inherit; white-space: nowrap; font-size: 12px; }
 .departments button:hover { color: var(--accent); }
+
+@media (max-width: 380px) {
+  .headerActions { gap: 2px; }
+  .headerActions .basketButton { gap: 4px; padding-inline: 7px; }
+  .headerActions .basketButton > span:not(.bagCount) { display: none; }
+}

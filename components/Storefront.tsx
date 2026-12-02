@@ -24,7 +24,6 @@ import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
 import defaultStyles from "./default-storefront.module.css";
 import shopLayout from "./pilots/default-store-shop.module.css";
-import { marketDetails } from "@/lib/storefront-market";
 import ThemedShop from "@/components/themes/ThemedShop";
 import { themeCatalogue } from "@/lib/theme-catalogue";
 import type { resolveReleasedTheme } from "@/lib/released-theme";
@@ -47,6 +46,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const [qv, setQv] = useState<StorefrontProduct | null>(null);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
+  const [catalogueToolsOpen, setCatalogueToolsOpen] = useState(false);
   const [sort,setSort]=useState("featured");
   const [scrolled, setScrolled] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -54,6 +54,10 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const gridRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const bestRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (catalogueToolsOpen) searchRef.current?.focus({ preventScroll: true });
+  }, [catalogueToolsOpen]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -119,11 +123,13 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   function browseCategory(category: string) {
     setCat(category);
     setQuery("");
+    setCatalogueToolsOpen(false);
     scrollToGrid();
   }
 
   function openSearch() {
     setCat("All");
+    setCatalogueToolsOpen(true);
     gridRef.current?.scrollIntoView();
     searchRef.current?.focus({ preventScroll: true });
   }
@@ -152,17 +158,12 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
   return (
     <div className={defaultDesign && !releasedDesign ? `${original.root} ${shopLayout.shop}` : original.root} data-store-design={releasedDesign?.theme.id ?? (defaultDesign ? "default" : "original")} style={{minHeight:"100vh"}}>
-      <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-xs text-white ${defaultDesign ? "bg-[#1e2639]" : "bg-[#142e26]"}`}>
-        {defaultDesign ? <>
-          <span className="py-1">{marketDetails[marketCode].currency} · Preview</span>
-          {marketSettings.showSwitcher && marketSettings.enabledMarkets.length > 1
-            ? <MarketSwitcher market={marketCode} settings={marketSettings} />
-            : <span className="py-1">Ship to {marketDetails[marketCode].name}</span>}
-        </> : <>
+      {!defaultDesign && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#142e26] px-3 py-1 text-xs text-white">
           <span className="py-1">Zayvi Store Preview</span>
           <MarketSwitcher market={marketCode} settings={marketSettings} />
-        </>}
-      </div>
+        </div>
+      )}
 
       {releasedDesign && draft ? (
         <ThemedShop
@@ -199,6 +200,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
         bagButtonRef={bagButtonRef}
+        marketSelector={defaultDesign ? <MarketSwitcher market={marketCode} settings={marketSettings} compact /> : undefined}
         onCartOpen={() => { setToast(null); setCartOpen(true); }}
         onShopAll={() => browseCategory("All")}
         onCategory={browseCategory}
@@ -229,7 +231,8 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
 
       <section ref={gridRef} aria-labelledby="catalogue-title" className={`mx-auto max-w-[1280px] scroll-mt-36 px-4 sm:px-6 ${defaultDesign ? defaultStyles.shopCatalogue : "pt-8 pb-16"}`}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
-          <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? "All products" : cat}</h2>
+          <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? (defaultDesign ? "The current collection." : "All products") : cat}</h2>
+          {defaultDesign && !catalogueToolsOpen && <button type="button" className={shopLayout.textLink} onClick={openSearch}>Search and sort</button>}
           {(!defaultDesign || categories.length > 2 || cat !== "All") && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {categories.map((c) => (
               <button
@@ -255,7 +258,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>}
         </div>
 
-        <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div hidden={defaultDesign && !catalogueToolsOpen} className="mb-5 flex flex-wrap items-center gap-3 [&[hidden]]:hidden">
           <label className="relative block w-full sm:max-w-md">
             <span className="sr-only">Search the catalogue</span>
             <Search aria-hidden="true" size={18} className="pointer-events-none absolute top-3.5 left-3 text-[#52635b]" />

@@ -4,7 +4,7 @@ import Link from "next/link";
 import DefaultStoreMasthead from "./pilots/DefaultStoreMasthead";
 import defaultShop from "./pilots/default-store-shop.module.css";
 import { marketPath } from "@/lib/storefront-market";
-import { useRef, type Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { ChevronDown, Search, ShoppingBag } from "lucide-react";
 import { contentUrl, type ContentMarket } from "@/lib/storefront-content";
 import styles from "./default-storefront.module.css";
@@ -21,9 +21,10 @@ type Props = {
   scrolled: boolean;
   defaultDesign?: boolean;
   bagButtonRef?: Ref<HTMLButtonElement>;
+  marketSelector?: ReactNode;
 };
 
-export default function Header({ categories=[],market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false, bagButtonRef }: Props) {
+export default function Header({ categories=[],market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false, bagButtonRef, marketSelector }: Props) {
   const shop = useRef<HTMLDetailsElement>(null);
 
   function select(action: () => void) {
@@ -37,7 +38,7 @@ export default function Header({ categories=[],market, cartCount, onCartOpen, on
   if (defaultDesign) {
     return (
       <div className={styles.connectedNavigation}>
-        <DefaultStoreMasthead home={marketPath("/", market)} brand={["ZAYVI", "STORE"]} bagCount={cartCount} onBag={onCartOpen} bagRef={bagButtonRef}
+        <DefaultStoreMasthead home={marketPath("/", market)} brand={["ZAYVI", "STORE"]} bagCount={cartCount} onBag={onCartOpen} bagRef={bagButtonRef} marketSelector={marketSelector}
           shop={<button type="button" className={styles.connectedShopAll} onClick={onShopAll}>Shop all</button>}
           search={<button type="button" className={styles.connectedSearch} onClick={onSearch} aria-label="Search products"><Search size={18} aria-hidden="true" /></button>}
         />

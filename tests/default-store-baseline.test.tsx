@@ -15,6 +15,8 @@ import DefaultStorefrontHero from '../components/DefaultStorefrontHero';
 import DefaultStorefrontCampaign from '../components/DefaultStorefrontCampaign';
 import Storefront from '../components/Storefront';
 import Header from '../components/Header';
+import MarketSwitcher from '../components/MarketSwitcher';
+import {selectStorefrontMarket,type StorefrontMarketSettings} from '../lib/storefront-market';
 import type {StorefrontProduct} from '../lib/storefront-products';
 import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
@@ -34,6 +36,20 @@ test('Default Store shares the shop masthead and shows available departments', (
  assert.match(multiple, /Travel/);
  assert.match(multiple, /Home/);
  assert.match(multiple, /aria-label="Shop departments"/);
+});
+test('the Default Store shows the country control beside the bag and only offers enabled markets', () => {
+ const settings: StorefrontMarketSettings = {enabledMarkets:['GB','NG'], defaultMarket:'GB', showSwitcher:true};
+ const markup = renderToStaticMarkup(<Storefront marketCode="NG" marketSettings={settings} socialLinks={{}} defaultDesign/>);
+ assert.match(markup, /Ship to Nigeria\. Change country/);
+ assert.match(markup, /<button[^>]*value="GB"[^>]*name="market"/);
+ assert.ok(markup.indexOf('Change country') < markup.indexOf('Basket, 0 items'));
+ assert.doesNotMatch(markup, /<button[^>]*value="NG"[^>]*name="market"/);
+ const single = renderToStaticMarkup(<MarketSwitcher market="NG" settings={{...settings, enabledMarkets:['NG'], defaultMarket:'NG'}} compact/>);
+ assert.match(single, /Ships to Nigeria/);
+ assert.doesNotMatch(single, /change-market/);
+ assert.equal(selectStorefrontMarket(settings, 'NG', 'GB'), 'NG');
+ assert.equal(selectStorefrontMarket(settings, undefined, 'NG'), 'NG');
+ assert.equal(selectStorefrontMarket(settings, undefined, 'US'), 'GB');
 });
 test('Default Store is independently named and does not share product objects or basket identity with Hammy',()=>{
  assert.equal(DEFAULT_STORE_PILOT.name,'Default Store');assert.equal(DEFAULT_STORE_PILOT.version,1);
@@ -63,7 +79,7 @@ test('the dashboard opens Default Store and both design routes exist independent
 });
 
 test('admin storefront shortcuts use the same customer Preview across desktop and mobile', () => {
- assert.equal(customerPreview.href, 'https://preview.zayvi.store/');
+ assert.equal(customerPreview.href, '/');
  for (const file of ['components/admin/AdminWorkspace.tsx','components/admin/AdminMobileNav.tsx','app/admin/themes/releases/page.tsx']) {
   const markup = readFileSync(file, 'utf8');
   assert.match(markup, /href=\{customerPreview\.href\}/);

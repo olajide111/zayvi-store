@@ -343,7 +343,6 @@ function InventoryPanel({ sources, market }: { sources: Record<MarketCode, Sourc
 }
 
 const setupLinks = [
-  { title: "Open Default Store design", href: "/admin/pilots/default/preview" },
   { title: "Store templates", href: "/admin/themes" },
   { title: "Products", href: "/admin/products" },
   { title: "Selling countries", href: "/admin/markets" },

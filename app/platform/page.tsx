@@ -25,7 +25,7 @@ export default function PlatformHome() {
           <p className={styles.lead}>Set up your online storefront, manage orders and stock, and see how each market sells.</p>
           <div className={styles.actions}>
             <Link className={styles.primary} href="/platform/app#pilot-access">Get pilot access <ArrowRight size={17} aria-hidden /></Link>
-            <Link className={styles.textLink} href="/admin/pilots/default/preview">See a sample shop <ArrowRight size={16} aria-hidden /></Link>
+            <Link className={styles.textLink} href="/">Explore the storefront <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </div>
         <figure className={styles.heroArt}>
@@ -55,7 +55,7 @@ export default function PlatformHome() {
           <p className={styles.kicker}>Themes and industries</p>
           <h2>A storefront built around your products</h2>
           <p>Explore catalogue layouts for fashion, home and speciality retail. Pilot merchants can see how a theme works with their own products before publishing.</p>
-          <Link className={styles.textLink} href="/admin/pilots/default/preview">Explore the Default Store <ArrowRight size={17} aria-hidden /></Link>
+          <Link className={styles.textLink} href="/">Explore the Default Store <ArrowRight size={17} aria-hidden /></Link>
         </div>
       </section>
 
