@@ -105,7 +105,10 @@ export async function verifySquareCheckout(
   cookie: string | undefined,
   sessionToken: string,
   returnedOrderId: unknown,
-  { allowMissingOrderId = false } = {},
+  { allowMissingOrderId = false, recordPayment }: {
+    allowMissingOrderId?: boolean;
+    recordPayment?: (payment: { squareOrderId: string; paymentId: string; amountMinor: number }) => Promise<boolean>;
+  } = {},
 ) {
   if (!squareSandboxConfigured()) return "unconfigured";
   if (!cookie || cookie.length > 300) return "missing_checkout";
@@ -130,7 +133,14 @@ export async function verifySquareCheckout(
   const { payment } = await squareRequest("/payments/" + encodeURIComponent(paymentId));
   if (payment?.id !== paymentId || payment.order_id !== orderId || payment.location_id !== location ||
       payment.amount_money?.amount !== Number(amount) || payment.amount_money?.currency !== "GBP") return "payment_mismatch";
-  if (payment.status === "COMPLETED") return payment.refunded_money?.amount ? "refunded" : "paid";
+  if (payment.status === "COMPLETED") {
+    if (payment.refunded_money?.amount) return "refunded";
+    if (recordPayment) {
+      const recorded = await recordPayment({ squareOrderId: orderId, paymentId, amountMinor: Number(amount) }).catch(() => false);
+      if (!recorded) return "paid_unrecorded";
+    }
+    return "paid";
+  }
   if (payment.status === "APPROVED" || payment.status === "PENDING") return "pending";
   return "unavailable";
 }
