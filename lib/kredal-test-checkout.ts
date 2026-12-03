@@ -166,6 +166,7 @@ export async function startKredalTestCheckout(orderId: string, callbackUrl: stri
       mode: "test",
     },
     expiresInHours: 2,
+    preferredMethod: "card",
   });
 
   if (buyerOrderNumber !== undefined && (

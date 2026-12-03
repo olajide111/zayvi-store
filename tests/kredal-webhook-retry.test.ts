@@ -34,13 +34,14 @@ test("Kredal retries one early Preview payment without replaying terminal events
       INSERT INTO commerce_payment_connections VALUES ('connection', 'tenant', 'store', 'kredal', 'kc_preview');
       INSERT INTO commerce_payment_events (tenant_id, platform, external_event_id, provider_sequence,
         provider_reference, provider_connection_id, processing_status)
-        VALUES ('tenant', 'kredal', 'evt_other_order', 100, 'ZV-OTHER', 'kc_preview', 'applied');
+        VALUES ('tenant', 'kredal', 'evt_other_order', 100, 'ZV-OTHER', 'kc_preview', 'applied'),
+          ('tenant', 'kredal', 'evt_other_connection', 200, 'ZV-OTHER', 'kc_other', 'applied');
     `);
 
     const source = readFileSync("infra/lambda/index.js", "utf8");
     const functionCode = source.slice(source.indexOf("async function storeKredalEvent("), source.indexOf("async function listKredalEvents("));
     const { mapKredalPaymentState, isKredalRefundRegression } = require(process.cwd() + "/infra/lambda/kredal-payment-state.js");
-    const store = runInNewContext(functionCode + "\nstoreKredalEvent", {
+    const { store, cursor } = runInNewContext(functionCode + "\n({ store: storeKredalEvent, cursor: getKredalConnectionCursor })", {
       mapKredalPaymentState,
       isKredalRefundRegression,
       getPool: () => ({ connect: async () => ({ release() {} }) }),
@@ -52,6 +53,9 @@ test("Kredal retries one early Preview payment without replaying terminal events
           },
         }, "tenant")),
     });
+
+    assert.equal(await cursor("kc_preview"), 100);
+    assert.equal(await cursor("kc_other"), 200);
 
     const event = {
       id: "evt_early", livemode: false, type: "payment.paid", sequence: 12,
@@ -87,6 +91,25 @@ test("Kredal retries one early Preview payment without replaying terminal events
     assert.deepEqual(ledger.rows, [{ processing_status: "applied" }]);
     const payment = await db.query("SELECT payment_status FROM commerce_orders WHERE id = 'order'");
     assert.deepEqual(payment.rows, [{ payment_status: "paid" }]);
+
+    const mismatchedId = await store({ payload: {
+      ...event, id: "evt_wrong_attempt", sequence: 13,
+      data: { ...event.data, id: "rq_other" },
+    } });
+    assert.equal(mismatchedId.applied, false);
+    assert.equal(mismatchedId.reason, "payment_attempt_not_found");
+
+    await db.exec(`
+      UPDATE commerce_orders SET payment_status = 'pending', order_status = 'pending_payment' WHERE id = 'order';
+      UPDATE commerce_payment_attempts SET status = 'pending' WHERE id = 'attempt';
+    `);
+    const expired = await store({ payload: {
+      ...event, id: "evt_expired", type: "payment.expired", sequence: 14,
+      data: { ...event.data, payment_state: "expired" },
+    } });
+    assert.equal(expired.applied, true);
+    const expiredOrder = await db.query("SELECT payment_status, order_status FROM commerce_orders WHERE id = 'order'");
+    assert.deepEqual(expiredOrder.rows, [{ payment_status: "failed", order_status: "pending_payment" }]);
   } finally {
     await db.close();
   }

@@ -10064,6 +10064,7 @@ async function storeKredalEvent(input) {
     "payment.refunded",
     "payment.cancelled",
     "payment.failed",
+    "payment.expired",
     "payment.arrival_chosen",
     "transfer.received",
     "connection.approved",
@@ -10216,13 +10217,13 @@ async function storeKredalEvent(input) {
             AND id <> $2
             AND provider_sequence IS NOT NULL
             AND (
-              ($3::text IS NOT NULL AND provider_reference = $3)
+              ($3::text IS NOT NULL AND provider_reference = $3 AND provider_connection_id = $4 AND provider_object_id = $5)
               OR
               ($3::text IS NULL AND $4::text IS NOT NULL AND provider_reference IS NULL AND provider_connection_id = $4)
             )
             AND processing_status IN ('verified','applied','ignored')
         `,
-        [tenantId, eventRowId, providerReference, providerConnectionId]
+        [tenantId, eventRowId, providerReference, providerConnectionId, providerObjectId]
       );
 
       const lastSequence =
@@ -10438,10 +10439,19 @@ async function storeKredalEvent(input) {
            AND c.platform = 'kredal'
           WHERE o.tenant_id = $1
             AND o.order_number = $2
-          ORDER BY pa.created_at DESC
+            AND (
+              pa.provider_reference = $3
+              OR ((pa.provider_reference IS NULL OR pa.provider_reference = o.order_number)
+                AND NOT EXISTS (
+                  SELECT 1 FROM commerce_payment_attempts other
+                  WHERE other.tenant_id = pa.tenant_id AND other.order_id = pa.order_id
+                    AND other.provider = 'kredal' AND other.id <> pa.id
+                ))
+            )
+          ORDER BY (pa.provider_reference = $3) DESC NULLS LAST, pa.created_at DESC
           LIMIT 1
         `,
-        [tenantId, providerReference]
+        [tenantId, providerReference, providerObjectId]
       );
 
       if (payment.rowCount === 0) {
@@ -10641,6 +10651,24 @@ async function storeKredalEvent(input) {
         orderStatus: nextOrderStatus,
         storedAt: eventRow.received_at
       };
+    });
+  } finally {
+    client.release();
+  }
+}
+
+async function getKredalConnectionCursor(connectionId) {
+  const client = await getPool().connect();
+  try {
+    return await withTenant(client, async (tx, tenantId) => {
+      const result = await tx.query(
+        `SELECT max(provider_sequence) AS sequence FROM commerce_payment_events
+         WHERE tenant_id = $1 AND platform = 'kredal' AND provider_connection_id = $2
+           AND (processing_status <> 'failed'
+             OR processing_note IS DISTINCT FROM 'Awaiting a matching Zayvi Preview payment attempt.')`,
+        [tenantId, connectionId]
+      );
+      return Number(result.rows[0]?.sequence ?? 0);
     });
   } finally {
     client.release();
@@ -12085,6 +12113,13 @@ exports.handler = async (event, context) => {
 
   if (method === "GET" && routePath.endsWith("/payment-events/kredal")) {
     try {
+      const connectionId = event?.queryStringParameters?.connectionId;
+      if (connectionId !== undefined) {
+        if (typeof connectionId !== "string" || !/^kc_[A-Za-z0-9._:-]{1,180}$/.test(connectionId)) {
+          return response(400, { error: "invalid_kredal_connection" });
+        }
+        return response(200, { connectionId, lastSequence: await getKredalConnectionCursor(connectionId) });
+      }
       const events = await listKredalEvents();
       return response(200, {
         source: "postgresql",

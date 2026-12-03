@@ -142,6 +142,13 @@ exports.handler = async (request) => {
     return respond(400, { error: "Invalid Kredal webhook payload." });
   }
 
+  if (payload?.type === "test") {
+    return payload.livemode === false && payload.business_id === null &&
+      payload.data?.object === "test" && payload.data.connection_id == null
+      ? respond(200, { received: true })
+      : respond(400, { error: "Unsupported Kredal test event." });
+  }
+
   if (
     !payload ||
     typeof payload !== "object" ||
