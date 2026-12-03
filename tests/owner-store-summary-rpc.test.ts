@@ -13,7 +13,7 @@ import {
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
-import {createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -330,6 +330,36 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
    await sessions.revoke(signedInAgain);
+  });
+  await t.test('seller orders exclude other stores and customer details and report open returns',async()=>{
+   await admin(readFileSync('database/migrations/0022_returns_reverse_inventory.sql','utf8'));
+   await admin(`
+    INSERT INTO stores(id,tenant_id,name,slug)
+    VALUES ('62000000-0000-4000-8000-000000000001','${tenantId}','Other Store','other-orders');
+    INSERT INTO commerce_orders (tenant_id,store_id,order_number,market_code,currency_code,order_status,
+      payment_status,fulfilment_status,customer_name,customer_email,subtotal,total,source,created_at)
+    VALUES
+      ('${tenantId}','${storeId}','ZV-SELLER-ORDER','GB','GBP','confirmed','paid','processing',
+        'Private customer','private@example.test',42.95,42.95,'preview','2026-12-03T13:14:15Z'),
+      ('${tenantId}','62000000-0000-4000-8000-000000000001','ZV-OTHER-STORE','NG','NGN','confirmed','paid','unfulfilled',
+        'Other customer','other@example.test',7500,7500,'storefront','2026-12-03T13:14:16Z');
+    INSERT INTO commerce_returns(tenant_id,order_id,return_number,status,reason,currency_code)
+    SELECT tenant_id,id,return_number,status,'Fixture return',currency_code FROM commerce_orders
+    CROSS JOIN (VALUES ('ZV-RETURN-OPEN','requested'),('ZV-RETURN-DONE','completed')) AS r(return_number,status)
+    WHERE order_number='ZV-SELLER-ORDER';`);
+   const service=createPrivateMerchantOrders(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const orders=createRemoteMerchantOrders(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:service,
+   });
+   const token=await login();
+   assert.deepEqual(await orders(token),[{
+    orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
+    paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
+   }]);
+   await sessions.revoke(token);
+   await assert.rejects(orders(token),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

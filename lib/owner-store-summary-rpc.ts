@@ -1,3 +1,4 @@
+import { listMerchantOrders, parseMerchantOrders } from './merchant-orders';
 import {parseMerchantPreviewCopy,type MerchantPreviewContent} from './merchant-preview-content';
 import {readMerchantPreviewContent,saveMerchantPreviewContent,type PreviewContentUpdate} from './merchant-preview-content-db';
 import {isMerchantCheckoutReference} from './merchant-test-checkout-confirmation';
@@ -33,9 +34,11 @@ export type MerchantTestCheckoutRequest={version:1;operation:'merchant.checkout.
 type CheckoutOperation=MerchantTestCheckoutRequest['operation'];
 export type MerchantContentRequest={version:1;operation:'merchant.content.read'|'merchant.content.save';proof:string};
 type ContentOperation=MerchantContentRequest['operation'];
-type StoreOperation=ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
+export type MerchantOrdersRequest={version:1;operation:'merchant.orders.list';proof:string};
+type StoreOperation=MerchantOrdersRequest['operation']|ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
 const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:owner-web',audience:'urn:zayvi:preview:owner-store',typ:'zayvi-owner-store-read+jwt'} as const;
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
+const ordersProtocol={...merchantProtocol,operation:'merchant.orders.list',typ:'zayvi-merchant-orders-list+jwt',resultKey:'orders',permission:'orders.read'} as const;
 const productReadProtocol={operation:'merchant.product.first.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-first-product-read+jwt', resultKey:'product', permission:'catalogue.read'} as const;
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
 const productListProtocol={...productReadProtocol,operation:'merchant.product.list',typ:'zayvi-catalogue-list+jwt'} as const;
@@ -66,7 +69,7 @@ const checkoutRestartProtocol={...checkoutStartProtocol,operation:'merchant.chec
 const checkoutSaveProtocol={...checkoutStartProtocol,operation:'merchant.checkout.save',typ:'zayvi-merchant-checkout-save+jwt',inputKey:'checkout',optionalInput:false} as const;
 type Protocol<T extends StoreOperation>={
  operation:T; issuer:string; audience:string; typ:string;
- resultKey?:'product'|'delivery'|'kredal'|'checkout'|'content'; inputKey?:'product'|'delivery'|'kredal'|'checkout'|'content'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
+ resultKey?:'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'; inputKey?:'product'|'delivery'|'kredal'|'checkout'|'content'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
 };
 type SummaryMode={issuer:string;bind(tenantId:unknown,storeId:unknown):OwnerLifecycleConfig;acceptsRole(role:string):boolean;key:Buffer};
 
@@ -103,6 +106,16 @@ type RemoteDependencies<T extends StoreOperation>={
  verifyCurrentAssurance(session:StoredOwnerSession, sessionToken:string):Promise<{active:boolean;mfaVerified:boolean}>;
  invoke(request:{version:1;operation:T;proof:string}):Promise<unknown>;
 };
+export function createRemoteMerchantOrders(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<MerchantOrdersRequest['operation']>){
+ return createRemoteStoreOperation(registeredMerchantStore(input,secret,'orders-list'),ordersProtocol,dependencies,value=>{
+  const orders=parseMerchantOrders(value);
+  if(!orders)throw new OwnerOperationUnavailable();
+  return orders;
+ });
+}
+export function createPrivateMerchantOrders(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ return createPrivateStoreOperation(registeredMerchantStore(input,secret,'orders-list'),ordersProtocol,dependencies,listMerchantOrders);
+}
 export function createRemoteOwnerStoreSummary(input:OwnerLifecycleConfig,secret:Uint8Array,dependencies:RemoteDependencies<'owner.store.summary'>){
  return createRemoteStoreOperation(fixedStore(input,secret),ownerProtocol,dependencies,summary);
 }
