@@ -20,7 +20,7 @@ export default async function MerchantSetupGuide() {
         </section>
         <section className={styles.onboardingChecklist}>
           <h2>Choose where to sell</h2>
-          <p>Choose United Kingdom (GBP) or Nigeria (NGN) when saving a draft. Preview either country's catalogue. Prices, delivery and payment readiness must be set up for each country before it opens for selling.</p>
+          <p>Choose United Kingdom (GBP) or Nigeria (NGN) when saving a draft. Preview the catalogue for either country. Prices, delivery and payment readiness must be set up for each country before it opens for selling.</p>
           <Link className={styles.textLink} href="/platform/app/workspace/preview">Review products by country</Link>
         </section>
         <section className={styles.onboardingChecklist}>
@@ -37,7 +37,7 @@ export default async function MerchantSetupGuide() {
             <div><dt>United Kingdom</dt><dd>Square Sandbox · GBP. Run a sample test or use the first UK product with UK delivery.</dd></div>
             <div><dt>Nigeria</dt><dd>Kredal Pay test mode · NGN. The first product must be set to Nigeria with delivery and an approved test connection.</dd></div>
           </dl>
-          <p>In each market, review the order total, complete the provider's test payment, then confirm that Zayvi recorded it. Preview payments do not charge customers, settle to a bank account or dispatch goods.</p>
+          <p>In each market, review the order total, complete the test payment with the provider, then confirm that Zayvi recorded it. Preview payments do not charge customers, settle to a bank account or dispatch goods.</p>
           <div className={styles.actions}>
             <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout</Link>
             <Link className={styles.textLink} href="/platform/app/workspace/payments">Set up Nigeria test payments</Link>
