@@ -144,3 +144,23 @@ export async function verifySquareCheckout(
   if (payment.status === "APPROVED" || payment.status === "PENDING") return "pending";
   return "unavailable";
 }
+
+export async function readCompletedSquareSandboxPayment(paymentId: unknown) {
+  if (!validSquareId(paymentId)) return null;
+  const { payment } = await squareRequest("/payments/" + encodeURIComponent(paymentId));
+  if (payment?.id !== paymentId || !validSquareId(payment.order_id) ||
+      payment.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID ||
+      payment.refunded_money?.amount ||
+      payment.amount_money?.currency !== "GBP" ||
+      !Number.isSafeInteger(payment.amount_money.amount) || payment.amount_money.amount <= 0) return null;
+  if (payment.status !== "COMPLETED") throw new Error("Square completion is not visible yet.");
+  const amountMinor = payment.amount_money.amount;
+  const squareOrderId = payment.order_id;
+  const { order } = await squareRequest("/orders/" + encodeURIComponent(squareOrderId));
+  if (order?.id === squareOrderId && !order.tenders?.length) throw new Error("Square tender is not visible yet.");
+  if (order?.id !== squareOrderId || order.location_id !== payment.location_id ||
+      order.total_money?.currency !== "GBP" || order.total_money?.amount !== amountMinor ||
+      !Array.isArray(order.tenders) || order.tenders.length !== 1 ||
+      (order.tenders[0].payment_id ?? order.tenders[0].id) !== paymentId) return null;
+  return { paymentId, squareOrderId, amountMinor };
+}

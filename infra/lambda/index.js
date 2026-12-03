@@ -12,7 +12,7 @@ const { contentMigration, queryStorefrontContent } = require("./storefront-conte
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
 const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
-const { recordSquareSandboxPayment, registerSquareSandboxCheckout } = require("./square-sandbox-ledger");
+const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
 const { galleryFields, storefrontGallery } = require('./product-gallery');
@@ -7634,7 +7634,7 @@ async function checkSchemaMigrations(requiredNames) {
 }
 
 function requiredSchemaMigrationsForRoute(routePath) {
-  if (/^\/payment-attempts\/square\/sandbox-(?:confirm|register)$/.test(routePath)) {
+  if (/^\/payment-attempts\/square\/sandbox-(?:confirm|register|reconcile)$/.test(routePath)) {
     return ["0006_order_idempotency_payments.sql"];
   }
   if(routePath.endsWith("/theme-release")) return ["0031_preview_theme_release_access.sql"];
@@ -12201,7 +12201,7 @@ exports.handler = async (event, context) => {
     }
   }
 
-  if (method === "POST" && /^\/payment-attempts\/square\/sandbox-(?:confirm|register)$/.test(routePath)) {
+  if (method === "POST" && /^\/payment-attempts\/square\/sandbox-(?:confirm|register|reconcile)$/.test(routePath)) {
     // This write accepts only the server-side direct invocation boundary.
     if (event.requestContext?.apiId || event.requestContext?.domainName) {
       return response(404, { error: "Not found." });
@@ -12210,7 +12210,12 @@ exports.handler = async (event, context) => {
     try {
       const input = parseBody(event);
       client = await getPool().connect();
-      const operation = routePath.endsWith("/sandbox-register") ? registerSquareSandboxCheckout : recordSquareSandboxPayment;
+      const operations = {
+        "/payment-attempts/square/sandbox-register": registerSquareSandboxCheckout,
+        "/payment-attempts/square/sandbox-confirm": recordSquareSandboxPayment,
+        "/payment-attempts/square/sandbox-reconcile": reconcileSquareSandboxPayment
+      };
+      const operation = operations[routePath];
       const result = await withTenant(client, (tx, tenantId) => operation(tx, tenantId, input));
       return response(200, result);
     } catch (error) {

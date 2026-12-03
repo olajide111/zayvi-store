@@ -102,4 +102,25 @@ async function registerSquareSandboxCheckout(tx, tenantId, input) {
   return { registered: true };
 }
 
-module.exports = { recordSquareSandboxPayment, registerSquareSandboxCheckout };
+async function reconcileSquareSandboxPayment(tx, tenantId, input) {
+  const { squareOrderId } = input ?? {};
+  if (typeof squareOrderId !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(squareOrderId)) {
+    throw Object.assign(new Error("Invalid Square order reference."), { statusCode: 400 });
+  }
+  const { rows } = await tx.query(`
+    SELECT o.order_number
+    FROM commerce_payment_attempts a
+    JOIN commerce_orders o ON o.tenant_id = a.tenant_id AND o.id = a.order_id
+    WHERE a.tenant_id = $1 AND a.provider = 'square'
+      AND a.provider_payload ->> 'squareOrderId' = $2 AND a.provider_payload ->> 'mode' = 'sandbox'
+      AND o.source = 'preview' AND o.market_code = 'GB' AND o.currency_code = 'GBP'
+    LIMIT 2
+  `, [tenantId, squareOrderId]);
+  if (!rows.length) return { recorded: false };
+  if (rows.length !== 1) {
+    throw Object.assign(new Error("Square order matches multiple Preview orders."), { statusCode: 409 });
+  }
+  return recordSquareSandboxPayment(tx, tenantId, { ...input, orderNumber: rows[0].order_number });
+}
+
+module.exports = { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment };

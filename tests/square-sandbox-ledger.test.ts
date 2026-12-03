@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
+import { squareSandboxWebhookUrl, validSquareWebhookSignature } from "../lib/square-webhook-signature";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { recordSquareSandboxPayment, registerSquareSandboxCheckout } from '../infra/lambda/square-sandbox-ledger';
+import { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } from '../infra/lambda/square-sandbox-ledger';
 
 test('Square sandbox ledger records one payment and rejects mismatched orders', async () => {
   const db = new PGlite();
@@ -37,6 +39,11 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
     assert.deepEqual(await register(), { registered: true });
     await assert.rejects(register({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
     await assert.rejects(record({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
+    const reconcile = (changes: Partial<typeof input> = {}) =>
+      db.transaction(tx => reconcileSquareSandboxPayment(tx, 'zayvi', { ...input, ...changes }));
+    assert.deepEqual(await reconcile({ squareOrderId: 'unrelated-square-order' }), { recorded: false });
+    assert.deepEqual(await reconcile(), { recorded: true });
+    assert.deepEqual(await reconcile(), { recorded: true });
     assert.deepEqual(await record({}), { recorded: true });
     assert.deepEqual(await record({}), { recorded: true });
     await assert.rejects(record({ orderNumber: 'GB-ORDER-2' }), { statusCode: 409 });
@@ -50,4 +57,16 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
   } finally {
     await db.close();
   }
+});
+
+test("Square webhook signatures bind the exact URL and raw request body", () => {
+  const key = "sandbox-subscription-test-key";
+  const body = Buffer.from('{ "type": "payment.updated" }');
+  const signature = createHmac("sha256", key).update(squareSandboxWebhookUrl + body.toString()).digest("base64");
+  assert.equal(validSquareWebhookSignature(body, signature, key), true);
+  assert.equal(validSquareWebhookSignature(Buffer.from('{"type":"payment.updated"}'), signature, key), false);
+  assert.equal(validSquareWebhookSignature(body, signature, "different-key"), false);
+  assert.equal(validSquareWebhookSignature(body, signature.slice(1), key), false);
+  const other = createHmac("sha256", key).update(squareSandboxWebhookUrl + "/" + body.toString()).digest("base64");
+  assert.equal(validSquareWebhookSignature(body, other, key), false);
 });
