@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { createKredalPayment } from "@/lib/kredal-pay";
+import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 
 export function requireKredalTestMode() {
   if (process.env.VERCEL_ENV === "production") {
@@ -125,7 +126,7 @@ export async function startKredalTestCheckout(orderId: string, callbackUrl: stri
       } } | null)?.attempt : null;
       if (attempt?.status !== "pending" || !attempt.providerReference ||
           attempt.providerPayload?.zayvi_checkout_channel !== "preview_buyer" ||
-          !attempt.providerPayload.checkout_url) {
+          !checkoutUrlIsValid(attempt.providerPayload.checkout_url)) {
         return { ok: false as const, error: "A payment is already in progress. Check the order status." };
       }
       return {
@@ -166,6 +167,16 @@ export async function startKredalTestCheckout(orderId: string, callbackUrl: stri
     },
     expiresInHours: 2,
   });
+
+  if (buyerOrderNumber !== undefined && (
+    !checkoutUrlIsValid(payment.checkout_url) ||
+    (typeof payment.id !== "string" || !payment.id.trim()) ||
+    (payment.reference !== undefined && payment.reference !== order.orderNumber) ||
+    (payment.amount_minor !== undefined && payment.amount_minor !== amountMinor) ||
+    (payment.currency !== undefined && payment.currency !== "NGN")
+  )) {
+    return { ok: false as const, error: "Kredal did not return a valid hosted checkout for this order. Please try again." };
+  }
 
   const providerReference =
     (typeof payment.id === "string" && payment.id) ||

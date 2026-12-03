@@ -43,8 +43,9 @@ export default function PreviewKredalButton({ orderNumber, provider = "kredal" }
         onClick={openCheckout}
         className="min-h-11 rounded-lg bg-[#215241] px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {busy ? "Opening checkout…" : provider === "square" ? "Pay by card with Square (test)" : "Open Kredal test checkout"}
+        {busy ? "Opening checkout…" : provider === "square" ? "Pay by card with Square (test)" : "Continue to Kredal (guest test checkout)"}
       </button>
+      {provider === "kredal" && <p className="mt-2 text-sm text-[#52635b]">Payment methods are shown on Kredal’s checkout page. No Zayvi account is required.</p>}
       {error && <p className="mt-2 text-sm text-red-800" role="alert">{error}</p>}
     </div>
   );

@@ -31,3 +31,5 @@ Use provider test mode for checkout and refunds. Record the environment, market,
 | Dispatch and delivery | Confirm the Preview test payment cannot dispatch. In isolated execution data, record a courier tracking number or an own-delivery handover reference, confirm delivery, and verify that shipment evidence remains on the order. |
 | Return and refund | Open the return from its order. Issue the test refund through the provider workflow, match its reference and exact amount in Returns, then complete the eligible return. Repeat for each market and verify that a reused or mismatched reference is rejected. |
 | Merchant visibility | Confirm the merchant can see the order, tracking and refund status for their own store once the merchant-facing view is connected. |
+
+For Nigeria, use the [Kredal team handoff](../payments/kredal-team-handoff.md) to track guest card availability, signed card-paid reconciliation, and refund evidence. Close those checks against the same test references recorded above.
