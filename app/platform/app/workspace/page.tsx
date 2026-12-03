@@ -52,17 +52,16 @@ export default async function MerchantWorkspace() {
 
   return (
     <div className={styles.innerPage}>
-      <Link href="/platform/app/onboarding" className={styles.textLink}>Store setup</Link>
+      <p>Seller workspace · Preview</p>
       <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
-      <p className={styles.lead}>Manage your catalogue, delivery and payment setup.</p>
-      <div className={styles.actions}>
-        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
-        <Link className={styles.textLink} href="/platform/app/workspace/setup-guide">Products, markets and launch guide</Link>
-        <Link className={styles.textLink} href="/platform/app/workspace/content">Edit homepage content</Link>
-      </div>
-      <nav className={styles.actions} aria-label="Test checkout market">
-        <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>
-        {(nigeriaDelivery?.settings || product?.market === "NG") && <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=NG">Test Nigeria checkout · NGN</Link>}
+      <p className={styles.lead}>Set up your store and test what buyers will see.</p>
+      <nav className={styles.actions} aria-label="Seller workspace">
+        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview store</Link>
+        <Link className={styles.textLink} href={product ? "/platform/app/workspace/catalogue" : "#first-product"}>{product ? "Catalogue" : "Add first product"}</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/content">Homepage</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/delivery">Delivery</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/setup-guide">Setup guide</Link>
       </nav>
       <section className={styles.workspaceStatus} aria-labelledby="workspace-status">
         <h2 id="workspace-status">Selling setup</h2>
@@ -74,6 +73,26 @@ export default async function MerchantWorkspace() {
               {href && <Link href={href} className={styles.textLink}>{action}</Link>}
             </article>
           ))}
+        </div>
+      </section>
+      <section className={styles.workspaceStatus} aria-labelledby="test-checkouts">
+        <h2 id="test-checkouts">Test checkout</h2>
+        <div className={styles.workspaceSteps}>
+          <article className={styles.workspaceStep}>
+            <h3>United Kingdom · GBP</h3>
+            <p>Run a sample order through Square Sandbox, or choose a UK product in your store preview.</p>
+            <div className={styles.actions}>
+              <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Run UK sample checkout</Link>
+              <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Preview UK products</Link>
+            </div>
+          </article>
+          <article className={styles.workspaceStep}>
+            <h3>Nigeria · NGN</h3>
+            <p>{paymentConnected ? "Choose a Nigeria product to test checkout with Kredal Pay." : "Set Nigeria delivery and connect Kredal Pay before testing."}</p>
+            <Link className={styles.textLink} href={paymentConnected ? "/platform/app/workspace/preview?market=NG" : "/platform/app/workspace/payments"}>
+              {paymentConnected ? "Preview Nigeria products" : "Open Nigeria payment setup"}
+            </Link>
+          </article>
         </div>
       </section>
       <div className={styles.onboardingGrid}>
