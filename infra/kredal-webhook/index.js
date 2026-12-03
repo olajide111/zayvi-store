@@ -54,7 +54,51 @@ async function getPreviewRelayToken() {
   return relayToken;
 }
 
+const squareWebhookPath = "/api/payments/square/webhook";
+
+async function forwardSquareWebhook(request) {
+  const signature = request.headers?.["x-square-hmacsha256-signature"];
+  if (typeof signature !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(signature)) {
+    return respond(403, { error: "Invalid event signature." });
+  }
+
+  const body = Buffer.from(request.body || "", request.isBase64Encoded ? "base64" : "utf8");
+  if (body.length > 64 * 1024) return respond(413, { error: "Event too large." });
+
+  try {
+    const token = await getPreviewRelayToken();
+    if (!token) throw new Error("Preview relay credential is missing.");
+    // Square signs the original bytes and the registered API Gateway URL. Vercel
+    // checks both before looking up a Square payment or writing to the ledger.
+    const result = await fetch("https://preview.zayvi.store" + squareWebhookPath, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-square-hmacsha256-signature": signature,
+        "x-vercel-protection-bypass": token,
+      },
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(18_000),
+    });
+    if (result.status === 403) return respond(403, { error: "Invalid event signature." });
+    if (result.status === 400) return respond(400, { error: "Invalid Square event." });
+    if (result.status !== 200 || (await result.json()).received !== true) {
+      throw new Error("Square webhook acknowledgement was not received.");
+    }
+    return respond(200, { received: true });
+  } catch {
+    console.error(JSON.stringify({ event: "square_webhook_relay_error" }));
+    return respond(503, { error: "Square webhook delivery incomplete." });
+  }
+}
+
 exports.handler = async (request) => {
+  if (request.requestContext?.http?.method === "POST" &&
+      request.routeKey === "POST " + squareWebhookPath && request.rawPath === squareWebhookPath) {
+    return forwardSquareWebhook(request);
+  }
+
   if (
     request.requestContext?.http?.method !== "POST" ||
     request.routeKey !== "POST /api/payments/kredal/webhook" ||
