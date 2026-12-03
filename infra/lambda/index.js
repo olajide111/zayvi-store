@@ -7444,6 +7444,12 @@ async function rejectDiscoveryCandidate(candidateId, input) {
 const schemaMigrationDefinitions = [
   { name: "0002_storefront_theme_versions.sql", feature: "Theme version storage", description: "Immutable store theme versions.", probe: {type:"table",table:"store_theme_versions"} },
   {
+    name: "0006_order_idempotency_payments.sql",
+    feature: "Payment attempts",
+    description: "Order payment attempts and provider references.",
+    probe: { type: "table", table: "commerce_payment_attempts" }
+  },
+  {
     name: "0011_inventory_ledger.sql",
     feature: "Inventory",
     description: "Owned-stock locations, balances and movement ledger.",
