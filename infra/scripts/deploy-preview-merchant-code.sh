@@ -87,7 +87,11 @@ for candidate in $candidates; do
   fi
 done
 if [ -z "$version" ]; then
-  version="$(lambda publish-version --code-sha256 "$expected" --revision-id "$latest_revision" --query Version --output text)"
+  if ! version="$(lambda publish-version --code-sha256 "$expected" --revision-id "$latest_revision" --query Version --output text)"; then
+    printf 'Publish failed. Verified code is staged at $LATEST. This run did not repoint the %s alias from version %s.\n' "$alias_name" "$previous_version" >&2
+    echo 'Retry with an approved Preview deploy role that can publish this function and update its alias.' >&2
+    exit 1
+  fi
 fi
 numeric_version "$version"
 published="$(configuration "$version")"
