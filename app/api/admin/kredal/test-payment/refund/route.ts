@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { refundRecordId, resolveKredalReturnRefund } from "@/lib/kredal-test-refund";
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { reconcileKredalTestPayment } from "@/lib/kredal-test-reconciliation";
@@ -29,19 +30,26 @@ export async function POST(request: NextRequest) {
   try {
     requireTestMode();
 
-    const body = await request.json();
-    const orderId =
-      typeof body?.orderId === "string" ? body.orderId.trim() : "";
-    const requestedAmountMinor =
-      body?.amountMinor === undefined || body?.amountMinor === null
-        ? undefined
-        : Number(body.amountMinor);
-
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) {
+    const body = await request.json().catch(() => null);
+    const orderId = refundRecordId(body?.orderId);
+    const returnId = refundRecordId(body?.returnId);
+    if (!orderId || (body?.returnId !== undefined && !returnId) || body?.amountMinor != null) {
       return NextResponse.json(
-        { error: "A valid Zayvi order id is required." },
+        { error: "Supply a valid order ID. For a partial refund, request it from an approved return." },
         { status: 400 }
       );
+    }
+
+    let returnRefund: ReturnType<typeof resolveKredalReturnRefund> = null;
+    if (returnId) {
+      const result = await callZayviAwsApi("/returns/" + encodeURIComponent(returnId));
+      if (!result.ok) {
+        return NextResponse.json({ error: "Could not load the Zayvi return." }, { status: result.status === 404 ? 404 : 503 });
+      }
+      returnRefund = resolveKredalReturnRefund((result.data as { return?: unknown } | null)?.return, returnId, orderId);
+      if (!returnRefund) {
+        return NextResponse.json({ error: "This return is not eligible for a Kredal test refund." }, { status: 409 });
+      }
     }
 
     const result = await callZayviAwsApi(
@@ -59,42 +67,31 @@ export async function POST(request: NextRequest) {
         connectionId?: string;
         amount?: number;
         currency?: string;
+        status?: string;
       } | null;
     }).attempt;
 
     if (
       !attempt?.providerReference ||
       !attempt.connectionId ||
-      attempt.currency !== "NGN"
+      attempt.currency !== "NGN" ||
+      (returnId && !["captured", "partially_refunded", "refunded"].includes(attempt.status ?? ""))
     ) {
       throw new Error("A refundable Kredal NGN payment attempt was not found.");
     }
 
     const totalMinor = Math.round(Number(attempt.amount) * 100);
 
-    if (
-      requestedAmountMinor !== undefined &&
-      (!Number.isSafeInteger(requestedAmountMinor) ||
-        requestedAmountMinor <= 0 ||
-        requestedAmountMinor > totalMinor)
-    ) {
-      return NextResponse.json(
-        { error: "Refund amount is invalid." },
-        { status: 400 }
-      );
+    if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0 || (returnRefund && returnRefund.amountMinor > totalMinor)) {
+      return NextResponse.json({ error: "Refund amount is invalid." }, { status: 400 });
     }
 
-    const idempotencyKey =
-      "kredal-refund-" +
-      orderId.replaceAll("-", "") +
-      "-" +
-      String(requestedAmountMinor ?? totalMinor);
-
-    await refundKredalPayment({
+    const providerRefund = await refundKredalPayment({
       connectionId: attempt.connectionId,
       idOrReference: attempt.providerReference,
-      idempotencyKey,
-      amountMinor: requestedAmountMinor,
+      // Preserve the full-refund key for any orders already tested before this change.
+      idempotencyKey: returnRefund?.idempotencyKey ?? `kredal-refund-${orderId.replaceAll("-", "")}-${totalMinor}`,
+      amountMinor: returnRefund?.amountMinor,
     });
 
     const payment = await getKredalPayment(
@@ -117,6 +114,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       refundRequested: true,
+      returnId,
+      idempotentReplay: providerRefund?.idempotent_replay === true,
       ...reconciliation,
       providerPaymentState: providerPaymentState || "unknown",
       providerHoldState,

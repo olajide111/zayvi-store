@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { resolveKredalReturnRefund } from "../lib/kredal-test-refund";
 import { PGlite } from "@electric-sql/pglite";
 
 test("Kredal retries one early Preview payment without replaying terminal events", async () => {
@@ -113,4 +114,25 @@ test("Kredal retries one early Preview payment without replaying terminal events
   } finally {
     await db.close();
   }
+});
+
+
+test("Kredal refund retries reuse one return ID and separate equal-value refunds", () => {
+  const orderId = "f3d9f5b3-3940-4357-a0cb-098e53780e8d";
+  const first = "f19cdeff-5e83-4558-8e8f-c18a0fcbd71b";
+  const second = "ab95b7be-67d9-4a81-98f2-07ac694c4152";
+  const record = {
+    orderId, orderSource: "preview", marketCode: "NG", currency: "NGN", status: "received",
+    orderPaymentStatus: "paid", refundStatus: "pending_provider", requestedRefundAmount: 13.45,
+  };
+  const original = resolveKredalReturnRefund({ ...record, id: first }, first, orderId);
+  assert.deepEqual(original, { amountMinor: 1345, idempotencyKey: "kredal-refund-" + first });
+  assert.deepEqual(resolveKredalReturnRefund({ ...record, id: first, orderPaymentStatus: "refunded" }, first, orderId), original);
+  assert.deepEqual(resolveKredalReturnRefund({ ...record, id: second }, second, orderId),
+    { amountMinor: 1345, idempotencyKey: "kredal-refund-" + second });
+  assert.equal(resolveKredalReturnRefund({ ...record, id: second }, first, orderId), null);
+  assert.equal(resolveKredalReturnRefund({ ...record, id: first, orderId: second }, first, orderId), null);
+  assert.equal(resolveKredalReturnRefund({ ...record, id: first, orderSource: "storefront" }, first, orderId), null);
+  assert.equal(resolveKredalReturnRefund({ ...record, id: first, refundStatus: "refunded" }, first, orderId), null);
+  assert.equal(resolveKredalReturnRefund({ ...record, id: first, requestedRefundAmount: 13.451 }, first, orderId), null);
 });

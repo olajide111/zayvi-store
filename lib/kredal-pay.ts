@@ -34,6 +34,7 @@ export type KredalPayment = {
   order_status?: string;
   hold_state?: string | null;
   refunded_minor?: number;
+  idempotent_replay?: boolean;
   refunds?: Array<Record<string, unknown>>;
   checkout_url?: string;
   card_form_url?: string;
