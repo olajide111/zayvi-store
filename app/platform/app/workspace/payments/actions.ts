@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection } from "@/lib/kredal-pay";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
+import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 import { acceptKredalTestPayment } from "@/lib/merchant-test-checkout-payment";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
@@ -77,22 +78,28 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
   const intent = form.get("intent");
   if (intent !== "start" && intent !== "restart" && intent !== "verify") return { error: "Choose a test checkout action." };
   const previousReference = form.get("previousReference");
-  if (intent === "restart" && typeof previousReference !== "string") {
+  if (intent !== "start" && typeof previousReference !== "string") {
     return { error: "Refresh Payments before starting another test." };
   }
+
+  const rawProduct = form.get("productId");
+  const productId = rawProduct === null ? undefined : parseMerchantCheckoutProduct(rawProduct);
+  if (productId === null) return { error: "Choose a Nigeria catalogue product again." };
 
   let checkoutUrl: string | undefined;
   try {
     const checkout = session.runtime.checkout;
     if (intent !== "verify") {
       const { order } = intent === "restart" && typeof previousReference === "string"
-        ? await checkout.restart(session.token, previousReference)
-        : await checkout.start(session.token);
+        ? await checkout.restart(session.token, previousReference, productId)
+        : await checkout.start(session.token, productId);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       let current = order.payment;
       if (!current) {
         const callback = new URL(checkoutPath, merchantPreviewOrigin);
         callback.searchParams.set("testOrder", order.reference);
+        callback.searchParams.set("market", "NG");
+        if (order.productId) callback.searchParams.set("product", order.productId);
         const provider = await createKredalPayment({
           connectionId: order.connectionId,
           amountMinor: order.quote.priceMinor + order.quote.deliveryMinor,
@@ -115,7 +122,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
       checkoutUrl = current.checkoutUrl;
     } else {
       const { order } = await checkout.read(session.token);
-      if (!order?.payment) return { error: "Create the test checkout before verifying payment." };
+      if (!order?.payment || order.reference !== previousReference) return { error: "Reload the current test order before verifying payment." };
       const provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
       const verified = acceptKredalTestPayment(order, provider);
       if (!verified) throw new Error("Kredal payment verification did not match the test order.");

@@ -1,0 +1,202 @@
+import { applyFulfilmentExecution } from "../infra/lambda/fulfilment-execution";
+import { hasTenantPermission } from "./tenant-permissions";
+import type { StoreRequestContext } from "./store-access";
+import type { StoreDatabaseClient } from "./store-database";
+
+type MerchantShipment = {
+  productName: string;
+  quantity: number;
+  status: "pending" | "dispatched" | "delivered";
+  orderId?: string;
+  allocationId?: string;
+  nextAction?: "dispatch" | "deliver";
+  carrier: string | null;
+  trackingNumber: string | null;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+};
+
+type MerchantReturn = {
+  reference: string;
+  status: string;
+  refundStatus: string;
+  requestedAt: string;
+};
+
+export type MerchantOrderSummary = {
+  orderNumber: string;
+  market: string;
+  currency: string;
+  total: string;
+  orderStatus: string;
+  paymentStatus: string;
+  fulfilmentStatus: string;
+  createdAt: string;
+  preview: boolean;
+  openReturns: number;
+  shipments: MerchantShipment[] | null;
+  returns: MerchantReturn[] | null;
+};
+
+const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+export type MerchantShipmentUpdate = {
+  orderId: string;
+  allocationId: string;
+  action: "dispatch" | "deliver";
+  carrier: string | null;
+  trackingNumber: string | null;
+};
+
+export function parseShipmentUpdate(value: unknown): MerchantShipmentUpdate | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { orderId, allocationId, action, carrier, trackingNumber } = value as Record<string, unknown>;
+  if (typeof orderId !== "string" || !idPattern.test(orderId) ||
+    typeof allocationId !== "string" || !idPattern.test(allocationId)) return null;
+  if (action === "deliver" && carrier === null && trackingNumber === null) {
+    return { orderId, allocationId, action, carrier, trackingNumber };
+  }
+  if (action !== "dispatch" || typeof carrier !== "string" || typeof trackingNumber !== "string" ||
+    !carrier.trim() || carrier.length > 120 || !trackingNumber.trim() || trackingNumber.length > 180 ||
+    /[\x00-\x1f\x7f]/.test(carrier + trackingNumber)) return null;
+  return { orderId, allocationId, action, carrier: carrier.trim(), trackingNumber: trackingNumber.trim() };
+}
+
+export async function updateMerchantShipment(client: StoreDatabaseClient, context: StoreRequestContext, update: MerchantShipmentUpdate) {
+  if (context.store.status !== "active") throw new Error("The store must be active to fulfil orders.");
+  await applyFulfilmentExecution(client, context.tenantId, update.orderId, update.allocationId, {
+    ...update, storeId: context.store.id, actor: `merchant:${context.membershipId}`,
+  });
+  return true;
+}
+
+function parseShipments(value: unknown): MerchantShipment[] {
+  if (!Array.isArray(value) || value.length > 10) throw new Error("Invalid shipment list.");
+  const optionalText = (value: unknown, max: number): value is string | null =>
+    value === null || (typeof value === "string" && value.length <= max);
+  const optionalDate = (value: unknown): value is string | null =>
+    value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
+
+  return value.map((shipment) => {
+    if (!shipment || typeof shipment !== "object") throw new Error("Invalid shipment.");
+    const { productName, quantity, status, carrier, trackingNumber, dispatchedAt, deliveredAt } = shipment;
+    if (typeof productName !== "string" || productName.length > 200 ||
+      !Number.isSafeInteger(quantity) || quantity < 1 ||
+      (status !== "pending" && status !== "dispatched" && status !== "delivered") ||
+      !optionalText(carrier, 120) || !optionalText(trackingNumber, 200) ||
+      !optionalDate(dispatchedAt) || !optionalDate(deliveredAt)) throw new Error("Invalid shipment.");
+    const summary = { productName, quantity, status, carrier, trackingNumber, dispatchedAt, deliveredAt };
+    const { orderId, allocationId, nextAction } = shipment;
+    if (nextAction == null) return summary;
+    if (!((nextAction === "dispatch" && status === "pending") || (nextAction === "deliver" && status === "dispatched")) ||
+      typeof orderId !== "string" || !idPattern.test(orderId) || typeof allocationId !== "string" ||
+      !idPattern.test(allocationId)) throw new Error("Invalid shipment action.");
+    return { ...summary, orderId, allocationId, nextAction };
+  });
+}
+
+function parseReturns(value: unknown): MerchantReturn[] {
+  if (!Array.isArray(value) || value.length > 10) throw new Error("Invalid return list.");
+  return value.map((entry) => {
+    if (!entry || typeof entry !== "object") throw new Error("Invalid return.");
+    const { reference, status, refundStatus, requestedAt } = entry;
+    if (typeof reference !== "string" || !reference.trim() || reference.length > 120 ||
+      !["requested", "approved", "rejected", "received", "completed", "cancelled"].includes(status) ||
+      !["not_requested", "pending_provider", "partially_refunded", "refunded"].includes(refundStatus) ||
+      typeof requestedAt !== "string" || !Number.isFinite(Date.parse(requestedAt))) throw new Error("Invalid return.");
+    return { reference, status, refundStatus, requestedAt };
+  });
+}
+
+export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | null {
+  if (!Array.isArray(value) || value.length > 50) return null;
+  const result: MerchantOrderSummary[] = [];
+  for (const order of value) {
+    if (!order || typeof order !== "object" ||
+      typeof order.orderNumber !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(order.orderNumber) ||
+      typeof order.market !== "string" || !/^[A-Z]{2}$/.test(order.market) ||
+      typeof order.currency !== "string" || !/^[A-Z]{3}$/.test(order.currency) ||
+      typeof order.total !== "string" || !/^\d{1,16}(?:\.\d{1,4})?$/.test(order.total) ||
+      typeof order.createdAt !== "string" || !Number.isFinite(Date.parse(order.createdAt)) ||
+      typeof order.preview !== "boolean" || !Number.isSafeInteger(order.openReturns) || order.openReturns < 0 ||
+      !["draft", "pending_payment", "confirmed", "cancelled", "completed"].includes(order.orderStatus) ||
+      !["unpaid", "pending", "paid", "failed", "partially_refunded", "refunded"].includes(order.paymentStatus) ||
+      !["unfulfilled", "processing", "fulfilled", "cancelled"].includes(order.fulfilmentStatus)) return null;
+
+    const { orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns } = order;
+    // Earlier merchant Lambda versions omit some order details.
+    try {
+      const shipments = order.shipments === undefined ? null : parseShipments(order.shipments);
+      const returns = order.returns === undefined ? null : parseReturns(order.returns);
+      result.push({ orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+    } catch {
+      return null;
+    }
+  }
+  return result;
+}
+
+export async function listMerchantOrders(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { rows } = await client.query(`
+    SELECT o.order_number AS "orderNumber", o.market_code AS market, o.currency_code AS currency,
+      o.total::text AS total, o.order_status AS "orderStatus", o.payment_status AS "paymentStatus",
+      o.fulfilment_status AS "fulfilmentStatus", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "createdAt",
+      (o.source = 'preview') AS preview,
+      (SELECT count(*)::int FROM public.commerce_returns r
+       WHERE r.tenant_id = o.tenant_id AND r.order_id = o.id
+         AND r.status IN ('requested', 'approved', 'received')) AS "openReturns",
+      (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'reference', left(r.return_number, 120), 'status', r.status, 'refundStatus', r.refund_status,
+        'requestedAt', to_char(r.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      ) ORDER BY r.updated_at DESC, r.id DESC), '[]'::jsonb)
+      FROM (
+        SELECT id, return_number, status, refund_status, requested_at, updated_at
+        FROM public.commerce_returns
+        WHERE tenant_id = o.tenant_id AND order_id = o.id
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 10
+      ) r) AS returns,
+      (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'productName', s.product_name, 'quantity', s.quantity, 'status', s.execution_status,
+        'carrier', s.carrier, 'trackingNumber', s.tracking_number,
+        'orderId', o.id, 'allocationId', s.id, 'nextAction', s.next_action,
+        'dispatchedAt', to_char(s.dispatched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'deliveredAt', to_char(s.delivered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      ) ORDER BY (s.next_action IS NOT NULL) DESC, s.activity_at DESC, s.id DESC), '[]'::jsonb)
+      FROM (
+        SELECT candidates.* FROM (
+          SELECT a.id, left(i.product_name, 200) AS product_name, a.quantity, a.execution_status,
+            left(a.carrier, 120) AS carrier, left(a.tracking_number, 200) AS tracking_number,
+            a.dispatched_at, a.delivered_at,
+            COALESCE(a.delivered_at, a.dispatched_at, a.updated_at) AS activity_at,
+            CASE WHEN $3::boolean AND p.status = 'approved' AND o.payment_status = 'paid'
+              AND o.source <> 'preview' AND o.order_status = 'confirmed' AND o.fulfilment_status <> 'cancelled'
+              AND a.source_type = 'own_stock' AND EXISTS (
+                SELECT 1 FROM public.commerce_inventory_levels l
+                JOIN public.commerce_inventory_locations loc ON loc.tenant_id = l.tenant_id AND loc.id = l.location_id
+                WHERE l.tenant_id = a.tenant_id AND l.id = a.inventory_level_id
+                  AND loc.store_id = o.store_id AND loc.location_type = 'own_stock'
+                  AND i.tenant_catalogue_product_id = l.tenant_catalogue_product_id
+              ) THEN CASE WHEN a.execution_status = 'pending' AND a.reservation_status = 'reserved' THEN 'dispatch'
+                          WHEN a.execution_status = 'dispatched' THEN 'deliver' END
+            END AS next_action
+          FROM public.commerce_fulfilment_plans p
+          JOIN public.commerce_fulfilment_allocations a
+            ON a.tenant_id = p.tenant_id AND a.fulfilment_plan_id = p.id
+          JOIN public.commerce_order_items i
+            ON i.tenant_id = p.tenant_id AND i.order_id = p.order_id AND i.id = a.order_item_id
+          WHERE p.tenant_id = o.tenant_id AND p.order_id = o.id
+        ) candidates
+        WHERE next_action IS NOT NULL OR execution_status IN ('dispatched', 'delivered')
+        ORDER BY (next_action IS NOT NULL) DESC, activity_at DESC, id DESC
+        LIMIT 10
+      ) s) AS shipments
+    FROM public.commerce_orders o
+    WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
+    ORDER BY o.created_at DESC, o.id DESC
+    LIMIT 50
+  `, [context.tenantId, context.store.id, context.store.status === "active" && hasTenantPermission(context.role, "orders.manage")]);
+  const orders = parseMerchantOrders(rows);
+  if (!orders) throw new Error("Stored order summary is invalid.");
+  return orders;
+}

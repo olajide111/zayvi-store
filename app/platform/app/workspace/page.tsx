@@ -18,11 +18,12 @@ export default async function MerchantWorkspace() {
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
-  const [product, delivery] = await Promise.all([
+  const [product, ukDelivery, nigeriaDelivery] = await Promise.all([
     session.runtime.firstProduct.read(session.token).catch(() => undefined),
-    session.runtime.delivery.read(session.token).catch(() => undefined),
+    session.runtime.delivery.read(session.token, "GB").catch(() => undefined),
+    session.runtime.delivery.read(session.token, "NG").catch(() => undefined),
   ]);
-  const paymentsAvailable = product?.market === "NG" && process.env.KREDAL_MODE === "test" &&
+  const paymentsAvailable = Boolean(nigeriaDelivery?.settings) && process.env.KREDAL_MODE === "test" &&
     Boolean(process.env.KREDAL_PLATFORM_KEY);
   const paymentSetup = paymentsAvailable
     ? await session.runtime.kredal.read(session.token).catch(() => undefined)
@@ -30,8 +31,17 @@ export default async function MerchantWorkspace() {
   const paymentConnected = paymentSetup?.ready && paymentSetup.connection?.status === "active";
   const steps = [
     { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: product ? "/platform/app/workspace/catalogue" : "#first-product", action: product ? "Manage catalogue" : "Add first product", complete: Boolean(product) },
-    { title: "Delivery", detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"), href: product ? "/platform/app/workspace/delivery" : undefined, action: "Manage delivery", complete: Boolean(delivery?.settings) },
-    ...(product?.market === "NG" ? [{
+    ...([
+      ["GB", "UK delivery", ukDelivery],
+      ["NG", "Nigeria delivery", nigeriaDelivery],
+    ] as const).map(([market, title, delivery]) => ({
+      title,
+      detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"),
+      href: `/platform/app/workspace/delivery?market=${market}`,
+      action: "Manage delivery",
+      complete: Boolean(delivery?.settings),
+    })),
+    ...(nigeriaDelivery?.settings || product?.market === "NG" ? [{
       title: "Kredal Pay",
       detail: paymentConnected ? "Connected in test mode" : paymentSetup?.connection?.status === "pending" ? "Awaiting approval" : paymentSetup?.connection?.status === "revoked" ? "Connection revoked" : paymentsAvailable && paymentSetup === undefined ? "Status unavailable" : paymentsAvailable ? "Connect your test account" : "Test payments unavailable",
       href: "/platform/app/workspace/payments",
@@ -42,15 +52,17 @@ export default async function MerchantWorkspace() {
 
   return (
     <div className={styles.innerPage}>
-      <Link href="/platform/app/onboarding" className={styles.textLink}>Store setup</Link>
+      <p>Seller workspace · Preview</p>
       <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
-      <p className={styles.lead}>Manage your catalogue, delivery and payment setup.</p>
-      <div className={styles.actions}>
-        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
-      </div>
-      <nav className={styles.actions} aria-label="Test checkout market">
-        <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>
-        {product?.market === "NG" && <Link className={styles.textLink} href="/platform/app/workspace/checkout">Test Nigeria checkout · NGN</Link>}
+      <p className={styles.lead}>Set up your store and test what buyers will see.</p>
+      <nav className={styles.actions} aria-label="Seller workspace">
+        <Link className={styles.primary} href="/platform/app/workspace/preview">Preview store</Link>
+        <Link className={styles.textLink} href={product ? "/platform/app/workspace/catalogue" : "#first-product"}>{product ? "Catalogue" : "Add first product"}</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/content">Homepage</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/orders">Orders</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/delivery">Delivery</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/setup-guide">Setup guide</Link>
       </nav>
       <section className={styles.workspaceStatus} aria-labelledby="workspace-status">
         <h2 id="workspace-status">Selling setup</h2>
@@ -62,6 +74,26 @@ export default async function MerchantWorkspace() {
               {href && <Link href={href} className={styles.textLink}>{action}</Link>}
             </article>
           ))}
+        </div>
+      </section>
+      <section className={styles.workspaceStatus} aria-labelledby="test-checkouts">
+        <h2 id="test-checkouts">Test checkout</h2>
+        <div className={styles.workspaceSteps}>
+          <article className={styles.workspaceStep}>
+            <h3>United Kingdom · GBP</h3>
+            <p>Run a sample order through Square Sandbox, or choose a UK product in your store preview.</p>
+            <div className={styles.actions}>
+              <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Run UK sample checkout</Link>
+              <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Preview UK products</Link>
+            </div>
+          </article>
+          <article className={styles.workspaceStep}>
+            <h3>Nigeria · NGN</h3>
+            <p>{paymentConnected ? "Choose a Nigeria product to test checkout with Kredal Pay." : "Set Nigeria delivery and connect Kredal Pay before testing."}</p>
+            <Link className={styles.textLink} href={paymentConnected ? "/platform/app/workspace/preview?market=NG" : "/platform/app/workspace/payments"}>
+              {paymentConnected ? "Preview Nigeria products" : "Open Nigeria payment setup"}
+            </Link>
+          </article>
         </div>
       </section>
       <div className={styles.onboardingGrid}>

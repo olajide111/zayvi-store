@@ -13,7 +13,7 @@ import {
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
-import {createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantShipment,createRemoteMerchantShipment,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -25,7 +25,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
   }
   await db.exec(`CREATE ROLE zayvi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;GRANT USAGE ON SCHEMA public TO zayvi_app;
    GRANT SELECT ON tenants,tenant_memberships,stores TO zayvi_app;
-   GRANT SELECT,INSERT ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
+   GRANT SELECT,INSERT,UPDATE ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
    INSERT INTO stores(id,tenant_id,name,slug) VALUES('${storeId}','${tenantId}','Hammy Store','hammy');`);
@@ -95,7 +95,13 @@ test('signed private store read checks current PostgreSQL access in the data tra
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
     async invoke(input){
      proof=input;
-     return input.operation==='merchant.product.first.read'?productPrivate.read(input):productPrivate.create(input);
+     switch(input.operation){
+      case 'merchant.product.first.read': return productPrivate.read(input);
+      case 'merchant.product.first.create': return productPrivate.create(input);
+      case 'merchant.product.list': return productPrivate.list(input);
+      case 'merchant.product.add': return productPrivate.add(input);
+      case 'merchant.product.describe': return productPrivate.describe(input);
+     }
     },
    });
    const token=await login();
@@ -112,10 +118,41 @@ test('signed private store read checks current PostgreSQL access in the data tra
      JOIN tenant_product_markets tpm ON tpm.tenant_catalogue_product_id=tcp.id`)).rows;
     assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
    }finally{await db.exec('SET ROLE zayvi_app');}
+   const requestId = "09e3a663-d96c-410e-860d-b900636ec7ed";
+   const second = {...draft,name:"Linen bag",market:"NG",price:"3500.00"} as const;
+   assert.equal(await products.add(token,{requestId,product:second}),true);
+   assert.equal(await products.add(token,{requestId,product:{...second,name:"Retry"}}),true);
+   const catalogue=await products.list(token);
+   assert.deepEqual(catalogue.map(item=>[item.name,item.market,item.isFirst]),[
+    ["Travel pouch","GB",true],["Linen bag","NG",false],
+   ]);
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
+   assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
+   assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
-  await t.test('merchant delivery saves against the first-product market and rejects stale edits',async()=>{
+  await t.test('merchant homepage edits stay draft until private Preview publication and reject stale revisions',async()=>{
+   const contentPrivate=createPrivateMerchantContent(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const content=createRemoteMerchantContent(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>request.operation==='merchant.content.read'?contentPrivate.read(request):contentPrivate.save(request),
+   });
+   const token=await login();
+   assert.deepEqual(await content.read(token),{draft:null,published:null,revision:null});
+   const copy={headline:'Meet Hammy',intro:'Clothes for everyday life.'};
+   const draft=await content.save(token,{copy,revision:null,publish:false});
+   assert(!('conflict' in draft));
+   assert.deepEqual(draft.draft,copy);
+   assert.equal(draft.published,null);
+   assert.deepEqual(await content.save(token,{copy,revision:null,publish:true}),{conflict:true});
+   const published=await content.save(token,{copy,revision:draft.revision,publish:true});
+   assert(!('conflict' in published));
+   assert.deepEqual((await content.read(token)).published,copy);
+  });
+  await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{
     ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
    });
@@ -138,6 +175,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.ok(!('conflict' in updated)&&updated.settings);
    assert.equal(updated.settings.fee,'0.00');
    assert.notEqual(updated.settings.revision,saved.settings.revision);
+   assert.deepEqual(await delivery.read(token,'NG'),{market:'NG',settings:null});
+   const nigeria=await delivery.save(token,{...initial,area:'Lagos',fee:'2500'},'NG');
+   assert.ok(!('conflict' in nigeria)&&nigeria.settings);
+   assert.equal(nigeria.market,'NG');
+   assert.equal(nigeria.settings.fee,'2500.00');
+   assert.deepEqual(await delivery.save(token,{...initial,revision:updated.settings.revision},'NG'),{conflict:true});
+   assert.deepEqual(await delivery.read(token,'GB'),updated);
+   assert.deepEqual(await delivery.read(token),updated);
+   await assert.rejects(delivery.read(token,'US' as 'GB'),OwnerOperationUnavailable);
    await db.exec('RESET ROLE');
    try {
     assert.equal((await db.query<{existing:string}>(`SELECT setup_profile->>'existing' AS existing FROM stores WHERE id='${storeId}'`)).rows[0].existing,'true');
@@ -158,11 +204,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    const pending={id:'kc_ola',status:'pending',approvalUrl:'https://pay.kredal.africa/approve/test'} as const;
+   await admin(`UPDATE stores SET setup_profile=setup_profile #- '{merchantDelivery,NG}';`);
    assert.deepEqual(await kredal.read(token),{ready:false,connection:null});
    await assert.rejects(kredal.save(token,pending),OwnerOperationUnavailable);
-   await admin(`UPDATE tenant_product_markets SET market_code='NG',currency_code='NGN';
-    UPDATE tenant_catalogue_products SET listing_overrides=jsonb_set(listing_overrides,'{firstMarket}','"NG"');
-    UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG}',setup_profile->'merchantDelivery'->'GB');`);
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG}',setup_profile->'merchantDelivery'->'GB');`);
    assert.deepEqual(await kredal.read(token),{ready:true,connection:null});
    await assert.rejects(async()=>kredal.save(token,{...pending,approvalUrl:'https://pay.kredal.africa.example.test/approve'}),OwnerOperationUnavailable);
    assert.deepEqual(await kredal.save(token,pending),{ready:true,connection:pending});
@@ -190,6 +235,24 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"2.50"')`);
+   const privateProducts=createPrivateMerchantFirstProduct(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const products=createRemoteMerchantFirstProduct(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>privateProducts.list(request),
+   });
+   const catalogue=await products.list(token);
+   const nigeriaProduct=catalogue.find(item=>item.name==="Linen bag");
+   const ukProduct=catalogue.find(item=>item.isFirst);
+   assert.ok(nigeriaProduct&&ukProduct);
+   assert.equal(ukProduct.market,"GB");
+   assert.equal((await checkout.read(token,ukProduct.id)).quote,null);
+   assert.equal((await checkout.read(token,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).quote,null);
+   assert.deepEqual((await checkout.read(token,nigeriaProduct.id)).quote,
+    {product:"Linen bag",area:"London",priceMinor:350000,deliveryMinor:250});
+   await admin(`UPDATE tenant_product_markets SET market_code='NG',currency_code='NGN' WHERE tenant_catalogue_product_id='${ukProduct.id}';
+    UPDATE tenant_catalogue_products SET listing_overrides=jsonb_set(listing_overrides,'{firstMarket}','"NG"') WHERE id='${ukProduct.id}';`);
    const before=await checkout.read(token);
    assert.deepEqual(before,{quote:{product:'Travel pouch',area:'London',priceMinor:1290,deliveryMinor:250},order:null});
    const started=await checkout.start(token);
@@ -206,7 +269,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa.invalid/test'},true),null);
    const attached=await checkout.save(token,pending);
    assert.ok(attached.order);
-   await assert.rejects(checkout.restart(token,order.reference),OwnerOperationUnavailable);
+   await assert.rejects(checkout.restart(token,order.reference,nigeriaProduct.id),OwnerOperationUnavailable);
+   await assert.rejects(checkout.start(token,nigeriaProduct.id),OwnerOperationUnavailable);
+   assert.equal((await checkout.read(token,nigeriaProduct.id)).order?.reference,order.reference);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,id:'another_payment'}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,amount_minor:1500}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,currency:'GBP'}),null);
@@ -252,16 +317,148 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
-   const newTest=await checkout.restart(signedInAgain,order.reference);
+   const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id);
    assert.ok(newTest.order);
    assert.notEqual(newTest.order.reference,order.reference);
    assert.equal(newTest.order.connectionId,order.connectionId);
    assert.equal(newTest.order.payment,null);
    assert.equal(newTest.order.quote.deliveryMinor,375);
+   assert.equal(newTest.order.quote.priceMinor,350000);
+   assert.equal(newTest.order.productId,nigeriaProduct.id);
+   assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id),newTest);
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
    await sessions.revoke(signedInAgain);
+  });
+  await t.test('seller orders isolate store-specific shipments and open returns',async()=>{
+   for (const file of ['0011_inventory_ledger.sql','0012_supplier_registry.sql','0013_fulfilment_planning.sql',
+    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql']) {
+    await admin(readFileSync(`database/migrations/${file}`,'utf8'));
+   }
+   await admin(`
+    INSERT INTO stores(id,tenant_id,name,slug)
+    VALUES ('62000000-0000-4000-8000-000000000001','${tenantId}','Other Store','other-orders');
+    INSERT INTO commerce_orders (tenant_id,store_id,order_number,market_code,currency_code,order_status,
+      payment_status,fulfilment_status,customer_name,customer_email,subtotal,total,source,created_at)
+    VALUES
+      ('${tenantId}','${storeId}','ZV-SELLER-ORDER','GB','GBP','confirmed','paid','processing',
+        'Private customer','private@example.test',42.95,42.95,'preview','2026-12-03T13:14:15Z'),
+      ('${tenantId}','62000000-0000-4000-8000-000000000001','ZV-OTHER-STORE','NG','NGN','confirmed','paid','unfulfilled',
+        'Other customer','other@example.test',7500,7500,'storefront','2026-12-03T13:14:16Z');
+    INSERT INTO commerce_returns(tenant_id,order_id,return_number,status,refund_status,reason,review_note,currency_code,requested_at,updated_at)
+    SELECT tenant_id,id,return_number,status,refund_status,'Private reason','Internal review',currency_code,request_time::timestamptz,request_time::timestamptz
+    FROM commerce_orders
+    CROSS JOIN (VALUES
+      ('ZV-SELLER-ORDER','ZV-RETURN-OPEN','requested','pending_provider','2026-12-06T10:00:00Z'),
+      ('ZV-SELLER-ORDER','ZV-RETURN-DONE','completed','refunded','2026-12-05T10:00:00Z'),
+      ('ZV-OTHER-STORE','ZV-PRIVATE-RETURN','requested','not_requested','2026-12-06T10:00:00Z')
+    ) AS r(for_order,return_number,status,refund_status,request_time)
+    WHERE order_number=for_order;
+    INSERT INTO commerce_inventory_locations(tenant_id,store_id,code,name)
+    SELECT tenant_id,store_id,'dispatch-fixture','Fixture location'
+    FROM commerce_orders WHERE order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE');
+    INSERT INTO commerce_inventory_levels(tenant_id,location_id,tenant_catalogue_product_id,on_hand)
+    SELECT l.tenant_id,l.id,p.id,10 FROM commerce_inventory_locations l
+    JOIN tenant_catalogue_products p ON p.tenant_id=l.tenant_id AND p.store_id='${storeId}';
+    INSERT INTO commerce_order_items(tenant_id,order_id,tenant_catalogue_product_id,product_id,
+      product_name,quantity,unit_price,line_total,currency_code)
+    SELECT o.tenant_id,o.id,p.id,p.product_id,item.name,1,1,1,o.currency_code
+    FROM commerce_orders o JOIN tenant_catalogue_products p
+      ON p.tenant_id=o.tenant_id AND p.store_id='${storeId}'
+    CROSS JOIN (VALUES ('Parcel one'),('Parcel two'),('Still packing')) AS item(name)
+    WHERE o.order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE')
+      AND p.id = (SELECT id FROM tenant_catalogue_products WHERE store_id='${storeId}' ORDER BY id LIMIT 1);
+    INSERT INTO commerce_fulfilment_plans(tenant_id,order_id,status)
+    SELECT tenant_id,id,'approved' FROM commerce_orders WHERE order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE');
+    INSERT INTO commerce_fulfilment_allocations(tenant_id,fulfilment_plan_id,order_item_id,source_type,
+      inventory_level_id,quantity,currency_code,execution_status,carrier,tracking_number,dispatched_at,delivered_at)
+    SELECT o.tenant_id,p.id,i.id,'own_stock',l.id,1,o.currency_code,
+      CASE i.product_name WHEN 'Parcel one' THEN 'delivered' WHEN 'Parcel two' THEN 'dispatched' ELSE 'pending' END,
+      CASE i.product_name WHEN 'Parcel one' THEN 'Courier' END,
+      CASE o.order_number WHEN 'ZV-OTHER-STORE' THEN 'PRIVATE-TRACKING'
+        ELSE CASE i.product_name WHEN 'Parcel one' THEN 'TRACK-42' END END,
+      CASE WHEN i.product_name <> 'Still packing' THEN '2026-12-04T10:00:00Z'::timestamptz END,
+      CASE WHEN i.product_name = 'Parcel one' THEN '2026-12-05T12:00:00Z'::timestamptz END
+    FROM commerce_orders o
+    JOIN commerce_fulfilment_plans p ON p.tenant_id=o.tenant_id AND p.order_id=o.id
+    JOIN commerce_order_items i ON i.tenant_id=o.tenant_id AND i.order_id=o.id
+    JOIN commerce_inventory_locations loc ON loc.tenant_id=o.tenant_id AND loc.store_id=o.store_id
+    JOIN commerce_inventory_levels l ON l.tenant_id=o.tenant_id AND l.location_id=loc.id
+      AND l.tenant_catalogue_product_id=i.tenant_catalogue_product_id;`);
+   const service=createPrivateMerchantOrders(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const orders=createRemoteMerchantOrders(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:service,
+   });
+   const token=await login();
+   assert.deepEqual(await orders(token),[{
+    orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
+    paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
+    returns:[
+     {reference:'ZV-RETURN-OPEN',status:'requested',refundStatus:'pending_provider',requestedAt:'2026-12-06T10:00:00Z'},
+     {reference:'ZV-RETURN-DONE',status:'completed',refundStatus:'refunded',requestedAt:'2026-12-05T10:00:00Z'},
+    ],
+    shipments:[
+     {productName:'Parcel one',quantity:1,status:'delivered',carrier:'Courier',trackingNumber:'TRACK-42',
+      dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:'2026-12-05T12:00:00Z'},
+     {productName:'Parcel two',quantity:1,status:'dispatched',carrier:null,trackingNumber:null,
+      dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:null},
+    ],
+   }]);
+   const shipmentService=createPrivateMerchantShipment(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const updateShipment=createRemoteMerchantShipment(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:shipmentService,
+   });
+   await db.exec('RESET ROLE');
+   const refs=(await db.query<{orderId:string;allocationId:string;orderNumber:string;name:string}>(`
+    SELECT o.id AS "orderId", a.id AS "allocationId", o.order_number AS "orderNumber", i.product_name AS name
+    FROM commerce_orders o JOIN commerce_order_items i ON i.tenant_id=o.tenant_id AND i.order_id=o.id
+    JOIN commerce_fulfilment_allocations a ON a.tenant_id=i.tenant_id AND a.order_item_id=i.id
+    WHERE i.product_name IN ('Still packing','Parcel two')`)).rows;
+   await db.exec('SET ROLE zayvi_app');
+   const own=refs.find(r=>r.orderNumber==='ZV-SELLER-ORDER'&&r.name==='Still packing')!;
+   const other=refs.find(r=>r.orderNumber==='ZV-OTHER-STORE'&&r.name==='Still packing')!;
+   const secondParcel=refs.find(r=>r.orderNumber==='ZV-SELLER-ORDER'&&r.name==='Parcel two')!;
+   const dispatchDetails={action:'dispatch',carrier:'Own delivery',trackingNumber:'HANDOVER-42'} as const;
+   const deliveryDetails={action:'deliver',carrier:null,trackingNumber:null} as const;
+   await admin(`UPDATE stores SET status='active' WHERE id='${storeId}'`);
+   await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
+   await assert.rejects(updateShipment(token,{...other,...dispatchDetails}),OwnerOperationUnavailable);
+   await admin(`
+    UPDATE commerce_orders SET source='storefront', payment_status='pending' WHERE id='${own.orderId}';
+    UPDATE commerce_fulfilment_allocations SET reservation_status='reserved' WHERE id='${own.allocationId}';
+    UPDATE commerce_inventory_levels SET reserved=1 WHERE id=(
+      SELECT inventory_level_id FROM commerce_fulfilment_allocations WHERE id='${own.allocationId}');
+   `);
+   await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
+   await admin(`UPDATE commerce_orders SET payment_status='paid' WHERE id='${own.orderId}'`);
+   assert.equal((await orders(token))[0].shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
+   await assert.rejects(updateShipment(token,{...own,...deliveryDetails}),OwnerOperationUnavailable);
+   assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
+   assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
+   const afterDispatch=(await orders(token))[0];
+   assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.trackingNumber,'HANDOVER-42');
+   assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'deliver');
+   assert.equal(await updateShipment(token,{...own,...deliveryDetails}),true);
+   assert.equal((await orders(token))[0].fulfilmentStatus,'processing');
+   assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
+   assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
+   assert.equal((await orders(token))[0].fulfilmentStatus,'fulfilled');
+   await db.exec('RESET ROLE');
+   try {
+    const movement=await db.query(`SELECT m.quantity_delta, m.reserved_delta, m.actor, l.on_hand, l.reserved
+      FROM commerce_inventory_movements m JOIN commerce_inventory_levels l
+        ON l.tenant_id=m.tenant_id AND l.id=m.inventory_level_id
+      WHERE m.reference_id=$1`,[own.allocationId]);
+    assert.deepEqual(movement.rows,[{quantity_delta:-1,reserved_delta:-1,actor:`merchant:${member}`,on_hand:9,reserved:0}]);
+   } finally { await db.exec('SET ROLE zayvi_app'); }
+   await admin(`UPDATE stores SET status='draft' WHERE id='${storeId}'`);
+   await sessions.revoke(token);
+   await assert.rejects(orders(token),OwnerOperationUnavailable);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

@@ -1,0 +1,54 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
+import { getMerchantPreviewSession } from "../../merchant-session";
+import FirstProductForm from "../FirstProductForm";
+import DescriptionForm from "./DescriptionForm";
+import styles from "../../../platform.module.css";
+
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect("/platform/app/onboarding");
+  const store = await session.runtime.readStore(session.token).catch(() => null);
+  if (!store) redirect("/platform/app/onboarding");
+  const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
+  const { saved } = await searchParams;
+
+  return (
+    <main className={styles.innerPage}>
+      <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
+      <h1>Catalogue<span>.</span></h1>
+      <p className={styles.lead}>Add product drafts for the UK or Nigeria and review their descriptions before publishing becomes available.</p>
+      {products === null ? (
+        <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
+      ) : products.length === 0 ? (
+        <p><Link href="/platform/app/workspace#first-product">Add your first product in store setup.</Link></p>
+      ) : (
+        <>
+          {saved === "1" && <p role="status">Product draft saved.</p>}
+          <div className={styles.onboardingGrid}>
+            <section className={styles.onboardingForm} aria-labelledby="first-product-heading">
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} />
+            </section>
+            <section className={styles.onboardingAside} aria-label="Product drafts">
+              <h2>Product drafts</h2>
+              {products.map(product => {
+                const market = INITIAL_MARKETS[product.market];
+                const price = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency }).format(Number(product.price));
+                return (
+                  <article key={product.id} className={styles.onboardingForm}>
+                    <h3>{product.name}</h3>
+                    <p>{market.name} · {price} · Draft</p>
+                    <DescriptionForm id={product.id} description={product.description} />
+                  </article>
+                );
+              })}
+              {products.length === 100 && <p>Showing up to 100 product drafts.</p>}
+            </section>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

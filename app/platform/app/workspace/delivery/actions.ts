@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseDeliveryUpdate, type MerchantDelivery } from "@/lib/merchant-delivery";
+import { parseDeliveryMarket, parseDeliveryUpdate, type MerchantDelivery } from "@/lib/merchant-delivery";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 type FormFields = { area: string; fee: string; minimumDays: string; maximumDays: string; revision: string };
@@ -17,9 +17,11 @@ function numberOfDays(value: string) {
   return /^\d{1,2}$/u.test(value) ? Number(value) : NaN;
 }
 
-export async function saveDeliverySettings(_state: DeliveryFormState, form: FormData): Promise<DeliveryFormState> {
+export async function saveDeliverySettings(market: MerchantDelivery["market"], _state: DeliveryFormState, form: FormData): Promise<DeliveryFormState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
+
+  if (!parseDeliveryMarket(market)) return { error: "Choose a supported delivery market." };
 
   const values = {
     area: field(form, "area", 120),
@@ -37,7 +39,7 @@ export async function saveDeliverySettings(_state: DeliveryFormState, form: Form
   if (!settings) return { error: "Check the delivery area, fee and delivery range. Use up to 90 business days.", values };
 
   try {
-    const saved = await session.runtime.delivery.save(session.token, settings);
+    const saved = await session.runtime.delivery.save(session.token, settings, market);
     if ("conflict" in saved) {
       return { error: "Delivery details changed since you opened this page. Reload before saving again.", values };
     }
