@@ -8,7 +8,8 @@ import CategoryGrid from '../components/CategoryGrid';
 import Newsletter from '../components/Newsletter';
 import Header from '../components/Header';
 import QuickView from '../components/QuickView';
-import CartDrawer, {DraftReceiptItems} from '../components/CartDrawer';
+import CartDrawer from '../components/CartDrawer';
+import {DraftReceiptItems} from '../components/PreviewOrderReceipt';
 import type {StorefrontProduct} from '../lib/storefront-products';
 const p:StorefrontProduct={id:'one',name:'Handmade bowl',slug:'bowl',canonicalCode:'BOWL',image:'/bowl.jpg',price:25,currency:'GBP',marketCode:'GB',category:'Ceramics',emoji:'',desc:'',longDesc:'',features:[],colors:[],sizes:['Small','Large'],status:'active',lifecycleStatus:'active',publicationStatus:'published',availabilityStatus:'available'};
 const noop=()=>{};
@@ -47,7 +48,7 @@ test('saved draft item details distinguish variants and their quantities',()=>{
    {id:'bottle',name:'Travel bottle',selectedColor:'Green',qty:1},
    {id:'bottle',name:'Travel bottle',selectedColor:'Blue',selectedSize:'Large',qty:2},
  ]}/>);
- assert.match(html,/aria-label="Items in this draft"/);
+ assert.match(html,/aria-label="Items in this order"/);
  assert.equal((html.match(/Travel bottle/g)??[]).length,2);
  assert.match(html,/Green<\/p><\/div><p[^>]*>Qty 1<\/p>/);
  assert.match(html,/Blue · Large<\/p><\/div><p[^>]*>Qty 2<\/p>/);
