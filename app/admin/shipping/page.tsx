@@ -38,6 +38,18 @@ export default function AdminShippingPage() {
         </section>
         <section aria-labelledby="manual-fulfilment">
           <h2 id="manual-fulfilment" className="mb-3 text-base font-semibold">Fulfil an order</h2>
+          <dl className="mb-3 grid gap-3 sm:grid-cols-3">
+            {[
+              ["Own stock", "Use available inventory from a location in the order’s country. Choose your own driver or book a local carrier after packing."],
+              ["Supplier fulfilment", "Use a verified supplier in the order’s country. Confirm availability and dispatch with that supplier."],
+              ["Hybrid", "Use local owned stock first. If a line cannot be filled from stock, check a verified local supplier."],
+            ].map(([title, detail]) => (
+              <div key={title} className="rounded-xl border border-[#dfe6e1] bg-white p-4">
+                <dt className="text-sm font-semibold">{title}</dt>
+                <dd className="mt-1 text-sm text-[#52635b]">{detail}</dd>
+              </div>
+            ))}
+          </dl>
           <ol className="list-decimal space-y-2 rounded-xl border border-[#dfe6e1] bg-white py-4 pr-4 pl-9 text-sm text-[#52635b]">
             <li>Open an eligible paid order, review the recommended stock source and approve the fulfilment plan.</li>
             <li>Pack owned stock and book the courier yourself, or have the supplier confirm dispatch.</li>

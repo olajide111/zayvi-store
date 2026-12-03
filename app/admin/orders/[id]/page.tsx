@@ -381,9 +381,9 @@ export default function AdminOrderDetailPage({
                 <div className="min-w-0">
                   <div className="font-medium">{item.productName}</div>
                   <div className="mt-1 text-xs text-[#52635b]">{item.sku || item.productId}</div>
-                  {Object.keys(item.selectedOptions || {}).length > 0 && (
+                  {Object.keys(item.selectedOptions || {}).some(key => key !== "fulfilmentPreference") && (
                     <div className="mt-2 text-xs text-gray-500">
-                      {Object.entries(item.selectedOptions).map(([key, value]) => `${key}: ${value}`).join(" · ")}
+                      {Object.entries(item.selectedOptions).filter(([key]) => key !== "fulfilmentPreference").map(([key, value]) => `${key}: ${value}`).join(" · ")}
                     </div>
                   )}
                 </div>

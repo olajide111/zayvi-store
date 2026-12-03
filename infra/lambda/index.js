@@ -1172,6 +1172,7 @@ async function createOrder(input) {
             cp.name,
             tcp.id AS tenant_product_id,
             tcp.merchant_sku,
+            tcp.listing_overrides->>'fulfilment' AS fulfilment_preference,
             tcp.status AS tenant_status,
             cp.lifecycle_status,
             cp.attributes,
@@ -1388,7 +1389,10 @@ async function createOrder(input) {
             JSON.stringify(
               {
                 ...(line.selectedColor ? { color: line.selectedColor } : {}),
-                ...(line.selectedSize ? { size: line.selectedSize } : {})
+                ...(line.selectedSize ? { size: line.selectedSize } : {}),
+                ...(["own_stock", "supplier_fulfilled", "hybrid"].includes(line.product.fulfilment_preference)
+                  ? { fulfilmentPreference: line.product.fulfilment_preference }
+                  : {})
               }
             )
           ]
@@ -4635,13 +4639,16 @@ async function generateFulfilmentPlan(orderId) {
             oi.product_name,
             oi.quantity,
             oi.unit_price,
-            oi.currency_code
+            oi.currency_code,
+            COALESCE(oi.selected_options->>'fulfilmentPreference', tcp.listing_overrides->>'fulfilment') AS fulfilment_preference
           FROM commerce_order_items oi
+          LEFT JOIN tenant_catalogue_products tcp ON tcp.tenant_id = oi.tenant_id
+            AND tcp.id = oi.tenant_catalogue_product_id AND tcp.store_id = $3
           WHERE oi.tenant_id = $1
             AND oi.order_id = $2
           ORDER BY oi.created_at ASC
         `,
-        [tenantId, orderId]
+        [tenantId, orderId, order.store_id]
       );
 
       if (items.rowCount === 0) {
@@ -4679,7 +4686,8 @@ async function generateFulfilmentPlan(orderId) {
       const blockedItems = [];
 
       for (const item of items.rows) {
-        const own = await tx.query(
+        const preference = item.fulfilment_preference;
+        const own = preference === "supplier_fulfilled" ? null : await tx.query(
           `
             SELECT
               il.id,
@@ -4697,20 +4705,22 @@ async function generateFulfilmentPlan(orderId) {
               AND loc.location_type = 'own_stock'
               AND loc.status = 'active'
               AND il.tenant_catalogue_product_id = $4
-            ORDER BY il.updated_at DESC
+              AND il.on_hand - il.reserved - il.safety_stock >= $5
+            ORDER BY il.updated_at DESC, il.id
             LIMIT 1
           `,
           [
             tenantId,
             order.store_id,
             order.market_code,
-            item.tenant_catalogue_product_id
+            item.tenant_catalogue_product_id,
+            Number(item.quantity)
           ]
         );
 
         let selected = null;
 
-        if (own.rowCount > 0) {
+        if (own && own.rowCount > 0) {
           const row = own.rows[0];
           const available =
             Number(row.on_hand) -
@@ -4733,7 +4743,7 @@ async function generateFulfilmentPlan(orderId) {
           }
         }
 
-        if (!selected) {
+        if (!selected && preference !== "own_stock") {
           const supplier = await tx.query(
             `
               SELECT
@@ -4752,6 +4762,7 @@ async function generateFulfilmentPlan(orderId) {
               WHERE so.tenant_id = $1
                 AND so.tenant_catalogue_product_id = $2
                 AND so.status = 'active'
+                AND ($7::text IS NULL OR so.fulfilment_model = 'supplier_fulfilled')
                 AND s.status = 'active'
                 AND s.market_code = $3
                 AND s.verification_status = 'verified'
@@ -4776,7 +4787,8 @@ async function generateFulfilmentPlan(orderId) {
               order.market_code,
               item.currency_code,
               Number(item.unit_price),
-              Number(item.quantity)
+              Number(item.quantity),
+              ["supplier_fulfilled", "hybrid"].includes(preference) ? preference : null
             ]
           );
 
@@ -4819,8 +4831,11 @@ async function generateFulfilmentPlan(orderId) {
           blockedItems.push({
             orderItemId: item.id,
             productName: item.product_name,
-            reason:
-              "No owned stock or verified supplier offer currently satisfies quantity, stock and positive-margin requirements."
+            reason: preference === "own_stock"
+              ? "Own stock only. No active location in this market has enough available stock."
+              : preference === "supplier_fulfilled"
+                ? "Supplier fulfilment only. No verified local supplier can meet the quantity and margin checks."
+                : "No owned stock or verified supplier offer currently satisfies quantity, stock and positive-margin requirements."
           });
           continue;
         }
@@ -4857,7 +4872,7 @@ async function generateFulfilmentPlan(orderId) {
             item.currency_code,
             selected.leadTimeDays,
             selected.score,
-            JSON.stringify(selected.rationale)
+            JSON.stringify({ ...selected.rationale, fulfilmentPreference: preference })
           ]
         );
       }
