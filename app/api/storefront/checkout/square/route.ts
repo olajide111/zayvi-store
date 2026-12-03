@@ -32,6 +32,14 @@ export async function POST(request: NextRequest) {
       storeId: id, product: draft.orderNumber, area: "United Kingdom",
       price: total, shipping: 0, total, revision: "storefront-draft-v1",
     }, id, false, draft.orderNumber);
+    const registered = await callZayviAwsApi("/payment-attempts/square/sandbox-register", {
+      method: "POST",
+      body: { orderNumber: draft.orderNumber, squareOrderId: payment.orderId, amountMinor: total },
+    });
+    if (!registered.ok || (registered.data as { registered?: unknown } | null)?.registered !== true) {
+      throw new Error("Could not link the Square checkout to the Preview order.");
+    }
+
     const response = NextResponse.json({ checkoutUrl: payment.url }, { headers });
     response.cookies.set(squareCheckoutCookie, issueSquareCheckout(payment.orderId, total, "buyer:" + draft.orderNumber), {
       httpOnly: true, secure: true, sameSite: "lax", path: "/checkout/square", maxAge: squareCheckoutMaxAge,

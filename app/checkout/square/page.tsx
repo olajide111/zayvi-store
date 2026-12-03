@@ -1,10 +1,12 @@
+import { callZayviAwsApi } from "@/lib/aws-api";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { squareCheckoutCookie, verifySquareCheckout } from "@/lib/merchant-square-preview";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 
 const resultText: Record<string, string> = {
-  paid: "Square test payment verified.",
+  paid: "Square test payment verified and recorded in Zayvi.",
+  paid_unrecorded: "Square confirmed the test payment. Zayvi has not recorded it yet. Refresh this page to retry recording the same payment.",
   pending: "Square has not confirmed payment yet. Refresh this page to check again.",
   missing_checkout: "This browser has no saved Square checkout for this return. Open the return link in the browser where you started the Square test.",
   expired_checkout: "The saved Square checkout has expired. Check the original payment in the Square sandbox dashboard.",
@@ -23,7 +25,15 @@ export default async function SquareCheckoutResult({ searchParams }: {
   const host = (await headers()).get("host");
   const result = host === new URL(merchantPreviewOrigin).host &&
       typeof order === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(order)
-    ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, "buyer:" + order, orderId, { allowMissingOrderId: true }).catch(() => "provider_error")
+    ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, "buyer:" + order, orderId, {
+        allowMissingOrderId: true,
+        async recordPayment(payment) {
+          const response = await callZayviAwsApi("/payment-attempts/square/sandbox-confirm", {
+            method: "POST", body: { ...payment, orderNumber: order },
+          });
+          return response.ok && (response.data as { recorded?: unknown } | null)?.recorded === true;
+        },
+      }).catch(() => "provider_error")
     : "unavailable";
   return (
     <main className="mx-auto max-w-xl px-6 py-12">
