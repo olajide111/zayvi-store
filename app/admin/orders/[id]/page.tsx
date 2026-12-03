@@ -537,6 +537,13 @@ export default function AdminOrderDetailPage({
                 {(fulfilmentPlan.rationale.blockedItems?.length ?? 0) > 0 && (
                   <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-4">
                     <div className="text-xs font-semibold text-amber-800">Unresolved items</div>
+                    <p className="mt-2 text-xs leading-5 text-amber-900">
+                      Check stock for this market or review the assigned supplier offers. After making changes, return here and recalculate the plan.
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 text-xs font-semibold text-amber-900">
+                      <Link href="/admin/inventory" prefetch={false} className="inline-flex min-h-11 items-center underline">Review inventory</Link>
+                      <Link href="/admin/suppliers" prefetch={false} className="inline-flex min-h-11 items-center underline">Review suppliers</Link>
+                    </div>
                     <div className="mt-2 space-y-1">
                       {fulfilmentPlan.rationale.blockedItems?.map((item) => (
                         <div key={item.orderItemId} className="text-[11px] leading-4 text-amber-700">

@@ -14,6 +14,7 @@ export default function AdminShippingPage() {
     <main className="min-h-screen">
       <AdminPageHeading section="Store" title="Shipping" description="Choose how to hand off orders and record delivery by market.">
         <Link href="/admin/orders" prefetch={false} className={adminAction}>Order fulfilment</Link>
+        <Link href="/admin/orders?queue=blocked" prefetch={false} className={adminAction}>Blocked orders</Link>
         <Link href="/admin/returns" prefetch={false} className={adminAction}>Returns</Link>
       </AdminPageHeading>
       <section className="mx-auto max-w-[1500px] space-y-6 px-4 py-5 sm:px-7 lg:px-8">

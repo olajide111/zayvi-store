@@ -877,6 +877,14 @@ async function listOrders() {
             o.payment_status,
             o.fulfilment_status,
             o.order_status,
+            EXISTS (
+              SELECT 1
+              FROM commerce_fulfilment_plans p
+              WHERE p.tenant_id = o.tenant_id
+                AND p.order_id = o.id
+                AND p.status = 'draft'
+                AND p.rationale->'complete' = 'false'::jsonb
+            ) AS fulfilment_needs_attention,
             o.created_at
           FROM commerce_orders o
           WHERE o.tenant_id = $1
@@ -896,6 +904,7 @@ async function listOrders() {
         paymentStatus: row.payment_status,
         fulfilmentStatus: row.fulfilment_status,
         orderStatus: row.order_status,
+        fulfilmentNeedsAttention: row.fulfilment_needs_attention,
         createdAt: row.created_at
       }));
     });

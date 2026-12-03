@@ -19,6 +19,7 @@ type Order = {
   currency: string;
   paymentStatus: string;
   fulfilmentStatus: string;
+  fulfilmentNeedsAttention?: boolean;
   orderStatus?: string;
   createdAt: string;
 };
@@ -196,7 +197,7 @@ function OrdersWorkspace() {
           </div>
         </div>
 
-        <nav aria-label="Order work queues" className="flex flex-wrap gap-2">{([{id:'all',label:'All orders'},{id:'review',label:'Paid · review fulfilment'},{id:'payment',label:'Payment needs review'},{id:'closed',label:'Refunded / closed'}] as const).map(item=><button key={item.id} type="button" disabled={loading} aria-pressed={queue===item.id} onClick={()=>updateRouteFilters({queue:item.id})} className={`min-h-11 rounded-lg border px-4 text-sm font-semibold ${queue===item.id?'bg-[#215241] text-white':'bg-white text-[#215241]'}`}>{item.label} <span className="ml-2">{loading||error?'—':currencyOrders.filter(o=>item.id==='all'||orderQueue(o)===item.id).length}</span></button>)}</nav>
+        <nav aria-label="Order work queues" className="flex flex-wrap gap-2">{([{id:'all',label:'All orders'},{id:'review',label:'Paid · review fulfilment'},{id:'blocked',label:'Fulfilment blocked'},{id:'payment',label:'Payment needs review'},{id:'closed',label:'Refunded / closed'}] as const).map(item=><button key={item.id} type="button" disabled={loading} aria-pressed={queue===item.id} onClick={()=>updateRouteFilters({queue:item.id})} className={`min-h-11 rounded-lg border px-4 text-sm font-semibold ${queue===item.id?'bg-[#215241] text-white':'bg-white text-[#215241]'}`}>{item.label} <span className="ml-2">{loading||error?'—':currencyOrders.filter(o=>item.id==='all'||orderQueue(o)===item.id).length}</span></button>)}</nav>
         <p className="text-sm text-[#52635b]">Actions open the order for review. Paid Preview orders remain blocked from real dispatch. <Link href="/admin/automation" className="font-semibold underline">How fulfilment works</Link></p>
         <fieldset disabled={loading} className="grid gap-3 rounded-xl border border-[#dfe6e1] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4">
           <legend className="sr-only">Filter orders</legend>
@@ -228,17 +229,22 @@ function OrdersWorkspace() {
         {error && <div role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700"><p>{error}</p><button type="button" onClick={refresh} className="mt-2 min-h-11 font-semibold underline">Retry loading orders</button></div>}
         {!loading && !error && (visibleOrders.length ? (
           <ul className="divide-y divide-[#e4eae5] rounded-xl border border-[#dfe6e1] bg-white" aria-label="Orders">
-            {visibleOrders.map((order) => (
-              <li key={order.id} className="min-w-0">
-                <article className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto_minmax(160px,1fr)] xl:items-center">
-                  <div className="min-w-0"><Link href={`/admin/orders/${encodeURIComponent(order.id)}`} className="font-semibold text-[#215241] underline">{order.orderNumber}</Link><p className="mt-1 truncate text-sm text-[#52635b]">{order.customerName||order.customerEmail||'Guest'}</p><p className="mt-1 text-xs text-[#52635b]">{order.orderStatus?label(order.orderStatus):'Order'} · {new Date(order.createdAt).toLocaleDateString('en-GB')}</p></div>
-                  <div><p className="mb-1 text-xs font-semibold text-[#52635b]">Payment</p><StatusPill value={order.paymentStatus} category="Payment"/></div>
-                  <div><p className="mb-1 text-xs font-semibold text-[#52635b]">Fulfilment</p><StatusPill value={order.fulfilmentStatus} category="Fulfilment"/></div>
-                  <p className="text-base font-semibold tabular-nums">{money(order.total,order.currency)}</p>
-                  <div><Link href={`/admin/orders/${encodeURIComponent(order.id)}`} prefetch={false} aria-label={`${orderNextAction(order).title} for ${order.orderNumber}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#215241] px-4 text-sm font-semibold text-white">{orderNextAction(order).title}<ArrowUpRight size={15}/></Link><p className="mt-2 text-xs leading-5 text-[#52635b]">{orderNextAction(order).detail}</p></div>
-                </article>
-              </li>
-            ))}
+            {visibleOrders.map((order) => {
+              const action = orderNextAction(order);
+              const orderHref = `/admin/orders/${encodeURIComponent(order.id)}`;
+              const isBlocked = orderQueue(order) === "blocked";
+              return (
+                <li key={order.id} className="min-w-0">
+                  <article className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto_minmax(160px,1fr)] xl:items-center">
+                    <div className="min-w-0"><Link href={orderHref} className="font-semibold text-[#215241] underline">{order.orderNumber}</Link><p className="mt-1 truncate text-sm text-[#52635b]">{order.customerName||order.customerEmail||'Guest'}</p><p className="mt-1 text-xs text-[#52635b]">{order.orderStatus?label(order.orderStatus):'Order'} · {new Date(order.createdAt).toLocaleDateString('en-GB')}</p></div>
+                    <div><p className="mb-1 text-xs font-semibold text-[#52635b]">Payment</p><StatusPill value={order.paymentStatus} category="Payment"/></div>
+                    <div><p className="mb-1 text-xs font-semibold text-[#52635b]">Fulfilment</p><StatusPill value={order.fulfilmentStatus} category="Fulfilment"/></div>
+                    <p className="text-base font-semibold tabular-nums">{money(order.total,order.currency)}</p>
+                    <div><Link href={isBlocked ? `${orderHref}#order-fulfilment-plan` : orderHref} prefetch={false} aria-label={`${action.title} for ${order.orderNumber}`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#215241] px-4 text-sm font-semibold text-white">{action.title}<ArrowUpRight size={15} aria-hidden="true"/></Link><p className="mt-2 text-xs leading-5 text-[#52635b]">{action.detail}</p></div>
+                  </article>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <div className="rounded-xl border border-[#dfe6e1] bg-white px-5 py-8 text-center">
