@@ -53,6 +53,7 @@ type ReturnRow = {
   status: string;
   reason: string;
   refundStatus: string;
+  needsRefundMatch?: boolean;
   requestedRefundAmount: number;
   currency: string;
   quantityRequested: number;
@@ -94,10 +95,11 @@ export default function AdminReturnsPage() {
 function ReturnsRoute() {
   const params = useSearchParams();
   const scope = returnedKredalOrderId(params.get("order_id"));
-  return <ReturnsWorkspace key={scope} scope={scope} />;
+  const refundQueue = params.get("queue") === "refunds";
+  return <ReturnsWorkspace key={`${scope}:${refundQueue}`} scope={scope} refundQueue={refundQueue} />;
 }
 
-function ReturnsWorkspace({ scope }: { scope: string }) {
+function ReturnsWorkspace({ scope, refundQueue }: { scope: string; refundQueue: boolean }) {
   const [returns, setReturns] = useState<ReturnRow[]>([]);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [orderId, setOrderId] = useState(scope);
@@ -123,9 +125,12 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
 
     try {
       const options = { credentials: "include", cache: "no-store" } as const;
+      const params = new URLSearchParams();
+      if (scope) params.set("order_id", scope);
+      if (refundQueue) params.set("queue", "refunds");
       const [returnsResponse, ordersResponse] = await Promise.all([
-        fetch(scope ? `/api/admin/returns?order_id=${scope}` : "/api/admin/returns", options),
-        scope ? null : fetch("/api/admin/orders", options),
+        fetch(params.size ? `/api/admin/returns?${params}` : "/api/admin/returns", options),
+        scope || refundQueue ? null : fetch("/api/admin/orders", options),
       ]);
 
       if (returnsResponse.status === 401 || ordersResponse?.status === 401) {
@@ -138,7 +143,9 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
         throw new Error(returnsPayload?.error || "Unable to load returns.");
       }
       const loadedReturns: ReturnRow[] = Array.isArray(returnsPayload.returns) ? returnsPayload.returns : [];
-      setReturns(scope ? loadedReturns.filter((item) => item.orderId === scope) : loadedReturns);
+      setReturns(loadedReturns.filter((item) =>
+        (!scope || item.orderId === scope) && (!refundQueue || item.needsRefundMatch === true)
+      ));
 
       if (ordersResponse) {
         const ordersPayload = await ordersResponse.json();
@@ -285,8 +292,9 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
     ["requested", "approved", "received"].includes(item.status)
   ).length;
   const pendingRefunds = returns.filter(
-    (item) => item.refundStatus === "pending_provider"
+    (item) => item.needsRefundMatch ?? (item.refundStatus === "pending_provider" && ["approved", "received"].includes(item.status))
   ).length;
+  const returnsHref = scope ? `/admin/returns?order_id=${scope}` : "/admin/returns";
   const restocked = returns.reduce(
     (sum, item) => sum + Number(item.quantityRestocked || 0),
     0
@@ -294,13 +302,14 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
 
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
-      <AdminPageHeading section="Operations" title="Returns" description="Review requests, reconcile refunds and inspect goods before restocking.">
+      <AdminPageHeading section="Operations" title={refundQueue ? "Refunds to match" : "Returns"} description={refundQueue ? "Open returns that need a provider refund match, oldest updated first." : "Review requests, reconcile refunds and inspect goods before restocking."}>
         {scope ? (
           <>
             <Link href={`/admin/orders/${scope}`} prefetch={false} className={adminAction}>Back to order</Link>
             <Link href="/admin/returns" prefetch={false} className={adminAction}>All returns</Link>
           </>
         ) : <Link href="/admin/orders" prefetch={false} className={adminAction}>Orders</Link>}
+        {refundQueue && <Link href={returnsHref} prefetch={false} className={adminAction}>{scope ? "All returns for this order" : "All returns"}</Link>}
       </AdminPageHeading>
 
       <section className="mx-auto max-w-[1500px] px-4 py-5 sm:px-7 lg:px-8">
@@ -310,7 +319,9 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
             <div className="mt-1.5 text-2xl font-semibold tabular-nums">{activeCount}</div>
           </div>
           <div className="rounded-2xl border border-gray-200 bg-white p-5">
-            <div className="text-xs text-[#52635b]">Refund pending provider</div>
+            {refundQueue
+              ? <div className="text-xs text-[#52635b]">Refunds to match in this list</div>
+              : <Link href={`${returnsHref}${scope ? "&" : "?"}queue=refunds`} className="text-xs font-semibold text-[#215241] underline">Refunds to match</Link>}
             <div className="mt-1.5 text-2xl font-semibold tabular-nums">{pendingRefunds}</div>
           </div>
           <div className="rounded-2xl border border-gray-200 bg-white p-5">
@@ -338,7 +349,7 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
         {scope && selectedOrder && !eligibleOrder && (
           <p className="mt-4 text-sm text-[#52635b]">A new return requires a paid or partially refunded order. Existing returns are shown below.</p>
         )}
-        {(scope ? Boolean(eligibleOrder) : orders.length > 0) && (
+        {!refundQueue && (scope ? Boolean(eligibleOrder) : orders.length > 0) && (
           <form
             onSubmit={createReturn}
             className="mt-6 rounded-2xl border border-gray-200 bg-white p-5"
@@ -424,7 +435,7 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
             </div>
           </form>
         )}
-        {!scope && !loading && !error && orders.length === 0 && (
+        {!scope && !refundQueue && !loading && !error && orders.length === 0 && (
           <div className="mt-5 rounded-xl border border-[#dfe6e1] bg-white p-4">
             <h2 className="text-sm font-semibold">No paid orders available for a return</h2>
             <p className="mt-1 text-sm text-[#52635b]">You can start a return when an eligible paid order appears in Preview.</p>
@@ -463,7 +474,7 @@ function ReturnsWorkspace({ scope }: { scope: string }) {
           <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-12 text-center">
             <h2 className="text-base font-semibold">No matching returns</h2>
             <p className="mt-2 text-sm text-gray-500">
-              {scope ? "No returns match these filters for this order." : "Create a return from a paid order when goods need to come back."}
+              {refundQueue ? "No open refund matches need attention under these filters." : scope ? "No returns match these filters for this order." : "Create a return from a paid order when goods need to come back."}
             </p>
           </div>
         ) : (

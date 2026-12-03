@@ -17,7 +17,10 @@ export async function GET(request: NextRequest) {
   if (values.length > 0 && (values.length !== 1 || !orderId)) {
     return NextResponse.json({ error: "A valid order id is required." }, { status: 400 });
   }
-  const result = await callZayviAwsApi(orderId ? `/returns?order_id=${orderId}` : "/returns");
+  const params = new URLSearchParams();
+  if (orderId) params.set("order_id", orderId);
+  if (request.nextUrl.searchParams.get("queue") === "refunds") params.set("queue", "refunds");
+  const result = await callZayviAwsApi(params.size ? `/returns?${params}` : "/returns");
 
   if (!result.ok) {
     return NextResponse.json(

@@ -2156,7 +2156,17 @@ function createReturnNumber() {
   return `RT-${stamp}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-async function listReturns(orderId = null) {
+const returnNeedsRefundMatch = `
+  r.status IN ('approved', 'received') AND r.requested_refund_amount > 0
+  AND NOT EXISTS (
+    SELECT 1 FROM commerce_operations_audit_events audit
+    WHERE audit.tenant_id = r.tenant_id AND audit.entity_id = r.id
+      AND audit.entity_type = 'return' AND audit.action = 'return.refund_reconciled'
+      AND audit.metadata ? 'providerRefundReference'
+  )
+`;
+
+async function listReturns(orderId = null, refundQueue = false) {
   if (orderId !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)) {
     const error = new Error("A valid order id is required.");
     error.statusCode = 400;
@@ -2181,6 +2191,7 @@ async function listReturns(orderId = null) {
             r.review_note,
             r.inspection_note,
             r.refund_status,
+            (${returnNeedsRefundMatch}) AS needs_refund_match,
             r.requested_refund_amount,
             r.currency_code,
             r.requested_at,
@@ -2201,11 +2212,12 @@ async function listReturns(orderId = null) {
            AND ri.return_id = r.id
           WHERE r.tenant_id = $1
             AND ($2::uuid IS NULL OR r.order_id = $2::uuid)
+            AND (NOT $3::boolean OR (${returnNeedsRefundMatch}))
           GROUP BY r.id, o.id
-          ORDER BY r.created_at DESC
+          ORDER BY CASE WHEN $3::boolean THEN r.updated_at END ASC, r.created_at DESC, r.id
           LIMIT 250
         `,
-        [tenantId, orderId]
+        [tenantId, orderId, refundQueue]
       );
 
       return result.rows.map((row) => ({
@@ -2221,6 +2233,7 @@ async function listReturns(orderId = null) {
         reviewNote: row.review_note,
         inspectionNote: row.inspection_note,
         refundStatus: row.refund_status,
+        needsRefundMatch: row.needs_refund_match,
         requestedRefundAmount: Number(row.requested_refund_amount || 0),
         currency: row.currency_code,
         quantityRequested: Number(row.quantity_requested || 0),
@@ -3233,22 +3246,21 @@ async function getOperationsInbox() {
               r.return_number,
               r.status,
               r.refund_status,
+              (${returnNeedsRefundMatch}) AS needs_refund_match,
               r.requested_refund_amount,
               r.currency_code,
               r.updated_at,
               o.id AS order_id,
               o.order_number,
               o.customer_name,
+              o.market_code,
               o.payment_status
             FROM commerce_returns r
             JOIN commerce_orders o
               ON o.tenant_id = r.tenant_id
              AND o.id = r.order_id
             WHERE r.tenant_id = $1
-              AND (
-                r.status IN ('requested','approved','received')
-                OR r.refund_status = 'pending_provider'
-              )
+              AND r.status IN ('requested','approved','received')
             ORDER BY r.updated_at ASC
             LIMIT 100
           `,
@@ -3342,9 +3354,8 @@ async function getOperationsInbox() {
           title = `Approve or reject return ${row.return_number}`;
         } else if (row.status === "approved") {
           title = `Receive and inspect return ${row.return_number}`;
-        } else if (row.refund_status === "pending_provider") {
-          title = `Refund pending for ${row.return_number}`;
-          detail = `${detail} · provider state: ${row.payment_status}`;
+        } else if (row.needs_refund_match) {
+          title = `Match refund for ${row.return_number}`;
           severity = "action";
         } else if (row.status === "received") {
           title = `Complete return ${row.return_number}`;
@@ -3356,7 +3367,7 @@ async function getOperationsInbox() {
           severity,
           title,
           detail,
-          marketCode: null,
+          marketCode: row.market_code,
           entityId: row.id,
           href: `/admin/returns/${row.id}`,
           createdAt: row.updated_at,
@@ -3365,6 +3376,7 @@ async function getOperationsInbox() {
             orderNumber: row.order_number,
             status: row.status,
             refundStatus: row.refund_status,
+            needsRefundMatch: row.needs_refund_match,
             refundAmount: Number(row.requested_refund_amount || 0),
             currency: row.currency_code
           }
@@ -3445,7 +3457,7 @@ async function getOperationsInbox() {
         }
 
         if (item.type === "return") {
-          if (item.metadata.refundStatus === "pending_provider") {
+          if (item.metadata.needsRefundMatch && item.metadata.status === "received") {
             policyKey = "return_refund";
           } else if (item.metadata.status === "requested") {
             policyKey = "return_requested";
@@ -12191,7 +12203,10 @@ exports.handler = async (event, context) => {
 
   if (method === "GET" && routePath.endsWith("/returns")) {
     try {
-      const returns = await listReturns(event?.queryStringParameters?.order_id ?? null);
+      const returns = await listReturns(
+        event?.queryStringParameters?.order_id ?? null,
+        event?.queryStringParameters?.queue === "refunds"
+      );
       return response(200, {
         source: "postgresql",
         total: returns.length,

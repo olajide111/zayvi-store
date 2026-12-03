@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 test("order-linked returns are selected within the tenant before the workspace limit", async () => {
   const source = readFileSync("infra/lambda/index.js", "utf8");
-  const listSource = source.slice(source.indexOf("async function listReturns("), source.indexOf("async function getReturn("));
+  const listSource = source.slice(source.indexOf("const returnNeedsRefundMatch ="), source.indexOf("async function getReturn("));
   const olderOrderId = "24485ab8-4c99-4166-8c66-b5dd44bf4bd8";
   const db = new PGlite();
   try {
@@ -22,6 +22,9 @@ test("order-linked returns are selected within the tenant before the workspace l
         requested_at timestamp, approved_at timestamp, rejected_at timestamp,
         received_at timestamp, completed_at timestamp, updated_at timestamp, created_at timestamp
       );
+      CREATE TABLE commerce_operations_audit_events (
+        tenant_id text, entity_id uuid, entity_type text, action text, metadata jsonb
+      );
       CREATE TABLE commerce_return_items (
         tenant_id text, return_id uuid, quantity_requested int,
         quantity_received int, quantity_restocked int
@@ -35,6 +38,15 @@ test("order-linked returns are selected within the tenant before the workspace l
       INSERT INTO commerce_returns (tenant_id, order_id, return_number, created_at)
       SELECT 'tenant', 'ac92204e-8435-4089-900d-8708fec0b587', 'NEW-' || n, '2026-10-01'
       FROM generate_series(1, 250) AS n;
+      UPDATE commerce_returns
+      SET status = CASE return_number WHEN 'NEW-1' THEN 'cancelled' WHEN 'NEW-3' THEN 'requested' ELSE 'received' END,
+          refund_status = CASE return_number WHEN 'OLDER' THEN 'partially_refunded' ELSE 'pending_provider' END,
+          requested_refund_amount = 15, updated_at = created_at
+      WHERE return_number IN ('OLDER', 'PRIVATE', 'NEW-1', 'NEW-2', 'NEW-3', 'NEW-4');
+      INSERT INTO commerce_operations_audit_events
+      SELECT tenant_id, id, 'return', 'return.refund_reconciled',
+             CASE return_number WHEN 'NEW-2' THEN '{"providerRefundReference":"MATCHED"}'::jsonb ELSE '{}'::jsonb END
+      FROM commerce_returns WHERE return_number IN ('NEW-2', 'OLDER');
     `);
     const listReturns = runInNewContext(listSource + "\nlistReturns", {
       getPool: () => ({ connect: async () => ({ release() {} }) }),
@@ -45,6 +57,10 @@ test("order-linked returns are selected within the tenant before the workspace l
     assert.ok(recent.every((item: { returnNumber: string }) => item.returnNumber.startsWith("NEW-")));
     const scoped = await listReturns(olderOrderId);
     assert.deepEqual(Array.from(scoped, (item: { returnNumber: string }) => item.returnNumber), ["OLDER"]);
+    const refundQueue = await listReturns(null, true);
+    assert.deepEqual(Array.from(refundQueue, (item: { returnNumber: string }) => item.returnNumber), ["OLDER", "NEW-4"]);
+    const scopedRefundQueue = await listReturns(olderOrderId, true);
+    assert.deepEqual(Array.from(scopedRefundQueue, (item: { returnNumber: string }) => item.returnNumber), ["OLDER"]);
     await assert.rejects(listReturns("invalid"), { statusCode: 400 });
   } finally {
     await db.close();
