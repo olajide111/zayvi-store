@@ -3,6 +3,7 @@
 import { ArrowDownRight, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
+import { adminSignInErrorMessage } from "@/lib/admin-sign-in";
 
 export default function AdminSignIn({ destination }: { destination: string }) {
   const [password, setPassword] = useState("");
@@ -22,7 +23,7 @@ export default function AdminSignIn({ destination }: { destination: string }) {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error || "Unable to sign in. Try again.");
+        throw new Error(adminSignInErrorMessage(response.status, response.headers.get("Retry-After"), payload?.error));
       }
       window.location.replace(destination);
     } catch (err) {

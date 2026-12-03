@@ -1,6 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSession, hasAdminSession } from "@/lib/admin-auth";
+import { adminLoginLimiter, attemptAdminLogin } from "@/lib/admin-login-guard";
+import { ADMIN_WRONG_PASSWORD, adminTooManyAttemptsMessage } from "@/lib/admin-sign-in";
 
 export const runtime = "nodejs";
 
@@ -22,10 +23,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Enter your admin password." }, { status: 400 });
   }
 
-  const expected = Buffer.from(configuredPassword);
-  const supplied = Buffer.from(password);
-  if (!password || expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
-    return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
+  // Constant-time digest comparison plus per-client and global failure limits.
+  const outcome = await attemptAdminLogin(request, password, configuredPassword, { limiter: adminLoginLimiter });
+  if (outcome.status === "locked") {
+    return NextResponse.json(
+      { error: adminTooManyAttemptsMessage(outcome.retryAfterSeconds), retryAfter: outcome.retryAfterSeconds },
+      { status: 429, headers: { "Retry-After": String(outcome.retryAfterSeconds), "Cache-Control": "no-store" } },
+    );
+  }
+  if (outcome.status !== "ok") {
+    return NextResponse.json({ error: ADMIN_WRONG_PASSWORD }, { status: 401 });
   }
 
   const session = createAdminSession();
