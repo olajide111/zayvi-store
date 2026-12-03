@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
-import { ImageIcon } from "lucide-react";
 import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -50,15 +49,19 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
       : item.isFirst ? "/platform/app/workspace/checkout" : undefined,
     content: (
       <>
-        <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
         <p className={shop.cardCategory}>{item.category ?? item.industry}</p>
         <h3 className={shop.cardTitle}>{item.name}</h3>
         <p className={shop.cardPrice}>{formatPrice(item.price)}</p>
-        {item.description && <p>{item.description}</p>}
+        {item.description && <details className={previewStyles.productDetails}>
+          <summary>Product details</summary>
+          <p className={previewStyles.sectionCopy}>{item.description}</p>
+        </details>}
       </>
     ),
   }));
 
+  const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
+  const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
   const published = content?.published;
   const sections = [
     ...(published?.about ? [{ id: "merchant-preview-about", title: "About", body: published.about }] : []),
@@ -90,9 +93,21 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
           </section>
         )}
       >
-        <p role="status">{firstProduct === undefined || catalogue === null
-          ? "Your catalogue is temporarily unavailable. Try again shortly."
-          : "Add a product for this country to see it here."}</p>
+        {firstProduct === undefined || catalogue === null ? (
+          <p role="status">Your catalogue is temporarily unavailable. Try again shortly.</p>
+        ) : (
+          <div className={previewStyles.emptyCollection}>
+            <p>No products listed for {marketCode === "GB" ? "the United Kingdom" : "Nigeria"} yet.</p>
+            <div className={previewStyles.emptyActions}>
+              <Link className={shop.secondary} href={`/platform/app/workspace/catalogue?market=${marketCode}#first-product`}>
+                Add a product for {marketCode === "GB" ? "the UK" : "Nigeria"}
+              </Link>
+              {otherMarketHasProducts && <Link className={shop.secondary} href={`/platform/app/workspace/preview?market=${otherMarketCode}#merchant-preview-collection`}>
+                View {otherMarketCode === "GB" ? "UK" : "Nigeria"} products
+              </Link>}
+            </div>
+          </div>
+        )}
       </PreviewBag>
       {sections.map(section => (
         <section key={section.id} id={section.id} className={shop.section} aria-labelledby={section.id + "-title"}>

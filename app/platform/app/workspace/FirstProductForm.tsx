@@ -9,11 +9,13 @@ import FirstProductDraft from "./FirstProductDraft";
 import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 
-export default function FirstProductForm({ storeName, requestId, categories = [] }: { storeName: string; requestId?: string; categories?: string[] }) {
+export default function FirstProductForm({ storeName, requestId, categories = [], preferredMarket }: {
+  storeName: string; requestId?: string; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS;
+}) {
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(requestId ? addCatalogueProduct.bind(null, requestId) : saveFirstProduct, {});
   const values = state.values ?? draft;
-  const market = values?.market ?? "";
+  const market = state.values?.market ?? preferredMarket ?? draft?.market ?? "";
   const formKey = state.values ? JSON.stringify(state.values) : persisted === undefined ? "loading" : "ready";
 
   if (state.savedProduct) {

@@ -133,3 +133,50 @@
     gap: 2px 12px;
   }
 }
+
+.productGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 320px));
+  gap: 16px;
+}
+
+.productCard,
+.emptyCollection {
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--preview-line);
+  background: white;
+}
+
+.productCard {
+  overflow-wrap: anywhere;
+}
+
+.productCard .productDetails {
+  margin-block: 8px 12px;
+  font-size: .9rem;
+}
+
+.productDetails summary {
+  cursor: pointer;
+  padding-block: 8px;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+
+.productDetails p {
+  margin-block: 4px 12px;
+  line-height: 1.55;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+@media (max-width: 560px) {
+  .productGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

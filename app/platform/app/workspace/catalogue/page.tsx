@@ -1,19 +1,21 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { marketCode } from "@/lib/storefront-market";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
 import DescriptionForm from "./DescriptionForm";
 import styles from "../../../platform.module.css";
 
-export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding");
   const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
-  const { saved } = await searchParams;
+  const { saved, market } = await searchParams;
+  const preferredMarket = marketCode(market) ?? undefined;
 
   return (
     <main className={styles.innerPage}>
@@ -23,13 +25,15 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
-        <p><Link href="/platform/app/workspace#first-product">Add your first product in store setup.</Link></p>
+        <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
+          <FirstProductForm storeName={store.name} preferredMarket={preferredMarket} />
+        </section>
       ) : (
         <>
           {saved === "1" && <p role="status">Product draft saved.</p>}
           <div className={styles.onboardingGrid}>
-            <section className={styles.onboardingForm} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
+            <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} preferredMarket={preferredMarket} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>

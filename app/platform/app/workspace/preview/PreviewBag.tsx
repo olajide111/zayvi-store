@@ -50,9 +50,9 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
           </label>
         )}
         {visibleCards.length > 0 ? (
-          <div className={shop.grid}>
+          <div className={styles.productGrid}>
             {visibleCards.map(card => (
-              <article key={card.id} className={shop.card}>
+              <article key={card.id} className={`${shop.card} ${styles.productCard}`}>
                 {card.content}
                 {card.checkoutHref ? (
                   <>
