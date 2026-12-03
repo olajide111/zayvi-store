@@ -9,6 +9,7 @@ import type { StorefrontProduct } from "@/lib/storefront-products";
 
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v2";
 type DraftAttempt = { fingerprint: string; key: string };
+type PricedCartLine = Omit<CartItem, "price"> & { unitPrice: number };
 
 export function useStorefrontBasket(marketCode: ContentMarket) {
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -64,12 +65,15 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
 
     if (cart.length === 0) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => controller.abort(), 15_000);
 
     async function verifyCart() {
       try {
         const response = await fetch("/api/storefront/cart/price", {
           method: "POST",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             marketCode,
@@ -88,7 +92,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
           const item = response.status === 409 ? payload?.item : undefined;
           const affected = cart.find((line) => line.id === item?.id &&
             line.selectedColor === item.selectedColor && line.selectedSize === item.selectedSize);
-          if (!cancelled && typeof payload?.error === "string" && affected) {
+          if (active && typeof payload?.error === "string" && affected) {
             setPricingResult({ cart, retry: pricingRetry, subtotal: null, issue: { message: payload.error, item: affected } });
             return;
           }
@@ -96,7 +100,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
         }
 
         const nextCart: CartItem[] = Array.isArray(payload.lines)
-          ? payload.lines.map((line: any) => ({
+          ? payload.lines.map((line: PricedCartLine) => ({
               id: String(line.id),
               image: String(line.image || ""),
               name: String(line.name || ""),
@@ -114,7 +118,7 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
             }))
           : [];
 
-        if (!cancelled) {
+        if (active) {
           const pricedCart = JSON.stringify(cart) === JSON.stringify(nextCart) ? cart : nextCart;
           setPricingResult({ cart: pricedCart, retry: pricingRetry, subtotal: Number(payload.subtotal || 0) });
           setCart((current) =>
@@ -122,16 +126,20 @@ export function useStorefrontBasket(marketCode: ContentMarket) {
           );
         }
       } catch {
-        if (!cancelled) {
+        if (active) {
           setPricingResult({ cart, retry: pricingRetry, subtotal: null });
         }
+      } finally {
+        clearTimeout(timer);
       }
     }
 
     verifyCart();
 
     return () => {
-      cancelled = true;
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [cart, cartHydrated, marketCode, pricingRetry]);
 

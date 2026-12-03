@@ -116,7 +116,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           <h1 style={{ fontSize: 28, fontWeight: 800, color: "#111", marginBottom: 8, lineHeight: 1.2 }}>{product.name}</h1>
           <div style={{ fontSize: 26, fontWeight: 800, color: "#111", marginBottom: 8 }}>{new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency }).format(product.price)}</div>
           <p style={{ fontSize: 12, color: "#777", marginBottom: 20 }}>
-            Preview {market} price · Purchasing is not enabled yet
+            Preview price · Delivery is calculated in your basket
           </p>
           <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7, marginBottom: 24 }}>
             {product.longDesc || product.desc}
@@ -190,7 +190,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           </div>
 
           <div style={{ marginTop: 20, fontSize: 13, color: "#888" }}>
-            Availability status: {product.availabilityStatus.replaceAll("_", " ")}. Delivery and returns information will be shown before checkout is enabled.
+            Availability status: {product.availabilityStatus.replaceAll("_", " ")}.
           </div>
         </div>
       </div>

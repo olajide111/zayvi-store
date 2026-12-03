@@ -96,16 +96,25 @@ export default function CartDrawer({
 
   useEffect(() => {
     if (!open || !hasItems) return;
-    const abort = new AbortController();
-    fetch(`/api/storefront/delivery?market=${marketCode}`, { signal: abort.signal, cache: "no-store" })
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => controller.abort(), 15_000);
+
+    fetch(`/api/storefront/delivery?market=${marketCode}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => response.ok ? await response.json() : null)
       .then((data) => {
-        if (!abort.signal.aborted) setQuoteResult({ market: marketCode, revision, quote: isDeliveryQuote(data, marketCode) ? data : null });
+        if (active) setQuoteResult({ market: marketCode, revision, quote: isDeliveryQuote(data, marketCode) ? data : null });
       })
       .catch(() => {
-        if (!abort.signal.aborted) setQuoteResult({ market: marketCode, revision, quote: null });
-      });
-    return () => abort.abort();
+        if (active) setQuoteResult({ market: marketCode, revision, quote: null });
+      })
+      .finally(() => clearTimeout(timer));
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [open, hasItems, marketCode, revision]);
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
