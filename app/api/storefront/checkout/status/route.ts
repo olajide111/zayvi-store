@@ -3,6 +3,7 @@ import { callZayviAwsApi } from "@/lib/aws-api";
 import {
   previewBuyerDraftCookie,
   previewBuyerDraftKey,
+  previewReceipt,
   readPreviewBuyerDraft,
 } from "@/lib/preview-buyer-draft";
 
@@ -11,7 +12,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const headers = { "cache-control": "no-store" };
-  const key = previewBuyerDraftKey(request);
+  const requestedMarket = request.nextUrl.searchParams.get("market");
+  if (requestedMarket !== null && requestedMarket !== "GB" && requestedMarket !== "NG") {
+    return NextResponse.json({ error: "Preview order is unavailable." }, { status: 404, headers });
+  }
+  const market = requestedMarket ?? "NG";
+  const key = previewBuyerDraftKey(request, process.env, market);
 
   const token = request.cookies.get(previewBuyerDraftCookie)?.value;
   const orderId = key && token ? readPreviewBuyerDraft(token, key) : null;
@@ -24,18 +30,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Could not check this Preview order." }, { status: 503, headers });
   }
 
-  const order = result.ok ? (result.data as { order?: {
+  type PreviewOrder = Parameters<typeof previewReceipt>[0] & {
     id?: string;
-    orderNumber?: string;
     marketCode?: string;
     currency?: string;
     source?: string;
-    orderStatus?: string;
-    paymentStatus?: string;
-  } } | null)?.order : undefined;
+  };
+  const order = result.ok ? (result.data as { order?: PreviewOrder } | null)?.order : undefined;
 
   if (order?.id !== orderId || order.source !== "preview" ||
-      order.marketCode !== "NG" || order.currency !== "NGN") {
+      order.marketCode !== market || order.currency !== (market === "GB" ? "GBP" : "NGN")) {
     return NextResponse.json({ error: "Preview order is unavailable." }, { status: 404, headers });
   }
 
@@ -44,5 +48,6 @@ export async function GET(request: NextRequest) {
     orderStatus: order.orderStatus,
     paymentStatus: order.paymentStatus,
     testMode: true,
+    ...(requestedMarket ? { receipt: previewReceipt(order, market) } : {}),
   }, { headers });
 }

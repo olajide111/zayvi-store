@@ -1,3 +1,4 @@
+import type { RecoveredPreviewReceipt } from "./delivery";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isMerchantPreviewRequest, merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
 
@@ -55,4 +56,35 @@ export function readPreviewBuyerDraft(token: string, key: Buffer, now = Date.now
 
   const expected = signature(orderId + "." + expiresAt, key);
   return timingSafeEqual(expected, Buffer.from(signed, "hex")) ? orderId : null;
+}
+
+type ReceiptOrder = {
+  orderNumber: string;
+  orderStatus?: string;
+  paymentStatus?: string;
+  subtotal?: number;
+  shippingTotal?: number;
+  total?: number;
+  deliveryAddress?: { countryCode?: string } | null;
+  items?: { id: string; productName: string; quantity: number; selectedOptions?: { color?: string; size?: string } }[];
+};
+
+export function previewReceipt(order: ReceiptOrder, market: "GB" | "NG"): RecoveredPreviewReceipt | null {
+  const { orderNumber, paymentStatus, subtotal, shippingTotal, total, items } = order;
+  if (!orderNumber || !paymentStatus || subtotal === undefined || shippingTotal === undefined ||
+      total === undefined || ![subtotal, shippingTotal, total].every(Number.isFinite) || !Array.isArray(items)) return null;
+
+  const validDelivery = order.deliveryAddress?.countryCode === market && total > 0;
+  const unpaidDraft = order.orderStatus === "draft" && paymentStatus === "unpaid";
+  const pendingNigeriaPayment = order.orderStatus === "pending_payment" && paymentStatus === "pending";
+  return {
+    orderNumber, paymentStatus, subtotal, shippingTotal, total,
+    currency: market === "GB" ? "GBP" : "NGN",
+    buyerSquareCheckout: validDelivery && unpaidDraft && market === "GB",
+    buyerTestCheckout: validDelivery && market === "NG" && (unpaidDraft || pendingNigeriaPayment),
+    items: items.map(({ id, productName, quantity, selectedOptions }) => ({
+      id, name: productName, qty: quantity,
+      selectedColor: selectedOptions?.color, selectedSize: selectedOptions?.size,
+    })),
+  };
 }

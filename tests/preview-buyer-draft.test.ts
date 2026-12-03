@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   previewBuyerDraftKey,
+  previewReceipt,
   previewBuyerDraftMaxAge,
   readPreviewBuyerDraft,
   signPreviewBuyerDraft,
@@ -81,4 +82,25 @@ test("buyer checkout accepts only approved HTTPS Kredal destinations", () => {
     "https://pay.kredal.africa:444/checkout",
     "javascript:alert(1)",
   ]) assert.equal(checkoutUrlIsValid(url), false, url);
+});
+
+test("a recovered receipt shows authoritative payment status and only buyer-safe fields", () => {
+  const order = {
+    orderNumber: "ZV-TEST", orderStatus: "draft", paymentStatus: "unpaid",
+    subtotal: 34, shippingTotal: 3.95, total: 37.95,
+    customerEmail: "test@example.com",
+    deliveryAddress: { countryCode: "GB", line1: "Sample street" },
+    items: [{ id: "line", productName: "Bottle", quantity: 1, selectedOptions: { color: "Green" } }],
+  };
+  const draft = previewReceipt(order, "GB");
+  assert.equal(draft?.buyerSquareCheckout, true);
+  assert.deepEqual(draft?.items[0], { id: "line", name: "Bottle", qty: 1, selectedColor: "Green", selectedSize: undefined });
+  assert.equal(JSON.stringify(draft).includes("example.com"), false);
+  assert.equal(JSON.stringify(draft).includes("Sample street"), false);
+  const paid = previewReceipt({ ...order, orderStatus: "confirmed", paymentStatus: "paid" }, "GB");
+  assert.equal(paid?.paymentStatus, "paid");
+  assert.equal(paid?.buyerSquareCheckout, false);
+  const pending = previewReceipt({ ...order, orderStatus: "pending_payment", paymentStatus: "pending",
+    deliveryAddress: { countryCode: "NG" } }, "NG");
+  assert.equal(pending?.buyerTestCheckout, true);
 });
