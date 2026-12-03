@@ -19,7 +19,7 @@ export default async function SellerOrders() {
     <main className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to seller workspace</Link>
       <h1>Orders<span>.</span></h1>
-      <p className={styles.lead}>View recent orders for your store, including payment, fulfilment and open returns.</p>
+      <p className={styles.lead}>View recent orders for your store, including payment, shipment tracking and open returns.</p>
       <p>Private checkout tests are shown in <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>.</p>
       {orders === null ? (
         <p role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
@@ -40,6 +40,29 @@ export default async function SellerOrders() {
                   <div><dt>Fulfilment</dt><dd>{label(order.fulfilmentStatus)}</dd></div>
                   <div><dt>Open returns</dt><dd>{order.openReturns}</dd></div>
                 </dl>
+                <details>
+                  <summary>Shipment tracking {order.shipments?.length ? `(${order.shipments.length})` : null}</summary>
+                  {order.shipments === null ? (
+                    <p>Shipment tracking is temporarily unavailable.</p>
+                  ) : order.shipments.length === 0 ? (
+                    <p>No dispatch recorded yet.</p>
+                  ) : (
+                    <ul>
+                      {order.shipments.map((shipment, index) => (
+                        <li key={index}>
+                          <strong>{shipment.productName} × {shipment.quantity}</strong>
+                          <dl className={styles.onboardingSummary}>
+                            <div><dt>Status</dt><dd>{label(shipment.status)}</dd></div>
+                            {shipment.carrier && <div><dt>Carrier</dt><dd>{shipment.carrier}</dd></div>}
+                            <div><dt>Tracking or handover reference</dt><dd>{shipment.trackingNumber ?? "Pending"}</dd></div>
+                            {shipment.dispatchedAt && <div><dt>Dispatched</dt><dd><time dateTime={shipment.dispatchedAt}>{date.format(new Date(shipment.dispatchedAt))}</time></dd></div>}
+                            {shipment.deliveredAt && <div><dt>Delivered</dt><dd><time dateTime={shipment.deliveredAt}>{date.format(new Date(shipment.deliveredAt))}</time></dd></div>}
+                          </dl>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
               </li>
             ))}
           </ul>

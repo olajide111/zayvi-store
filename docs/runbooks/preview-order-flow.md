@@ -11,7 +11,7 @@ As of 3 December 2026, Vercel reports ready branch builds for the merchant and o
 | Merchant setup and checkout | [Merchant PR #181](https://github.com/olajide111/zayvi-store/pull/181) and [Vercel branch build](https://vercel.com/olajide111s-projects/zayvi-store/7xWzL8VW4BvrVWi3AcvpFzAx9Zyw) | Verify the published merchant Lambda version behind `live` and test the matching frontend. |
 | Operations and refund matching | [Operations PR #182](https://github.com/olajide111/zayvi-store/pull/182) and [Vercel branch build](https://vercel.com/olajide111s-projects/zayvi-store/B5V5jsXsumVY7shs53hm8Yz8DDGL) | Verify the matching commerce Lambda revision and test the operations frontend. |
 | Actual dispatch and delivery | Preview payments cannot authorise real fulfilment. | Exercise execution in isolated test data, then verify the chosen delivery method in a controlled launch pilot. Carrier booking and live tracking sync require separate provider evidence. |
-| Merchant orders and public sales | The seller workspace reads recent commerce orders for its signed-in store. Private checkout tests are visible in Payments. | Verify the merchant Orders page in Preview, connect public selling and complete seller order actions. |
+| Merchant orders and public sales | The seller workspace reads recent commerce orders for its signed-in store. Orders show recorded carrier or handover references and dispatch and delivery dates. Private checkout tests are visible in Payments. | Verify the merchant Orders page in Preview, connect public selling and complete seller order actions. |
 
 ## Unblock the merchant release
 
@@ -30,6 +30,6 @@ Use provider test mode for checkout and refunds. Record the environment, market,
 | Fulfilment planning | Check own stock, supplier-only and hybrid on eligible test data. Confirm market isolation and confirm an unavailable item enters the blocked queue with a reason. |
 | Dispatch and delivery | Confirm the Preview test payment cannot dispatch. In isolated execution data, record a courier tracking number or an own-delivery handover reference, confirm delivery, and verify that shipment evidence remains on the order. |
 | Return and refund | Open the return from its order. Issue the test refund through the provider workflow, match its reference and exact amount in Returns, then complete the eligible return. Repeat for each market and verify that a reused or mismatched reference is rejected. |
-| Merchant visibility | Confirm each merchant can see only their own orders, with market, total, payment and fulfilment status, and an open return count. Verify tracking, dispatch and returns actions when they are connected. |
+| Merchant visibility | Confirm each merchant can see only their own orders, with market, total, payment and fulfilment status, and an open return count. Confirm a recorded dispatch and delivery appear against the correct items. Verify seller dispatch and returns actions when they are connected. |
 
 For Nigeria, use the [Kredal team handoff](../payments/kredal-team-handoff.md) to track guest card availability, signed card-paid reconciliation, and refund evidence. Close those checks against the same test references recorded above.

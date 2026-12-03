@@ -331,8 +331,11 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
    await sessions.revoke(signedInAgain);
   });
-  await t.test('seller orders exclude other stores and customer details and report open returns',async()=>{
-   await admin(readFileSync('database/migrations/0022_returns_reverse_inventory.sql','utf8'));
+  await t.test('seller orders isolate store-specific shipments and open returns',async()=>{
+   for (const file of ['0011_inventory_ledger.sql','0012_supplier_registry.sql','0013_fulfilment_planning.sql',
+    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql']) {
+    await admin(readFileSync(`database/migrations/${file}`,'utf8'));
+   }
    await admin(`
     INSERT INTO stores(id,tenant_id,name,slug)
     VALUES ('62000000-0000-4000-8000-000000000001','${tenantId}','Other Store','other-orders');
@@ -346,7 +349,38 @@ test('signed private store read checks current PostgreSQL access in the data tra
     INSERT INTO commerce_returns(tenant_id,order_id,return_number,status,reason,currency_code)
     SELECT tenant_id,id,return_number,status,'Fixture return',currency_code FROM commerce_orders
     CROSS JOIN (VALUES ('ZV-RETURN-OPEN','requested'),('ZV-RETURN-DONE','completed')) AS r(return_number,status)
-    WHERE order_number='ZV-SELLER-ORDER';`);
+    WHERE order_number='ZV-SELLER-ORDER';
+    INSERT INTO commerce_inventory_locations(tenant_id,store_id,code,name)
+    SELECT tenant_id,store_id,'dispatch-fixture','Fixture location'
+    FROM commerce_orders WHERE order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE');
+    INSERT INTO commerce_inventory_levels(tenant_id,location_id,tenant_catalogue_product_id,on_hand)
+    SELECT l.tenant_id,l.id,p.id,10 FROM commerce_inventory_locations l
+    JOIN tenant_catalogue_products p ON p.tenant_id=l.tenant_id AND p.store_id='${storeId}';
+    INSERT INTO commerce_order_items(tenant_id,order_id,tenant_catalogue_product_id,product_id,
+      product_name,quantity,unit_price,line_total,currency_code)
+    SELECT o.tenant_id,o.id,p.id,p.product_id,item.name,1,1,1,o.currency_code
+    FROM commerce_orders o JOIN tenant_catalogue_products p
+      ON p.tenant_id=o.tenant_id AND p.store_id='${storeId}'
+    CROSS JOIN (VALUES ('Parcel one'),('Parcel two'),('Still packing')) AS item(name)
+    WHERE o.order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE')
+      AND p.id = (SELECT id FROM tenant_catalogue_products WHERE store_id='${storeId}' ORDER BY id LIMIT 1);
+    INSERT INTO commerce_fulfilment_plans(tenant_id,order_id,status)
+    SELECT tenant_id,id,'approved' FROM commerce_orders WHERE order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE');
+    INSERT INTO commerce_fulfilment_allocations(tenant_id,fulfilment_plan_id,order_item_id,source_type,
+      inventory_level_id,quantity,currency_code,execution_status,carrier,tracking_number,dispatched_at,delivered_at)
+    SELECT o.tenant_id,p.id,i.id,'own_stock',l.id,1,o.currency_code,
+      CASE i.product_name WHEN 'Parcel one' THEN 'delivered' WHEN 'Parcel two' THEN 'dispatched' ELSE 'pending' END,
+      CASE i.product_name WHEN 'Parcel one' THEN 'Courier' END,
+      CASE o.order_number WHEN 'ZV-OTHER-STORE' THEN 'PRIVATE-TRACKING'
+        ELSE CASE i.product_name WHEN 'Parcel one' THEN 'TRACK-42' END END,
+      CASE WHEN i.product_name <> 'Still packing' THEN '2026-12-04T10:00:00Z'::timestamptz END,
+      CASE WHEN i.product_name = 'Parcel one' THEN '2026-12-05T12:00:00Z'::timestamptz END
+    FROM commerce_orders o
+    JOIN commerce_fulfilment_plans p ON p.tenant_id=o.tenant_id AND p.order_id=o.id
+    JOIN commerce_order_items i ON i.tenant_id=o.tenant_id AND i.order_id=o.id
+    JOIN commerce_inventory_locations loc ON loc.tenant_id=o.tenant_id AND loc.store_id=o.store_id
+    JOIN commerce_inventory_levels l ON l.tenant_id=o.tenant_id AND l.location_id=loc.id
+      AND l.tenant_catalogue_product_id=i.tenant_catalogue_product_id;`);
    const service=createPrivateMerchantOrders(config,secret,{
     ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
    });
@@ -357,6 +391,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await orders(token),[{
     orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
     paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
+    shipments:[
+     {productName:'Parcel one',quantity:1,status:'delivered',carrier:'Courier',trackingNumber:'TRACK-42',
+      dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:'2026-12-05T12:00:00Z'},
+     {productName:'Parcel two',quantity:1,status:'dispatched',carrier:null,trackingNumber:null,
+      dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:null},
+    ],
    }]);
    await sessions.revoke(token);
    await assert.rejects(orders(token),OwnerOperationUnavailable);
