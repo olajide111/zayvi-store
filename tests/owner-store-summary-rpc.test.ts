@@ -152,7 +152,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert(!('conflict' in published));
    assert.deepEqual((await content.read(token)).published,copy);
   });
-  await t.test('merchant delivery saves against the first-product market and rejects stale edits',async()=>{
+  await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{
     ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
    });
@@ -175,6 +175,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.ok(!('conflict' in updated)&&updated.settings);
    assert.equal(updated.settings.fee,'0.00');
    assert.notEqual(updated.settings.revision,saved.settings.revision);
+   assert.deepEqual(await delivery.read(token,'NG'),{market:'NG',settings:null});
+   const nigeria=await delivery.save(token,{...initial,area:'Lagos',fee:'2500'},'NG');
+   assert.ok(!('conflict' in nigeria)&&nigeria.settings);
+   assert.equal(nigeria.market,'NG');
+   assert.equal(nigeria.settings.fee,'2500.00');
+   assert.deepEqual(await delivery.save(token,{...initial,revision:updated.settings.revision},'NG'),{conflict:true});
+   assert.deepEqual(await delivery.read(token,'GB'),updated);
+   assert.deepEqual(await delivery.read(token),updated);
+   await assert.rejects(delivery.read(token,'US' as 'GB'),OwnerOperationUnavailable);
    await db.exec('RESET ROLE');
    try {
     assert.equal((await db.query<{existing:string}>(`SELECT setup_profile->>'existing' AS existing FROM stores WHERE id='${storeId}'`)).rows[0].existing,'true');

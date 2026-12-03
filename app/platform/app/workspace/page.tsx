@@ -18,9 +18,10 @@ export default async function MerchantWorkspace() {
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
-  const [product, delivery] = await Promise.all([
+  const [product, ukDelivery, nigeriaDelivery] = await Promise.all([
     session.runtime.firstProduct.read(session.token).catch(() => undefined),
-    session.runtime.delivery.read(session.token).catch(() => undefined),
+    session.runtime.delivery.read(session.token, "GB").catch(() => undefined),
+    session.runtime.delivery.read(session.token, "NG").catch(() => undefined),
   ]);
   const paymentsAvailable = product?.market === "NG" && process.env.KREDAL_MODE === "test" &&
     Boolean(process.env.KREDAL_PLATFORM_KEY);
@@ -30,7 +31,16 @@ export default async function MerchantWorkspace() {
   const paymentConnected = paymentSetup?.ready && paymentSetup.connection?.status === "active";
   const steps = [
     { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: product ? "/platform/app/workspace/catalogue" : "#first-product", action: product ? "Manage catalogue" : "Add first product", complete: Boolean(product) },
-    { title: "Delivery", detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"), href: product ? "/platform/app/workspace/delivery" : undefined, action: "Manage delivery", complete: Boolean(delivery?.settings) },
+    ...([
+      ["GB", "UK delivery", ukDelivery],
+      ["NG", "Nigeria delivery", nigeriaDelivery],
+    ] as const).map(([market, title, delivery]) => ({
+      title,
+      detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"),
+      href: `/platform/app/workspace/delivery?market=${market}`,
+      action: "Manage delivery",
+      complete: Boolean(delivery?.settings),
+    })),
     ...(product?.market === "NG" ? [{
       title: "Kredal Pay",
       detail: paymentConnected ? "Connected in test mode" : paymentSetup?.connection?.status === "pending" ? "Awaiting approval" : paymentSetup?.connection?.status === "revoked" ? "Connection revoked" : paymentsAvailable && paymentSetup === undefined ? "Status unavailable" : paymentsAvailable ? "Connect your test account" : "Test payments unavailable",

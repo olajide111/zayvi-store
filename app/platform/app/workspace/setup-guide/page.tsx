@@ -21,7 +21,11 @@ export default async function MerchantSetupGuide() {
         <section className={styles.onboardingChecklist}>
           <h2>Choose where to sell</h2>
           <p>Choose United Kingdom (GBP) or Nigeria (NGN) when saving a draft. Preview the catalogue for either country. Prices, delivery and payment readiness must be set up for each country before it opens for selling.</p>
-          <Link className={styles.textLink} href="/platform/app/workspace/preview">Review products by country</Link>
+          <div className={styles.actions}>
+            <Link className={styles.textLink} href="/platform/app/workspace/preview">Review products by country</Link>
+            <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Set UK delivery</Link>
+            <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=NG">Set Nigeria delivery</Link>
+          </div>
         </section>
         <section className={styles.onboardingChecklist}>
           <h2>Review content and publishing</h2>
