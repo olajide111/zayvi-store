@@ -12,6 +12,7 @@ export async function POST(request: NextRequest) {
   if (!id || typeof body?.orderNumber !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(body.orderNumber)) {
     return NextResponse.json({ error: "Open Square from your saved UK bag." }, { status: 404, headers });
   }
+  let stage = "read-draft";
   try {
     const result = await callZayviAwsApi("/orders/" + encodeURIComponent(id));
     const order = result.ok ? result.data as { order?: {
@@ -28,24 +29,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "This checkout requires an unpaid UK Preview order." }, { status: 409, headers });
     }
 
+    stage = "create-payment-link";
     const payment = await createSquareSandboxLink({
       storeId: id, product: draft.orderNumber, area: "United Kingdom",
       price: total, shipping: 0, total, revision: "storefront-draft-v1",
     }, id, false, draft.orderNumber);
+    stage = "register-payment-link";
     const registered = await callZayviAwsApi("/payment-attempts/square/sandbox-register", {
       method: "POST",
       body: { orderNumber: draft.orderNumber, squareOrderId: payment.orderId, amountMinor: total },
     });
     if (!registered.ok || (registered.data as { registered?: unknown } | null)?.registered !== true) {
-      throw new Error("Could not link the Square checkout to the Preview order.");
+      const reason = (registered.data as { error?: unknown } | null)?.error;
+      console.warn("Square Preview draft registration failed", {
+        status: registered.status,
+        databaseError: reason === "square_sandbox_record_failed",
+      });
+      return NextResponse.json({ error: "Could not link Square test checkout to this draft. Try again." }, { status: 503, headers });
     }
 
+    stage = "prepare-return";
     const response = NextResponse.json({ checkoutUrl: payment.url }, { headers });
     response.cookies.set(squareCheckoutCookie, issueSquareCheckout(payment.orderId, total, "buyer:" + draft.orderNumber), {
       httpOnly: true, secure: true, sameSite: "lax", path: "/checkout/square", maxAge: squareCheckoutMaxAge,
     });
     return response;
   } catch {
+    console.warn("Square Preview checkout failed", { stage });
     return NextResponse.json({ error: "Could not open Square test checkout. Try again." }, { status: 503, headers });
   }
 }
