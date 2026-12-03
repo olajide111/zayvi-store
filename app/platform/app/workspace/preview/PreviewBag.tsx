@@ -11,8 +11,9 @@ export const collectionId = "merchant-preview-collection";
 
 const checkout = "/platform/app/workspace/checkout";
 
-export default function PreviewBag({ children, hero, storeName, product, marketLabel }: {
+export default function PreviewBag({ children, draftCards, hero, storeName, product, marketLabel }: {
   children: ReactNode;
+  draftCards?: ReactNode;
   hero: ReactNode;
   storeName: string;
   product?: { name: string; price: string };
@@ -41,8 +42,9 @@ export default function PreviewBag({ children, hero, storeName, product, marketL
               </button>
               <p role="status" className={shop.basketFeedback}>{added ? `${product.name} added` : ""}</p>
             </article>
+            {draftCards}
           </div>
-        ) : children}
+        ) : draftCards ? <div className={shop.grid}>{draftCards}</div> : children}
       </section>
       <dialog ref={bag} className={styles.dialog} aria-labelledby="merchant-bag-title">
         <div>

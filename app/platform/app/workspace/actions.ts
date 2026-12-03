@@ -16,7 +16,15 @@ function field(data: FormData, name: keyof MerchantFirstProduct, maxLength: numb
   return typeof value === "string" ? value.slice(0, maxLength + 1) : "";
 }
 
-export async function saveFirstProduct(_state: SaveState, data: FormData): Promise<SaveState> {
+export async function saveFirstProduct(state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(null, state, data);
+}
+
+export async function addCatalogueProduct(requestId: string, state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(requestId, state, data);
+}
+
+async function saveProduct(requestId: string | null, _state: SaveState, data: FormData): Promise<SaveState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
@@ -33,12 +41,42 @@ export async function saveFirstProduct(_state: SaveState, data: FormData): Promi
 
   let savedProduct: MerchantFirstProduct;
   try {
-    savedProduct = await session.runtime.firstProduct.create(session.token, product);
+    if (requestId) {
+      if (!await session.runtime.firstProduct.add(session.token, { requestId, product })) throw new Error("Draft save failed");
+      savedProduct = product;
+    } else {
+      savedProduct = await session.runtime.firstProduct.create(session.token, product);
+    }
   } catch {
     console.warn("merchant_first_product_save_unconfirmed");
     return { error: "We couldn’t confirm the save. Try again to check or save your draft.", values };
   }
 
   revalidatePath("/platform/app/workspace");
+  if (requestId) {
+    revalidatePath("/platform/app/workspace/catalogue");
+    redirect("/platform/app/workspace/catalogue?saved=1");
+  }
   return { savedProduct };
+}
+
+type DescriptionState = { error?: string; saved?: boolean; description?: string };
+
+export async function saveCatalogueDescription(id: string, _state: DescriptionState, data: FormData): Promise<DescriptionState> {
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect("/platform/app/onboarding");
+
+  const description = field(data, "description", 1000);
+  if (description.length > 1000) return { error: "Use 1,000 characters or fewer.", description };
+  try {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description })) {
+      return { error: "This draft is no longer available.", description };
+    }
+  } catch {
+    return { error: "Could not save the description. Try again.", description };
+  }
+  revalidatePath("/platform/app/workspace/catalogue");
+  revalidatePath("/platform/app/workspace/preview");
+  revalidatePath("/platform/app/workspace");
+  return { saved: true, description: description.trim() };
 }

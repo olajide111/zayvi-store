@@ -6,12 +6,12 @@ import { BUSINESS_TYPES } from "@/lib/theme-studio";
 import { merchantFulfilmentOptions } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
-import { saveFirstProduct } from "./actions";
+import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 
-export default function FirstProductForm({ storeName }: { storeName: string }) {
+export default function FirstProductForm({ storeName, requestId }: { storeName: string; requestId?: string }) {
   const { persisted, draft } = useMatchingStoreBrief(storeName);
-  const [state, submit, pending] = useActionState(saveFirstProduct, {});
+  const [state, submit, pending] = useActionState(requestId ? addCatalogueProduct.bind(null, requestId) : saveFirstProduct, {});
   const values = state.values ?? draft;
   const market = values?.market ?? "";
   const formKey = state.values ? JSON.stringify(state.values) : persisted === undefined ? "loading" : "ready";
@@ -27,7 +27,7 @@ export default function FirstProductForm({ storeName }: { storeName: string }) {
 
   return (
     <>
-      <h2 id="first-product-heading">Add your first product</h2>
+      <h2 id="first-product-heading">{requestId ? "Add a product" : "Add your first product"}</h2>
       <form action={submit} aria-busy={pending}>
         {state.error && <p className={styles.onboardingFeedback} role="alert">{state.error}</p>}
         <fieldset key={formKey} disabled={persisted === undefined || pending}>

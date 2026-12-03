@@ -13,7 +13,7 @@ import {
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
-import {createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -25,7 +25,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
   }
   await db.exec(`CREATE ROLE zayvi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;GRANT USAGE ON SCHEMA public TO zayvi_app;
    GRANT SELECT ON tenants,tenant_memberships,stores TO zayvi_app;
-   GRANT SELECT,INSERT ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
+   GRANT SELECT,INSERT,UPDATE ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
    INSERT INTO stores(id,tenant_id,name,slug) VALUES('${storeId}','${tenantId}','Hammy Store','hammy');`);
@@ -95,7 +95,13 @@ test('signed private store read checks current PostgreSQL access in the data tra
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
     async invoke(input){
      proof=input;
-     return input.operation==='merchant.product.first.read'?productPrivate.read(input):productPrivate.create(input);
+     switch(input.operation){
+      case 'merchant.product.first.read': return productPrivate.read(input);
+      case 'merchant.product.first.create': return productPrivate.create(input);
+      case 'merchant.product.list': return productPrivate.list(input);
+      case 'merchant.product.add': return productPrivate.add(input);
+      case 'merchant.product.describe': return productPrivate.describe(input);
+     }
     },
    });
    const token=await login();
@@ -112,8 +118,39 @@ test('signed private store read checks current PostgreSQL access in the data tra
      JOIN tenant_product_markets tpm ON tpm.tenant_catalogue_product_id=tcp.id`)).rows;
     assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
    }finally{await db.exec('SET ROLE zayvi_app');}
+   const requestId = "09e3a663-d96c-410e-860d-b900636ec7ed";
+   const second = {...draft,name:"Linen bag",market:"NG",price:"3500.00"} as const;
+   assert.equal(await products.add(token,{requestId,product:second}),true);
+   assert.equal(await products.add(token,{requestId,product:{...second,name:"Retry"}}),true);
+   const catalogue=await products.list(token);
+   assert.deepEqual(catalogue.map(item=>[item.name,item.market,item.isFirst]),[
+    ["Travel pouch","GB",true],["Linen bag","NG",false],
+   ]);
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
+   assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
+   assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
+  });
+  await t.test('merchant homepage edits stay draft until private Preview publication and reject stale revisions',async()=>{
+   const contentPrivate=createPrivateMerchantContent(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const content=createRemoteMerchantContent(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>request.operation==='merchant.content.read'?contentPrivate.read(request):contentPrivate.save(request),
+   });
+   const token=await login();
+   assert.deepEqual(await content.read(token),{draft:null,published:null,revision:null});
+   const copy={headline:'Meet Hammy',intro:'Clothes for everyday life.'};
+   const draft=await content.save(token,{copy,revision:null,publish:false});
+   assert(!('conflict' in draft));
+   assert.deepEqual(draft.draft,copy);
+   assert.equal(draft.published,null);
+   assert.deepEqual(await content.save(token,{copy,revision:null,publish:true}),{conflict:true});
+   const published=await content.save(token,{copy,revision:draft.revision,publish:true});
+   assert(!('conflict' in published));
+   assert.deepEqual((await content.read(token)).published,copy);
   });
   await t.test('merchant delivery saves against the first-product market and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{

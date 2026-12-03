@@ -10,7 +10,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -42,6 +42,7 @@ export function createMerchantPrivateService(
   const confirmCheckout = createPrivateMerchantCheckoutConfirmation(proofKey, lookup, database);
   const checkout = createPrivateMerchantTestCheckout(config, proofKey, storeAccess);
   const kredal = createPrivateMerchantKredal(config, proofKey, storeAccess);
+  const content = createPrivateMerchantContent(config, proofKey, storeAccess);
   const delivery = createPrivateMerchantDelivery(config, proofKey, storeAccess);
   const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
 
@@ -63,6 +64,16 @@ export function createMerchantPrivateService(
           return firstProduct.read(event);
         case "merchant.product.first.create":
           return firstProduct.create(event);
+        case "merchant.product.list":
+          return firstProduct.list(event);
+        case "merchant.product.add":
+          return firstProduct.add(event);
+        case "merchant.product.describe":
+          return firstProduct.describe(event);
+        case "merchant.content.read":
+          return content.read(event);
+        case "merchant.content.save":
+          return content.save(event);
         case "merchant.delivery.read":
           return delivery.read(event);
         case "merchant.delivery.save":

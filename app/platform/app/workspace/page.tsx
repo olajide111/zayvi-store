@@ -47,6 +47,8 @@ export default async function MerchantWorkspace() {
       <p className={styles.lead}>Manage your catalogue, delivery and payment setup.</p>
       <div className={styles.actions}>
         <Link className={styles.primary} href="/platform/app/workspace/preview">Preview {store.name}</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/setup-guide">Products, markets and launch guide</Link>
+        <Link className={styles.textLink} href="/platform/app/workspace/content">Edit homepage content</Link>
       </div>
       <nav className={styles.actions} aria-label="Test checkout market">
         <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>
