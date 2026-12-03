@@ -29,7 +29,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           {saved === "1" && <p role="status">Product draft saved.</p>}
           <div className={styles.onboardingGrid}>
             <section className={styles.onboardingForm} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} />
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
@@ -39,7 +39,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                 return (
                   <article key={product.id} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
-                    <p>{market.name} · {price} · Draft</p>
+                    <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     <DescriptionForm id={product.id} description={product.description} />
                   </article>
                 );

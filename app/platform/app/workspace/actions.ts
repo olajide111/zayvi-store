@@ -31,13 +31,14 @@ async function saveProduct(requestId: string | null, _state: SaveState, data: Fo
   const values = {
     name: field(data, "name", 120),
     description: field(data, "description", 1000),
+    category: field(data, "category", 64),
     industry: field(data, "industry", 64),
     market: field(data, "market", 2),
     fulfilment: field(data, "fulfilment", 24),
     price: field(data, "price", 11),
   };
   const product = parseMerchantFirstProduct(values);
-  if (!product) return { error: "Enter a product name, a positive price with no more than two decimal places, and select a category, market and fulfilment method.", values };
+  if (!product) return { error: "Enter a product name, a positive price with no more than two decimal places, select a business category, market and fulfilment method, and keep any storefront category within 64 characters.", values };
 
   let savedProduct: MerchantFirstProduct;
   try {

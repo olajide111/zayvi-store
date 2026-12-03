@@ -9,21 +9,28 @@ import styles from "./preview-bag.module.css";
 
 export const collectionId = "merchant-preview-collection";
 
-export default function PreviewBag({ children, cards, hero, storeName, marketLabel }: {
+export default function PreviewBag({ children, cards, hero, storeName, marketLabel, navigation }: {
   children: ReactNode;
-  cards: Array<{ id: string; name: string; price: string; checkoutHref?: string; content: ReactNode }>;
+  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
   marketLabel?: string;
+  navigation?: ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = cards.find(card => card.id === selectedId);
+  const [category, setCategory] = useState("");
+  const categories = [...new Set(cards.map(card => card.category))].sort();
+  const visibleCards = category ? cards.filter(card => card.category === category) : cards;
   const bag = useRef<HTMLDialogElement>(null);
 
   return (
     <>
       <DefaultStoreMasthead home="#merchant-preview-top" brand={[storeName, "Store"]}
-        shop={<Link href={`#${collectionId}`}>Shop all</Link>}
+        shop={<div className={styles.storeNavigation}>
+          <Link href={`#${collectionId}`} onClick={() => setCategory("")}>Shop all</Link>
+          {navigation}
+        </div>}
         bagCount={selected ? 1 : 0} onBag={() => bag.current?.showModal()} />
       {hero}
       <section id={collectionId} className={`${shop.section} ${shop.homeProducts}`} aria-labelledby="merchant-preview-products">
@@ -31,9 +38,18 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
           <h2 id="merchant-preview-products">The current collection.</h2>
           {marketLabel && <span>{marketLabel}</span>}
         </div>
-        {cards.length > 0 ? (
+        {categories.length > 1 && (
+          <label className={styles.categoryFilter}>
+            Category
+            <select value={category} onChange={event => setCategory(event.target.value)}>
+              <option value="">All categories</option>
+              {categories.map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+        )}
+        {visibleCards.length > 0 ? (
           <div className={shop.grid}>
-            {cards.map(card => (
+            {visibleCards.map(card => (
               <article key={card.id} className={shop.card}>
                 {card.content}
                 {card.checkoutHref ? (

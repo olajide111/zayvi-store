@@ -9,7 +9,7 @@ import FirstProductDraft from "./FirstProductDraft";
 import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 
-export default function FirstProductForm({ storeName, requestId }: { storeName: string; requestId?: string }) {
+export default function FirstProductForm({ storeName, requestId, categories = [] }: { storeName: string; requestId?: string; categories?: string[] }) {
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(requestId ? addCatalogueProduct.bind(null, requestId) : saveFirstProduct, {});
   const values = state.values ?? draft;
@@ -38,6 +38,11 @@ export default function FirstProductForm({ storeName, requestId }: { storeName: 
             <option value="" disabled>Choose a category</option>
             {BUSINESS_TYPES.map(type => <option key={type}>{type}</option>)}
           </select>
+          <label htmlFor="first-product-category">Storefront category (optional)</label>
+          <input id="first-product-category" name="category" list={categories.length ? "storefront-categories" : undefined} maxLength={64}
+            defaultValue={state.values?.category} placeholder="e.g. Men’s shoes" aria-describedby="storefront-category-help" />
+          {categories.length > 0 && <datalist id="storefront-categories">{categories.map(category => <option key={category} value={category} />)}</datalist>}
+          <p id="storefront-category-help">Type a new category or reuse one from your store.</p>
           <label htmlFor="first-product-market">Selling market and currency</label>
           <select id="first-product-market" name="market" required defaultValue={market}>
             <option value="" disabled>Choose a market</option>

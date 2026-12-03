@@ -8,6 +8,7 @@ import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 import PreviewBag from "./PreviewBag";
+import previewStyles from "./preview-bag.module.css";
 
 export const metadata: Metadata = { title: "Merchant storefront preview | Zayvi", robots: { index: false, follow: false } };
 
@@ -38,6 +39,7 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
   ].map(item => ({
     id: item.id,
     name: item.name,
+    category: item.category ?? item.industry,
     price: formatPrice(item.price),
     checkoutHref: item.id !== "first-product"
       ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
@@ -45,13 +47,20 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
     content: (
       <>
         <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
-        <p className={shop.cardCategory}>{item.industry}</p>
+        <p className={shop.cardCategory}>{item.category ?? item.industry}</p>
         <h3 className={shop.cardTitle}>{item.name}</h3>
         <p className={shop.cardPrice}>{formatPrice(item.price)}</p>
         {item.description && <p>{item.description}</p>}
       </>
     ),
   }));
+
+  const published = content?.published;
+  const sections = [
+    ...(published?.about ? [{ id: "merchant-preview-about", title: "About", body: published.about }] : []),
+    ...(published?.contactEmail ? [{ id: "merchant-preview-contact", title: "Contact", email: published.contactEmail }] : []),
+    ...(published?.deliveryAndReturns ? [{ id: "merchant-preview-policies", title: "Delivery and returns", body: published.deliveryAndReturns }] : []),
+  ];
 
   return (
     <div id="merchant-preview-top" className={shop.shop}>
@@ -70,6 +79,9 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
         storeName={store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={cards}
+        navigation={sections.length > 0 && <nav className={shop.headerActions} aria-label="Store information">
+          {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
+        </nav>}
         hero={content?.published ? (
           <section className={`${shop.hero} ${shop.homeHero}`} aria-labelledby="merchant-preview-title">
             <div className={shop.heroCopy}>
@@ -91,6 +103,14 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
           ? "Your catalogue is temporarily unavailable. Try again shortly."
           : "Add a product for this country to see it here."}</p>
       </PreviewBag>
+      {sections.map(section => (
+        <section key={section.id} id={section.id} className={shop.section} aria-labelledby={section.id + "-title"}>
+          <div className={shop.sectionHeading}><h2 id={section.id + "-title"}>{section.title}</h2></div>
+          {"email" in section
+            ? <a className={shop.secondary} href={`mailto:${section.email}`}>{section.email}</a>
+            : <p className={previewStyles.sectionCopy}>{section.body}</p>}
+        </section>
+      ))}
     </div>
   );
 }

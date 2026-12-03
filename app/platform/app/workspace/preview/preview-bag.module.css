@@ -30,3 +30,29 @@
   gap: 12px;
   margin-top: 16px;
 }
+
+.storeNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.categoryFilter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.categoryFilter select {
+  padding: 8px;
+  border: 1px solid currentColor;
+  max-width: 75%;
+}
+
+.sectionCopy {
+  max-width: 65ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
