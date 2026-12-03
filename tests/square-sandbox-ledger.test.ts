@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { recordSquareSandboxPayment } from '../infra/lambda/square-sandbox-ledger';
+import { recordSquareSandboxPayment, registerSquareSandboxCheckout } from '../infra/lambda/square-sandbox-ledger';
 
 test('Square sandbox ledger records one payment and rejects mismatched orders', async () => {
   const db = new PGlite();
@@ -16,7 +16,7 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id text, order_id text,
         provider text, idempotency_key text, provider_reference text, status text,
         amount numeric(20,4), currency_code text, provider_payload jsonb,
-        created_at timestamptz DEFAULT now(),
+        created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(),
         UNIQUE (tenant_id, provider, idempotency_key),
         UNIQUE (tenant_id, provider, provider_reference)
       );
@@ -31,6 +31,12 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
     await assert.rejects(record({ amountMinor: 6194 }), { statusCode: 409 });
     await assert.rejects(record({ orderNumber: 'LIVE-ORDER' }), { statusCode: 409 });
     await assert.rejects(record({ orderNumber: 'OTHER-ORDER' }), { statusCode: 409 });
+    const register = (changes: Partial<typeof input> = {}) =>
+      db.transaction(tx => registerSquareSandboxCheckout(tx, 'zayvi', { ...input, ...changes }));
+    assert.deepEqual(await register(), { registered: true });
+    assert.deepEqual(await register(), { registered: true });
+    await assert.rejects(register({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
+    await assert.rejects(record({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
     assert.deepEqual(await record({}), { recorded: true });
     assert.deepEqual(await record({}), { recorded: true });
     await assert.rejects(record({ orderNumber: 'GB-ORDER-2' }), { statusCode: 409 });
