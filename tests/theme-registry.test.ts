@@ -61,10 +61,12 @@ test('Canvas is a free plain white essential theme',()=>{
  const canvas=ESSENTIAL_THEMES.find(t=>t.id==='canvas')!;assert(canvas.free&&!canvas.premium&&!canvas.reviewOnly);
  assert.equal(canvas.canvas,'#FFFFFF');assert.equal(canvas.accent,'#171717');
 });
-test('Camden campaign and its palette remain unchanged',()=>{
+test('Camden campaign and its palette remain unchanged',(ctx)=>{
+ try{execFileSync('git',['cat-file','-e','aa6928dec19a36e170c8cbce7f9b8d4337750388^{commit}'],{stdio:'ignore'});}catch{ctx.skip('frozen commit not available (shallow clone)');return;}
  const before=execFileSync('git',['show','aa6928dec19a36e170c8cbce7f9b8d4337750388:components/storefront-directions/ZdxRefinedStorefronts.tsx'],{encoding:'utf8'});
  const after=readFileSync('components/storefront-directions/ZdxRefinedStorefronts.tsx','utf8');
- const campaign=(source:string)=>{const start=source.indexOf('export function Camden(');const end=source.indexOf('\nexport function ',start+1);return source.slice(start,end<0?undefined:end).trim();};
+ // The copy, layout and palette of Camden are frozen. The only deliberate change since the frozen commit is that the plain "+" and arrow glyphs became <ThemeIcon/> icons (accessible SVG icon pass), so normalise those two swaps before comparing.
+ const campaign=(source:string)=>{const start=source.indexOf('export function Camden(');const end=source.indexOf('\nexport function ',start+1);return source.slice(start,end<0?undefined:end).trim().replace(/<ThemeIcon name="plus"\/>/g,'+').replace(/\{"WAY "\}<ThemeIcon name="external"\/>/g,'WAY ↗');};
  assert.equal(campaign(after),campaign(before));
  const t=LONDON_SIGNATURE_THEMES.find(t=>t.id==='camden')!;assert.equal(t.canvas,'#F1F0EC');assert.equal(t.accent,'#C82F3D');
 });
