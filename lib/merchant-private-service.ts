@@ -10,7 +10,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantOrders, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -38,6 +38,7 @@ export function createMerchantPrivateService(
     ...database, membershipDirectory: directory,
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
   };
+  const updateShipment = createPrivateMerchantShipment(config, proofKey, storeAccess);
   const readOrders = createPrivateMerchantOrders(config, proofKey, storeAccess);
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
   const confirmCheckout = createPrivateMerchantCheckoutConfirmation(proofKey, lookup, database);
@@ -59,6 +60,8 @@ export function createMerchantPrivateService(
           return signIn(event);
         case "merchant.registration.complete":
           return register(event);
+        case "merchant.orders.shipment":
+          return updateShipment(event);
         case "merchant.orders.list":
           return readOrders(event);
         case "merchant.store.summary":

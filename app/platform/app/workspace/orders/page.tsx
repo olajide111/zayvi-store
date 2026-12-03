@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { saveShipment } from "./actions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -9,7 +10,16 @@ export const metadata: Metadata = { title: "Seller orders | Zayvi", robots: { in
 const label = (value: string) => value.replaceAll("_", " ");
 const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
-export default async function SellerOrders() {
+const shipmentFeedback = new Map([
+  ["dispatched", "Dispatch recorded."],
+  ["delivered", "Delivery recorded."],
+  ["invalid", "Enter a carrier or delivery method and a tracking or handover reference."],
+  ["unavailable", "This shipment could not be updated. Check its current status and try again."],
+]);
+
+export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ shipment?: string | string[] }> }) {
+  const { shipment } = await searchParams;
+  const feedback = typeof shipment === "string" ? shipmentFeedback.get(shipment) : undefined;
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
@@ -21,6 +31,7 @@ export default async function SellerOrders() {
       <h1>Orders<span>.</span></h1>
       <p className={styles.lead}>View recent orders for your store, including payment, shipment tracking and open returns.</p>
       <p>Private checkout tests are shown in <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>.</p>
+      {feedback && <p role="status">{feedback}</p>}
       {orders === null ? (
         <p role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
       ) : orders.length === 0 ? (
@@ -58,6 +69,20 @@ export default async function SellerOrders() {
                             {shipment.dispatchedAt && <div><dt>Dispatched</dt><dd><time dateTime={shipment.dispatchedAt}>{date.format(new Date(shipment.dispatchedAt))}</time></dd></div>}
                             {shipment.deliveredAt && <div><dt>Delivered</dt><dd><time dateTime={shipment.deliveredAt}>{date.format(new Date(shipment.deliveredAt))}</time></dd></div>}
                           </dl>
+                          {shipment.nextAction && (
+                            <form action={saveShipment}>
+                              <input type="hidden" name="orderId" value={shipment.orderId} />
+                              <input type="hidden" name="allocationId" value={shipment.allocationId} />
+                              <input type="hidden" name="action" value={shipment.nextAction} />
+                              {shipment.nextAction === "dispatch" && (
+                                <>
+                                  <label>Carrier or delivery method <input name="carrier" maxLength={120} required /></label>
+                                  <label>Tracking or handover reference <input name="trackingNumber" maxLength={180} required /></label>
+                                </>
+                              )}
+                              <button className={styles.primary} type="submit">{shipment.nextAction === "dispatch" ? "Record dispatch" : "Confirm delivery"}</button>
+                            </form>
+                          )}
                         </li>
                       ))}
                     </ul>

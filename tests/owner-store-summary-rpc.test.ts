@@ -13,7 +13,7 @@ import {
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
-import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantShipment,createRemoteMerchantShipment,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -398,6 +398,56 @@ test('signed private store read checks current PostgreSQL access in the data tra
       dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:null},
     ],
    }]);
+   const shipmentService=createPrivateMerchantShipment(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const updateShipment=createRemoteMerchantShipment(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:shipmentService,
+   });
+   await db.exec('RESET ROLE');
+   const refs=(await db.query<{orderId:string;allocationId:string;orderNumber:string;name:string}>(`
+    SELECT o.id AS "orderId", a.id AS "allocationId", o.order_number AS "orderNumber", i.product_name AS name
+    FROM commerce_orders o JOIN commerce_order_items i ON i.tenant_id=o.tenant_id AND i.order_id=o.id
+    JOIN commerce_fulfilment_allocations a ON a.tenant_id=i.tenant_id AND a.order_item_id=i.id
+    WHERE i.product_name IN ('Still packing','Parcel two')`)).rows;
+   await db.exec('SET ROLE zayvi_app');
+   const own=refs.find(r=>r.orderNumber==='ZV-SELLER-ORDER'&&r.name==='Still packing')!;
+   const other=refs.find(r=>r.orderNumber==='ZV-OTHER-STORE'&&r.name==='Still packing')!;
+   const secondParcel=refs.find(r=>r.orderNumber==='ZV-SELLER-ORDER'&&r.name==='Parcel two')!;
+   const dispatchDetails={action:'dispatch',carrier:'Own delivery',trackingNumber:'HANDOVER-42'} as const;
+   const deliveryDetails={action:'deliver',carrier:null,trackingNumber:null} as const;
+   await admin(`UPDATE stores SET status='active' WHERE id='${storeId}'`);
+   await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
+   await assert.rejects(updateShipment(token,{...other,...dispatchDetails}),OwnerOperationUnavailable);
+   await admin(`
+    UPDATE commerce_orders SET source='storefront', payment_status='pending' WHERE id='${own.orderId}';
+    UPDATE commerce_fulfilment_allocations SET reservation_status='reserved' WHERE id='${own.allocationId}';
+    UPDATE commerce_inventory_levels SET reserved=1 WHERE id=(
+      SELECT inventory_level_id FROM commerce_fulfilment_allocations WHERE id='${own.allocationId}');
+   `);
+   await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
+   await admin(`UPDATE commerce_orders SET payment_status='paid' WHERE id='${own.orderId}'`);
+   assert.equal((await orders(token))[0].shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
+   await assert.rejects(updateShipment(token,{...own,...deliveryDetails}),OwnerOperationUnavailable);
+   assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
+   assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
+   const afterDispatch=(await orders(token))[0];
+   assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.trackingNumber,'HANDOVER-42');
+   assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'deliver');
+   assert.equal(await updateShipment(token,{...own,...deliveryDetails}),true);
+   assert.equal((await orders(token))[0].fulfilmentStatus,'processing');
+   assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
+   assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
+   assert.equal((await orders(token))[0].fulfilmentStatus,'fulfilled');
+   await db.exec('RESET ROLE');
+   try {
+    const movement=await db.query(`SELECT m.quantity_delta, m.reserved_delta, m.actor, l.on_hand, l.reserved
+      FROM commerce_inventory_movements m JOIN commerce_inventory_levels l
+        ON l.tenant_id=m.tenant_id AND l.id=m.inventory_level_id
+      WHERE m.reference_id=$1`,[own.allocationId]);
+    assert.deepEqual(movement.rows,[{quantity_delta:-1,reserved_delta:-1,actor:`merchant:${member}`,on_hand:9,reserved:0}]);
+   } finally { await db.exec('SET ROLE zayvi_app'); }
+   await admin(`UPDATE stores SET status='draft' WHERE id='${storeId}'`);
    await sessions.revoke(token);
    await assert.rejects(orders(token),OwnerOperationUnavailable);
   });
