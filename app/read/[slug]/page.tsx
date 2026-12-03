@@ -1,3 +1,4 @@
+import { PreviewOrderTracking } from "@/components/PreviewOrderReceipt";
 import ReadingNav from "@/components/ReadingNav";
 import ReadingFooter from "@/components/ReadingFooter";
 import Link from "next/link";
@@ -35,6 +36,7 @@ export default async function PublishedPage({ params, searchParams }: {
         <h1 className="mt-5 font-serif text-4xl tracking-tight break-words sm:text-5xl">{entry.title}</h1>
         {entry.summary && <p className="mt-3 text-lg break-words text-[#52635b]">{entry.summary}</p>}
         <div className="mt-6 rounded-xl border border-[#dfe6e1] bg-white p-5 text-base leading-relaxed whitespace-pre-wrap break-words sm:p-7">{entry.body}</div>
+        {slug === "tracking" && process.env.VERCEL_ENV === "preview" && <PreviewOrderTracking market={market} />}
         </article>
         <Link href={contentUrl(market)} className="mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-[#215241] underline">Explore blog &amp; guides</Link>
       </main>
