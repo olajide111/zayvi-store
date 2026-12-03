@@ -14,7 +14,8 @@ export async function POST(request: Request) {
 
   const body = Buffer.from(await request.arrayBuffer());
   if (body.length > 64 * 1024) return NextResponse.json({ error: "Event too large." }, { status: 413 });
-  if (!validSquareWebhookSignature(body, request.headers.get("x-square-hmacsha256-signature"), key)) {
+  if (!validSquareWebhookSignature(body, request.headers.get("x-square-hmacsha256-signature"), key,
+    process.env.SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL)) {
     return NextResponse.json({ error: "Invalid event signature." }, { status: 403 });
   }
 

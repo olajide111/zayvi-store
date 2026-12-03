@@ -173,3 +173,19 @@ First-product drafts use the existing catalogue tables and application database 
 1. Request and validate an ACM certificate for `login-preview.zayvi.store` in **US East (N. Virginia)**. Keep its ARN as `preview_merchant_login_certificate_arn` in your private Preview Terraform inputs. Keep the existing managed login flag enabled.
 2. After the merchant Lambda release, run `bash infra/scripts/preview-plan.sh --merchant-branded-login`. Review and apply the saved plan containing the new custom domain. Read the DNS hostname and CloudFront target with `terraform -chdir=infra/terraform output -json preview_merchant_login_dns` and add the corresponding DNS record with your DNS provider.
 3. In the dedicated Preview Cognito pool, update the merchant app client's existing managed-login style with the Zayvi logo and colours. Confirm the new HTTPS domain is available, then set `ZAYVI_MERCHANT_BRANDED_LOGIN=true` on Vercel for Preview branch `zayvi-admin-dashboard` and redeploy it. Verify registration, sign-in and sign-out using the new address. The flag defaults to the AWS-hosted address.
+
+### Release the Square Sandbox webhook relay
+
+Square Sandbox uses the existing public Preview payment ingress reported by
+`terraform -chdir=infra/terraform output -raw kredal_preview_webhook_url`.
+The shared AWS handler routes Square and Kredal to their respective signature
+validators and rejects requests carrying both signatures.
+
+For a code-only Preview release, use
+`bash infra/scripts/deploy-preview-payment-webhook.sh` with the existing AWS
+Preview credentials. The script verifies the function ARN's account through STS,
+requires the relay credential to be configured, and verifies the deployed ZIP hash.
+Set `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` to that exact ingress URL in Vercel
+Preview and release the web receiver before editing the Square Sandbox subscription.
+Use the signature key displayed on the saved Square subscription. Verify a test
+delivery, then verify that a new test order is recorded without the buyer callback.

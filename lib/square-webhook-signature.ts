@@ -3,9 +3,9 @@ import { merchantPreviewOrigin } from "./merchant-preview-connection";
 
 export const squareSandboxWebhookUrl = merchantPreviewOrigin + "/api/payments/square/webhook";
 
-export function validSquareWebhookSignature(body: Buffer, signature: string | null, key: string) {
+export function validSquareWebhookSignature(body: Buffer, signature: string | null, key: string, notificationUrl = squareSandboxWebhookUrl) {
   if (!signature || !/^[A-Za-z0-9+/]{43}=$/.test(signature) || !key) return false;
   const supplied = Buffer.from(signature, "base64");
-  const expected = createHmac("sha256", key).update(squareSandboxWebhookUrl).update(body).digest();
+  const expected = createHmac("sha256", key).update(notificationUrl).update(body).digest();
   return timingSafeEqual(expected, supplied);
 }

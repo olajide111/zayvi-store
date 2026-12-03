@@ -70,3 +70,58 @@ test("Square webhook signatures bind the exact URL and raw request body", () => 
   const other = createHmac("sha256", key).update(squareSandboxWebhookUrl + "/" + body.toString()).digest("base64");
   assert.equal(validSquareWebhookSignature(body, other, key), false);
 });
+
+test("Square relay forwards the original signed bytes and retries failed acknowledgement", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const source = readFileSync("infra/kredal-webhook/index.js", "utf8");
+  const signature = Buffer.alloc(32, 1).toString("base64");
+  const body = Buffer.from('{ "name": "caf\u00e9" }');
+  let upstreamStatus = 200;
+  let calls = 0;
+  const exports: { handler?: (request: object) => Promise<{ statusCode: number }> } = {};
+  runInNewContext(source, {
+    exports, Buffer, AbortSignal, console: { error() {} },
+    process: { env: { ZAYVI_PREVIEW_RELAY_SECRET_ARN: "test" } },
+    require: (name: string) => ({
+      "@aws-sdk/client-secrets-manager": {
+        SecretsManagerClient: class { async send() { return { SecretString: "test-relay-token-1234" }; } },
+        GetSecretValueCommand: class {},
+      },
+      "@aws-sdk/client-lambda": { LambdaClient: class {} },
+      "./kredal-signature.cjs": { parseKredalSignatureHeader: () => null },
+    })[name],
+    fetch: async (url: string, options: RequestInit) => {
+      calls++;
+      assert.equal(url, squareSandboxWebhookUrl);
+      assert.deepEqual(options.body, body);
+      assert.equal(options.method, "POST");
+      assert.equal(options.redirect, "error");
+      assert.equal(new Headers(options.headers).get("x-square-hmacsha256-signature"), signature);
+      assert.equal(new Headers(options.headers).get("x-vercel-protection-bypass"), "test-relay-token-1234");
+      return Response.json({ received: true }, { status: upstreamStatus });
+    },
+  });
+  const handler = exports.handler!;
+  const request = {
+    requestContext: { http: { method: "POST" } },
+    routeKey: "POST /api/payments/kredal/webhook",
+    rawPath: "/api/payments/kredal/webhook",
+    headers: { "x-square-hmacsha256-signature": signature },
+    body: body.toString("base64"),
+    isBase64Encoded: true,
+  };
+  assert.equal((await handler({ ...request, headers: {} })).statusCode, 401);
+  assert.equal((await handler({ ...request, headers: { ...request.headers, "x-kredal-signature": "conflict" } })).statusCode, 400);
+  assert.equal((await handler({ ...request, routeKey: "POST /api/payments/square/webhook" })).statusCode, 404);
+  assert.equal(calls, 0);
+  assert.equal((await handler(request)).statusCode, 200);
+  upstreamStatus = 503;
+  assert.equal((await handler(request)).statusCode, 503);
+  assert.equal(calls, 2);
+
+  const notificationUrl = "https://example.execute-api.eu-west-2.amazonaws.com/api/payments/kredal/webhook";
+  const externalSignature = createHmac("sha256", "key").update(notificationUrl).update(body).digest("base64");
+  assert.equal(validSquareWebhookSignature(body, externalSignature, "key", notificationUrl), true);
+  assert.equal(validSquareWebhookSignature(body, externalSignature, "key"), false);
+});
