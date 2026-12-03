@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { isMerchantPreviewRequest, squareSandboxConfigured } from "@/lib/merchant-preview-connection";
 import { readCompletedSquareSandboxPayment } from "@/lib/merchant-square-preview";
-import { validSquareWebhookSignature } from "@/lib/square-webhook-signature";
+import { isSquareSandboxPaymentCandidate, validSquareWebhookSignature } from "@/lib/square-webhook-signature";
 
 export const runtime = "nodejs";
 
@@ -25,13 +25,12 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
   }
-  const payment = event?.data?.object?.payment;
-  if (event?.type !== "payment.updated" || payment?.status !== "COMPLETED") {
+  if (!isSquareSandboxPaymentCandidate(event, process.env.SQUARE_SANDBOX_LOCATION_ID)) {
     return NextResponse.json({ received: true });
   }
 
   try {
-    const verified = await readCompletedSquareSandboxPayment(payment.id);
+    const verified = await readCompletedSquareSandboxPayment(event.data.object.payment.id);
     if (!verified) return NextResponse.json({ received: true });
     const result = await callZayviAwsApi("/payment-attempts/square/sandbox-reconcile", {
       method: "POST", body: verified,

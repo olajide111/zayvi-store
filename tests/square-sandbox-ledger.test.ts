@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { squareSandboxWebhookUrl, validSquareWebhookSignature } from "../lib/square-webhook-signature";
+import { isSquareSandboxPaymentCandidate, squareSandboxWebhookUrl, validSquareWebhookSignature } from "../lib/square-webhook-signature";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
@@ -124,4 +124,16 @@ test("Square relay forwards the original signed bytes and retries failed acknowl
   const externalSignature = createHmac("sha256", "key").update(notificationUrl).update(body).digest("base64");
   assert.equal(validSquareWebhookSignature(body, externalSignature, "key", notificationUrl), true);
   assert.equal(validSquareWebhookSignature(body, externalSignature, "key"), false);
+});
+
+test("Square's signed USD example cannot enter the UK payment lookup", () => {
+  const locationId = "UK-SANDBOX";
+  const envelope = (currency: string, location: string, status: string) => ({
+    type: "payment.updated",
+    data: { object: { payment: { status, location_id: location, amount_money: { currency } } } },
+  });
+  assert.equal(isSquareSandboxPaymentCandidate(envelope("USD", "EXAMPLE", "COMPLETED"), locationId), false);
+  assert.equal(isSquareSandboxPaymentCandidate(envelope("GBP", "OTHER", "COMPLETED"), locationId), false);
+  assert.equal(isSquareSandboxPaymentCandidate(envelope("GBP", locationId, "APPROVED"), locationId), false);
+  assert.equal(isSquareSandboxPaymentCandidate(envelope("GBP", locationId, "COMPLETED"), locationId), true);
 });
