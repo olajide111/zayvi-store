@@ -59,7 +59,7 @@ function money(value: number, currency: string) {
   return new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-GB", {
     style: "currency",
     currency,
-    maximumFractionDigits: currency === "NGN" ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(Number(value || 0));
 }
 
@@ -216,6 +216,31 @@ export default function ReturnDetailPage({
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update return.");
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function requestKredalTestRefund() {
+    if (!data || working || !window.confirm(
+      `Request a ${money(data.requestedRefundAmount, data.currency)} test refund for ${data.returnNumber}? If Kredal already issued a refund for this return, match its reference instead.`
+    )) return;
+    setWorking("request_refund");
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/kredal/test-payment/refund", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ orderId: data.orderId, returnId: data.id }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Kredal test refund could not be confirmed.");
+      setNotice("Test refund requested. Match the completed Kredal refund reference here after verifying the payment.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to request the Kredal test refund.");
     } finally {
       setWorking("");
     }
@@ -451,6 +476,15 @@ export default function ReturnDetailPage({
               Receive & inspect
             </button>
           )}
+
+          {data.orderSource === "preview" && data.marketCode === "NG" &&
+            ["approved", "received"].includes(data.status) && data.refundStatus === "pending_provider" &&
+            !data.providerRefundReference && data.requestedRefundAmount > 0 && (
+              <button type="button" disabled={Boolean(working)} onClick={() => void requestKredalTestRefund()}
+                className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
+                {working === "request_refund" ? "Requesting test refund…" : "Request Kredal test refund"}
+              </button>
+            )}
 
           {["approved", "received"].includes(data.status) &&
             data.requestedRefundAmount > 0 && !data.providerRefundReference && (data.marketCode === "NG" || squareSandbox) && (
