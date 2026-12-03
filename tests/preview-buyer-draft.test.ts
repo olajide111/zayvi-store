@@ -120,3 +120,17 @@ test("merchant UK catalogue quotes use the chosen product and UK delivery", asyn
   assert.equal(buildMerchantSquareQuote("store", product, { ...delivery, market: "NG" }, productId), null);
   assert.equal(buildMerchantSquareQuote("store", undefined, delivery, productId), null);
 });
+
+test("guest Kredal return distinguishes a resumable order from a cancelled or paid one", async () => {
+  const { guestPaymentPollDelay, readGuestPaymentStatus } = await import("../lib/preview-guest-payment-status");
+  const order = { orderNumber: "ZV-1", orderStatus: "pending_payment", paymentStatus: "pending" };
+  assert.equal(readGuestPaymentStatus(order, "ZV-2"), null);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "unknown" }, "ZV-1"), null);
+  assert.equal(readGuestPaymentStatus(order, "ZV-1")?.canOpenCheckout, true);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "paid" }, "ZV-1")?.canOpenCheckout, false);
+  assert.equal(readGuestPaymentStatus({ ...order, orderStatus: "cancelled" }, "ZV-1")?.status, "cancelled");
+  assert.equal(guestPaymentPollDelay(true, 7, true), 3000);
+  assert.equal(guestPaymentPollDelay(true, 8, true), null);
+  assert.equal(guestPaymentPollDelay(false, 1, true), null);
+  assert.equal(guestPaymentPollDelay(true, 1, false), null);
+});

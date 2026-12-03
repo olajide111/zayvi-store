@@ -5,5 +5,5 @@ export default async function Page({ searchParams }: {
 }) {
   const { order, returned } = await searchParams;
   const reference = typeof order === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(order) ? order : "";
-  return <BuyerTestCheckout orderNumber={reference} returned={returned === "1"} />;
+  return <BuyerTestCheckout key={reference} orderNumber={reference} returned={returned === "1"} />;
 }
