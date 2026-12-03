@@ -3,7 +3,7 @@
 @media(max-width:700px){.hero{grid-template-columns:1fr;padding:32px 20px;gap:28px}.hero h1{font-size:52px}.intro{font-size:15px}.stage{min-height:300px}.feature img{height:250px}.object img{height:115px}.section{padding:32px 16px}.productGrid,.browseGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.photo img{padding:10px}.cardInfo{padding:12px;gap:8px}.productName{font-size:14px}.cardBottom{align-items:stretch;flex-direction:column}.quick{min-height:36px;font-size:11px;right:7px;bottom:7px}.categories{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.category img{height:130px}.policy{grid-template-columns:1fr;padding:24px 20px;gap:16px}.supportInner{grid-template-columns:1fr;padding:30px 20px;gap:20px}}
 @media(prefers-reduced-motion:reduce){.photo img{transition:none}.card:hover img{transform:none}}
 
-.productName{overflow-wrap:anywhere}.hero a:focus-visible,.card :is(a,button):focus-visible,.category:focus-visible,.primary:focus-visible,.secondary:focus-visible{outline:3px solid #a86638;outline-offset:4px}
+.productName{overflow-wrap:anywhere;min-height:24px}.hero a:focus-visible,.card :is(a,button):focus-visible,.category:focus-visible,.primary:focus-visible,.secondary:focus-visible{outline:3px solid #a86638;outline-offset:4px}
 
 .root[data-store-design=default] { background: #fff; color: #1e2639; }
 .root[data-store-design=default] .section h2 { font-family: inherit; font-weight: 650; }
