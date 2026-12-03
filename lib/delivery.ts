@@ -30,6 +30,19 @@ export type DraftOrderReceipt = {
   buyerSquareCheckout?: boolean;
 };
 
+export type DraftReceiptItem = {
+  id: string;
+  name: string;
+  qty: number;
+  selectedColor?: string;
+  selectedSize?: string;
+};
+
+export type RecoveredPreviewReceipt = DraftOrderReceipt & {
+  items: DraftReceiptItem[];
+  paymentStatus: string;
+};
+
 export function isDeliveryQuote(value: unknown, marketCode: string): value is DeliveryQuote {
   if (!value || typeof value !== "object") return false;
   const quote = value as Partial<DeliveryQuote>;

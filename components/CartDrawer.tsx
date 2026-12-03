@@ -6,7 +6,7 @@ import {useModalDialog} from "@/hooks/useModalDialog";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   isDeliveryQuote, type DeliveryAddress, type DeliveryQuote,
-  type DraftOrderDetails, type DraftOrderReceipt,
+  type DraftOrderDetails, type DraftOrderReceipt, type DraftReceiptItem, type RecoveredPreviewReceipt,
 } from "@/lib/delivery";
 
 const STORE_COLOR = "#215241";
@@ -23,8 +23,6 @@ export type CartItem = {
   selectedColor?: string;
   selectedSize?: string;
 };
-
-type DraftReceiptItem = Pick<CartItem, "id" | "name" | "qty" | "selectedColor" | "selectedSize">;
 
 export function DraftReceiptItems({ items }: { items: DraftReceiptItem[] }) {
   return (
@@ -79,13 +77,17 @@ export default function CartDrawer({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState(emptyAddress);
   const [saving, setSaving] = useState(false);
-  const [receipt, setReceipt] = useState<(DraftOrderReceipt & { items: DraftReceiptItem[] }) | null>(null);
+  const [localReceipt, setLocalReceipt] = useState<{ market: Props["marketCode"]; receipt: RecoveredPreviewReceipt } | null>(null);
+  const [recovery, setRecovery] = useState<{ market: Props["marketCode"]; revision: number; receipt: RecoveredPreviewReceipt | null; failed?: boolean } | null>(null);
   const [draftMessage, setDraftMessage] = useState("");
   const [quoteResult, setQuoteResult] = useState<{ market: string; revision: number; quote: DeliveryQuote | null } | null>(null);
   const [revision, setRevision] = useState(0);
   const quote = quoteResult?.market === marketCode && quoteResult.revision === revision ? quoteResult.quote : null;
   const quoteFailed = quoteResult?.market === marketCode && quoteResult.revision === revision && !quoteResult.quote;
   const hasItems = cart.length > 0;
+  const savedReceipt = localReceipt?.market === marketCode ? localReceipt.receipt : null;
+  const currentRecovery = recovery?.market === marketCode && recovery.revision === revision ? recovery : null;
+  const receipt = savedReceipt ?? currentRecovery?.receipt;
   const isNigeria = marketCode === "NG";
   const subtotal = pricingState === "verified" ? verifiedSubtotal : null;
   const receiptHeading = useRef<HTMLHeadingElement>(null);
@@ -117,6 +119,36 @@ export default function CartDrawer({
     };
   }, [open, hasItems, marketCode, revision]);
 
+  useEffect(() => {
+    if (!open || hasItems || savedReceipt) return;
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => controller.abort(), 15_000);
+
+    async function recoverReceipt() {
+      try {
+        const response = await fetch(`/api/storefront/checkout/status?market=${marketCode}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok && response.status !== 404) throw new Error("Preview order lookup failed");
+        const receipt = response.ok ? (await response.json()).receipt ?? null : null;
+        if (active) setRecovery({ market: marketCode, revision, receipt });
+      } catch {
+        if (active) setRecovery({ market: marketCode, revision, receipt: null, failed: true });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    void recoverReceipt();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, hasItems, marketCode, revision, savedReceipt]);
+
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || (!quote && !quoteFailed) || subtotal === null) return;
@@ -130,7 +162,7 @@ export default function CartDrawer({
         phone: phone.trim() || undefined,
         ...(quote ? { deliveryAddress: address, shippingMinor: quote.shippingMinor } : {}),
       });
-      setReceipt({ ...result, items });
+      setLocalReceipt({ market: marketCode, receipt: { ...result, items, paymentStatus: "unpaid" } });
       setCustomerName("");
       setCustomerEmail("");
       setPhone("");
@@ -208,7 +240,7 @@ export default function CartDrawer({
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
           {!hasItems && receipt ? (
             <section aria-labelledby="draft-receipt" className="space-y-3 rounded-xl border border-[#dfe6e1] bg-[#f5f8f5] p-4">
-              <h2 id="draft-receipt" ref={receiptHeading} tabIndex={-1} className="font-semibold">Draft order saved</h2>
+              <h2 id="draft-receipt" ref={receiptHeading} tabIndex={-1} className="font-semibold">{receipt.paymentStatus === "unpaid" ? "Draft order saved" : "Preview order"}</h2>
               <p className="break-words text-sm">{receipt.orderNumber}</p>
               <DraftReceiptItems items={receipt.items} />
               <dl className="space-y-1 text-sm">
@@ -216,10 +248,19 @@ export default function CartDrawer({
                 <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{formatMoney(receipt.shippingTotal, receipt.currency)}</dd></div>
                 <div className="flex justify-between gap-2 font-semibold"><dt>Draft total</dt><dd>{formatMoney(receipt.total, receipt.currency)}</dd></div>
               </dl>
-              <p className="text-xs text-[#52635b]">Unpaid Preview order. Nothing will be shipped.</p>
+              <p className="text-xs text-[#52635b]">
+                Payment status: {receipt.paymentStatus.replaceAll("_", " ")}. Nothing will be shipped.
+              </p>
               {receipt.buyerSquareCheckout && <PreviewKredalButton orderNumber={receipt.orderNumber} provider="square" />}
               {receipt.buyerTestCheckout && <PreviewKredalButton orderNumber={receipt.orderNumber} />}
             </section>
+          ) : !hasItems && !currentRecovery ? (
+            <p role="status" className="text-sm">Checking for a saved Preview order…</p>
+          ) : !hasItems && currentRecovery?.failed ? (
+            <div className="text-sm">
+              <p role="status">Could not check for a saved Preview order.</p>
+              <button type="button" className="mt-2 min-h-11 text-[#215241] underline" onClick={() => setRevision((current) => current + 1)}>Check again</button>
+            </div>
           ) : !hasItems ? (
             <div style={{ textAlign: "center", padding: "60px 0" }}>
               <div style={{ fontSize: 48, marginBottom: 12 }}>🛒</div>
