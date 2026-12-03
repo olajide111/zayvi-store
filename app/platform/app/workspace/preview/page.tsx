@@ -31,7 +31,27 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
   const formatPrice = (value: string) => new Intl.NumberFormat(market.locale, {
     style: "currency", currency: market.currency,
   }).format(Number(value));
-  const price = product ? formatPrice(product.price) : undefined;
+  const firstListing = catalogue?.find(item => item.isFirst && item.market === marketCode);
+  const cards = [
+    ...(product ? [{ ...product, id: firstListing?.id ?? "first-product", isFirst: true }] : []),
+    ...additional,
+  ].map(item => ({
+    id: item.id,
+    name: item.name,
+    price: formatPrice(item.price),
+    checkoutHref: marketCode === "GB" && item.id !== "first-product"
+      ? `/platform/app/workspace/checkout?market=GB&product=${encodeURIComponent(item.id)}`
+      : item.isFirst ? "/platform/app/workspace/checkout" : undefined,
+    content: (
+      <>
+        <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
+        <p className={shop.cardCategory}>{item.industry}</p>
+        <h3 className={shop.cardTitle}>{item.name}</h3>
+        <p className={shop.cardPrice}>{formatPrice(item.price)}</p>
+        {item.description && <p>{item.description}</p>}
+      </>
+    ),
+  }));
 
   return (
     <div id="merchant-preview-top" className={shop.shop}>
@@ -49,17 +69,7 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
       <PreviewBag key={marketCode}
         storeName={store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
-        product={product ? { name: product.name, price: price || product.price } : undefined}
-        draftCards={additional.length > 0 ? additional.map(item => (
-          <article key={item.id} className={shop.card}>
-            <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
-            <p className={shop.cardCategory}>{item.industry}</p>
-            <h3 className={shop.cardTitle}>{item.name}</h3>
-            <p className={shop.cardPrice}>{formatPrice(item.price)}</p>
-            {item.description && <p>{item.description}</p>}
-            <p>Draft preview</p>
-          </article>
-        )) : undefined}
+        cards={cards}
         hero={content?.published ? (
           <section className={`${shop.hero} ${shop.homeHero}`} aria-labelledby="merchant-preview-title">
             <div className={shop.heroCopy}>
@@ -77,17 +87,9 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
           />
         )}
       >
-        {product ? (
-          <>
-            <div className={`${shop.cardPhoto} ${shop.placeholder}`}><ImageIcon size={22} aria-hidden="true" /><p>No product photo</p></div>
-            <p className={shop.cardCategory}>{product.industry}</p>
-            <h3 className={shop.cardTitle}>{product.name}</h3>
-            <p className={shop.cardPrice}>{price}</p>
-            {product.description && <p>{product.description}</p>}
-          </>
-        ) : (
-          <p role="status">{firstProduct === undefined ? "Your catalogue is temporarily unavailable. Try again shortly." : "Add a product for this country to see it here."}</p>
-        )}
+        <p role="status">{firstProduct === undefined || catalogue === null
+          ? "Your catalogue is temporarily unavailable. Try again shortly."
+          : "Add a product for this country to see it here."}</p>
       </PreviewBag>
     </div>
   );

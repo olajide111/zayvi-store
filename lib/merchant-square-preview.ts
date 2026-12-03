@@ -2,29 +2,30 @@ import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
+import { buildMerchantSquareQuote, parseMerchantCheckoutProduct } from "./merchant-square-quote";
 import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
 
 export { squareSandboxConfigured } from "./merchant-preview-connection";
 
-export async function readSquareQuote(session: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>, token: string) {
+type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>, "productId"> & { productId?: string };
+type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
+
+export async function readSquareQuote(session: MerchantSession, token: string, productId?: string): Promise<SquareQuote | null> {
+  if (productId !== undefined && !parseMerchantCheckoutProduct(productId)) return null;
   const [product, delivery, store] = await Promise.all([
-    session.runtime.firstProduct.read(token), session.runtime.delivery.read(token), session.runtime.readStore(token),
+    productId === undefined
+      ? session.runtime.firstProduct.read(token)
+      : session.runtime.firstProduct.list(token).then(items => items.find(item => item.id === productId)),
+    session.runtime.delivery.read(token, "GB"),
+    session.runtime.readStore(token),
   ]);
-  if (product?.market !== "GB" || delivery?.market !== "GB" || !delivery.settings || !store) return null;
-  const price = Math.round(Number(product.price) * 100);
-  const shipping = Math.round(Number(delivery.settings.fee) * 100);
-  const total = price + shipping;
-  if (!Number.isSafeInteger(total) || price <= 0 || shipping < 0) return null;
-  return { storeId: store.id, product: product.name, area: delivery.settings.area, price, shipping, total,
-    revision: delivery.settings.revision };
+  return store ? buildMerchantSquareQuote(store.id, product, delivery, productId) : null;
 }
 
-type SquareQuote = NonNullable<Awaited<ReturnType<typeof readSquareQuote>>>;
-
-export async function readSquareSampleQuote(session: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>, token: string): Promise<SquareQuote | null> {
+export async function readSquareSampleQuote(session: MerchantSession, token: string): Promise<SquareQuote | null> {
   const store = await session.runtime.readStore(token);
   if (!store) return null;
-  return { storeId: store.id, product: "Sample UK product", area: "United Kingdom", price: 1000,
+  return { storeId: store.id, product: "Sample UK product", productId: undefined, area: "United Kingdom", price: 1000,
     shipping: 395, total: 1395, revision: "square-sandbox-sample-v1" };
 }
 
@@ -36,7 +37,8 @@ export async function createSquareSandboxLink(quote: SquareQuote, attemptId: str
   if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
-  if (sample) callback.searchParams.set("market", "GB");
+  if (sample || quote.productId) callback.searchParams.set("market", "GB");
+  if (quote.productId) callback.searchParams.set("product", quote.productId);
   if (buyerOrderNumber) {
     callback.pathname = "/checkout/square";
     callback.search = new URLSearchParams({ order: buyerOrderNumber }).toString();

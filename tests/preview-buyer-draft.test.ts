@@ -104,3 +104,19 @@ test("a recovered receipt shows authoritative payment status and only buyer-safe
     deliveryAddress: { countryCode: "NG" } }, "NG");
   assert.equal(pending?.buyerTestCheckout, true);
 });
+
+test("merchant UK catalogue quotes use the chosen product and UK delivery", async () => {
+  const { buildMerchantSquareQuote, parseMerchantCheckoutProduct } = await import("../lib/merchant-square-quote");
+  const productId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const product = { name: "Second product", industry: "Fashion", market: "GB", fulfilment: "own_stock", price: "17.29", description: "" } as const;
+  const delivery = { market: "GB", settings: { area: "London", fee: "3.50", minimumDays: 2, maximumDays: 4, revision: "revision" } } as const;
+  assert.equal(parseMerchantCheckoutProduct(productId), productId);
+  assert.equal(parseMerchantCheckoutProduct([productId]), null);
+  const quote = buildMerchantSquareQuote("store", product, delivery, productId);
+  assert.equal(quote?.productId, productId);
+  assert.equal(quote?.product, "Second product");
+  assert.equal(quote?.total, 2079);
+  assert.equal(buildMerchantSquareQuote("store", { ...product, market: "NG" }, delivery, productId), null);
+  assert.equal(buildMerchantSquareQuote("store", product, { ...delivery, market: "NG" }, productId), null);
+  assert.equal(buildMerchantSquareQuote("store", undefined, delivery, productId), null);
+});
