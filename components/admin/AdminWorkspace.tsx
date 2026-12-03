@@ -46,7 +46,7 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
         <Link href="/admin/dashboard" prefetch={false} className="mx-3 mt-3 mb-2 flex shrink-0 items-center gap-3 rounded-xl px-2 py-2">
           <span className="grid size-9 place-items-center rounded-xl bg-[#dce9d4] text-lg font-bold text-[#173a2e]" aria-hidden="true">Z</span>
           <span>
-            <span className="block text-sm font-semibold">Zayvi Store</span>
+            <span className="block text-sm font-semibold">Zayvi operations</span>
             <span className="block text-xs text-[#b0c6b8]">Admin workspace</span>
           </span>
         </Link>
