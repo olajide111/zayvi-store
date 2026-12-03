@@ -29,7 +29,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
     <main className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to seller workspace</Link>
       <h1>Orders<span>.</span></h1>
-      <p className={styles.lead}>View recent orders for your store, including payment, shipment tracking and open returns.</p>
+      <p className={styles.lead}>View recent orders for your store, including payment, shipment tracking, returns and refund status.</p>
       <p>Private checkout tests are shown in <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>.</p>
       {feedback && <p role="status">{feedback}</p>}
       {orders === null ? (
@@ -83,6 +83,27 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                               <button className={styles.primary} type="submit">{shipment.nextAction === "dispatch" ? "Record dispatch" : "Confirm delivery"}</button>
                             </form>
                           )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </details>
+                <details>
+                  <summary>Recent returns and refunds</summary>
+                  {order.returns === null ? (
+                    <p>Return details are temporarily unavailable.</p>
+                  ) : order.returns.length === 0 ? (
+                    <p>No returns recorded for this order.</p>
+                  ) : (
+                    <ul>
+                      {order.returns.map((entry) => (
+                        <li key={entry.reference}>
+                          <strong>{entry.reference}</strong>
+                          <dl className={styles.onboardingSummary}>
+                            <div><dt>Return</dt><dd>{label(entry.status)}</dd></div>
+                            <div><dt>Refund</dt><dd>{entry.refundStatus === "pending_provider" ? "Awaiting payment provider" : label(entry.refundStatus)}</dd></div>
+                            <div><dt>Requested</dt><dd><time dateTime={entry.requestedAt}>{date.format(new Date(entry.requestedAt))}</time></dd></div>
+                          </dl>
                         </li>
                       ))}
                     </ul>

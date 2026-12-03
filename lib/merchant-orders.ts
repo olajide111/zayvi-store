@@ -16,6 +16,13 @@ type MerchantShipment = {
   deliveredAt: string | null;
 };
 
+type MerchantReturn = {
+  reference: string;
+  status: string;
+  refundStatus: string;
+  requestedAt: string;
+};
+
 export type MerchantOrderSummary = {
   orderNumber: string;
   market: string;
@@ -28,6 +35,7 @@ export type MerchantOrderSummary = {
   preview: boolean;
   openReturns: number;
   shipments: MerchantShipment[] | null;
+  returns: MerchantReturn[] | null;
 };
 
 const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -87,6 +95,19 @@ function parseShipments(value: unknown): MerchantShipment[] {
   });
 }
 
+function parseReturns(value: unknown): MerchantReturn[] {
+  if (!Array.isArray(value) || value.length > 10) throw new Error("Invalid return list.");
+  return value.map((entry) => {
+    if (!entry || typeof entry !== "object") throw new Error("Invalid return.");
+    const { reference, status, refundStatus, requestedAt } = entry;
+    if (typeof reference !== "string" || !reference.trim() || reference.length > 120 ||
+      !["requested", "approved", "rejected", "received", "completed", "cancelled"].includes(status) ||
+      !["not_requested", "pending_provider", "partially_refunded", "refunded"].includes(refundStatus) ||
+      typeof requestedAt !== "string" || !Number.isFinite(Date.parse(requestedAt))) throw new Error("Invalid return.");
+    return { reference, status, refundStatus, requestedAt };
+  });
+}
+
 export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | null {
   if (!Array.isArray(value) || value.length > 50) return null;
   const result: MerchantOrderSummary[] = [];
@@ -103,16 +124,14 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
       !["unfulfilled", "processing", "fulfilled", "cancelled"].includes(order.fulfilmentStatus)) return null;
 
     const { orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns } = order;
-    // Older merchant Lambda versions returned the order summary without shipments.
-    let shipments = null;
-    if (order.shipments !== undefined) {
-      try {
-        shipments = parseShipments(order.shipments);
-      } catch {
-        return null;
-      }
+    // Earlier merchant Lambda versions omit some order details.
+    try {
+      const shipments = order.shipments === undefined ? null : parseShipments(order.shipments);
+      const returns = order.returns === undefined ? null : parseReturns(order.returns);
+      result.push({ orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+    } catch {
+      return null;
     }
-    result.push({ orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments });
   }
   return result;
 }
@@ -126,6 +145,17 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
       (SELECT count(*)::int FROM public.commerce_returns r
        WHERE r.tenant_id = o.tenant_id AND r.order_id = o.id
          AND r.status IN ('requested', 'approved', 'received')) AS "openReturns",
+      (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'reference', left(r.return_number, 120), 'status', r.status, 'refundStatus', r.refund_status,
+        'requestedAt', to_char(r.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      ) ORDER BY r.updated_at DESC, r.id DESC), '[]'::jsonb)
+      FROM (
+        SELECT id, return_number, status, refund_status, requested_at, updated_at
+        FROM public.commerce_returns
+        WHERE tenant_id = o.tenant_id AND order_id = o.id
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 10
+      ) r) AS returns,
       (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'productName', s.product_name, 'quantity', s.quantity, 'status', s.execution_status,
         'carrier', s.carrier, 'trackingNumber', s.tracking_number,

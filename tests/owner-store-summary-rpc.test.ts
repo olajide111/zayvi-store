@@ -346,10 +346,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
         'Private customer','private@example.test',42.95,42.95,'preview','2026-12-03T13:14:15Z'),
       ('${tenantId}','62000000-0000-4000-8000-000000000001','ZV-OTHER-STORE','NG','NGN','confirmed','paid','unfulfilled',
         'Other customer','other@example.test',7500,7500,'storefront','2026-12-03T13:14:16Z');
-    INSERT INTO commerce_returns(tenant_id,order_id,return_number,status,reason,currency_code)
-    SELECT tenant_id,id,return_number,status,'Fixture return',currency_code FROM commerce_orders
-    CROSS JOIN (VALUES ('ZV-RETURN-OPEN','requested'),('ZV-RETURN-DONE','completed')) AS r(return_number,status)
-    WHERE order_number='ZV-SELLER-ORDER';
+    INSERT INTO commerce_returns(tenant_id,order_id,return_number,status,refund_status,reason,review_note,currency_code,requested_at,updated_at)
+    SELECT tenant_id,id,return_number,status,refund_status,'Private reason','Internal review',currency_code,request_time::timestamptz,request_time::timestamptz
+    FROM commerce_orders
+    CROSS JOIN (VALUES
+      ('ZV-SELLER-ORDER','ZV-RETURN-OPEN','requested','pending_provider','2026-12-06T10:00:00Z'),
+      ('ZV-SELLER-ORDER','ZV-RETURN-DONE','completed','refunded','2026-12-05T10:00:00Z'),
+      ('ZV-OTHER-STORE','ZV-PRIVATE-RETURN','requested','not_requested','2026-12-06T10:00:00Z')
+    ) AS r(for_order,return_number,status,refund_status,request_time)
+    WHERE order_number=for_order;
     INSERT INTO commerce_inventory_locations(tenant_id,store_id,code,name)
     SELECT tenant_id,store_id,'dispatch-fixture','Fixture location'
     FROM commerce_orders WHERE order_number IN ('ZV-SELLER-ORDER','ZV-OTHER-STORE');
@@ -391,6 +396,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await orders(token),[{
     orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
     paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
+    returns:[
+     {reference:'ZV-RETURN-OPEN',status:'requested',refundStatus:'pending_provider',requestedAt:'2026-12-06T10:00:00Z'},
+     {reference:'ZV-RETURN-DONE',status:'completed',refundStatus:'refunded',requestedAt:'2026-12-05T10:00:00Z'},
+    ],
     shipments:[
      {productName:'Parcel one',quantity:1,status:'delivered',carrier:'Courier',trackingNumber:'TRACK-42',
       dispatchedAt:'2026-12-04T10:00:00Z',deliveredAt:'2026-12-05T12:00:00Z'},
