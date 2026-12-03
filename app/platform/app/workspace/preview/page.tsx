@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import MarketSwitcher from "@/components/MarketSwitcher";
+import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import { ImageIcon } from "lucide-react";
-import DefaultStoreHeroFrame from "@/components/pilots/DefaultStoreHeroFrame";
 import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -25,7 +27,9 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
     session.runtime.content.read(session.token).catch(() => null),
   ]);
   const { market: requestedMarket } = await searchParams;
-  const marketCode = requestedMarket === "GB" || requestedMarket === "NG" ? requestedMarket : firstProduct?.market ?? "GB";
+  const settings: StorefrontMarketSettings = { enabledMarkets: ["GB", "NG"], defaultMarket: firstProduct?.market ?? "GB", showSwitcher: true };
+  const country = (await headers()).get("x-vercel-ip-country");
+  const marketCode = selectStorefrontMarket(settings, requestedMarket, country);
   const product = firstProduct?.market === marketCode ? firstProduct : undefined;
   const additional = (catalogue ?? []).filter(item => item.market === marketCode && !item.isFirst);
   const market = INITIAL_MARKETS[marketCode];
@@ -63,40 +67,27 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
   ];
 
   return (
-    <div id="merchant-preview-top" className={shop.shop}>
-      <div className={shop.preview}>
-        Private storefront preview · Test mode{" · "}
-        <Link href="/platform/app/workspace">Back to setup</Link>
+    <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview>
+      <div className={previewStyles.toolbar}>
+        <div><span>Private preview · Test mode</span><Link href="/platform/app/workspace">Back to workspace</Link></div>
+
       </div>
-      <nav className={shop.section} aria-label="Preview country">
-        {Object.values(INITIAL_MARKETS).map(country => (
-          <Link key={country.countryCode} className={shop.secondary}
-            aria-current={country.countryCode === marketCode ? "page" : undefined}
-            href={`/platform/app/workspace/preview?market=${country.countryCode}`}>{country.name} · {country.currency}</Link>
-        ))}
-      </nav>
       <PreviewBag key={marketCode}
         storeName={store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={cards}
+        marketSelector={<MarketSwitcher market={marketCode} settings={settings} previewPath="/platform/app/workspace/preview" compact />}
         navigation={sections.length > 0 && <nav className={shop.headerActions} aria-label="Store information">
           {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
         </nav>}
-        hero={content?.published ? (
-          <section className={`${shop.hero} ${shop.homeHero}`} aria-labelledby="merchant-preview-title">
-            <div className={shop.heroCopy}>
-              <h1 id="merchant-preview-title">{content.published.headline}</h1>
-              <p>{content.published.intro}</p>
-              <a className={shop.primary} href="#merchant-preview-collection">View collection</a>
+        hero={(
+          <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
+            <div>
+              <h1 id="merchant-preview-title">{published?.headline ?? store.name}</h1>
+              {published?.intro && <p>{published.intro}</p>}
+              {cards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>}
             </div>
           </section>
-        ) : (
-          <DefaultStoreHeroFrame
-            headingId="merchant-preview-title"
-            intro={`Welcome to ${store.name}.`}
-            actions={<a className={shop.primary} href="#merchant-preview-collection">View collection</a>}
-            collection={null}
-          />
         )}
       >
         <p role="status">{firstProduct === undefined || catalogue === null

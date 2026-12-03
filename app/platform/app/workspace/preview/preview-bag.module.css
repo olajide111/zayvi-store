@@ -56,3 +56,80 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.previewStore {
+  --preview-ink: #20251b;
+  --preview-paper: #fcfbf6;
+  --preview-line: #dedfd3;
+  min-height: 100vh;
+  background: var(--preview-paper);
+  color: var(--preview-ink);
+}
+
+.toolbar > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.toolbar {
+  padding: 4px max(16px, calc((100% - 1200px) / 2));
+  border-bottom: 1px solid var(--preview-line);
+  background: #eef1e5;
+  font-size: .8rem;
+}
+
+.toolbar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+
+.storeHero {
+  padding: clamp(28px, 6vw, 86px) max(18px, calc((100% - 1200px) / 2));
+  background: #eaf0dc;
+  border-block: 1px solid var(--preview-line);
+}
+
+.storeHero h1 {
+  max-width: 18ch;
+  font-size: clamp(2.5rem, 7vw, 5.6rem);
+  line-height: .98;
+  font-weight: 650;
+  letter-spacing: -.065em;
+  overflow-wrap: anywhere;
+}
+
+.storeHero p {
+  max-width: 60ch;
+  margin-top: 16px;
+  line-height: 1.55;
+}
+
+.storeHero a {
+  margin-top: 22px;
+  background: #25321d;
+  color: white;
+}
+
+.storeHero a:hover {
+  background: #3d512d;
+}
+
+@media (max-width: 600px) {
+  .previewStore > header {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  .previewStore > header .storeNavigation {
+    flex-basis: 100%;
+    order: 1;
+    padding-bottom: 3px;
+  }
+
+  .toolbar > div {
+    gap: 2px 12px;
+  }
+}
