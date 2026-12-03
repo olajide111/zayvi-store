@@ -1,0 +1,13 @@
+{
+  "market": "GB",
+  "capturedAt": "2026-11-30T06:00:00Z",
+  "listSize": 500,
+  "category": "Kitchen",
+  "entries": [
+    { "rank": 12, "title": "Kitvale Insulated Lunch Box 500ml Black", "brand": "Kitvale", "gtin": "05012345678900", "listingRef": "MKT-GB-1001", "price": 12.99, "currency": "GBP", "sellerCount": 6 },
+    { "rank": 40, "title": "Insulated Lunch Box 500ml - Black", "brand": "Kitvale", "gtin": "5012345678917", "listingRef": "MKT-GB-1002", "price": 11.49, "currency": "GBP", "sellerCount": 3 },
+    { "rank": 85, "title": "Bamboo Cutting Board Set 3pcs", "brand": "Oakhurst", "listingRef": "MKT-GB-1003", "price": 18.50, "currency": "GBP", "sellerCount": 11, "weeklyUnits": 40 },
+    { "rank": 220, "title": "Stainless Steel Water Bottle 750ml", "brand": "Fieldline", "gtin": "5012345678924", "listingRef": "MKT-GB-1004", "price": 9.99, "currency": "USD", "sellerCount": 25 },
+    { "rank": 300, "title": "Stainless Steel Water Bottle 750ml", "brand": "Fieldline", "gtin": "5012345678924", "listingRef": "MKT-GB-1005", "sellerCount": 25 }
+  ]
+}
