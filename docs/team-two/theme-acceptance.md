@@ -28,6 +28,8 @@ Clothing with sizes and colours, a product with no photo, a 130-character title,
 
 ## Result today: 0 of 31 themes pass everything
 
+> Update: after the `theme-fixes` package, all 31 themes pass every check and the known-failures list is empty. See `docs/team-two/theme-fixes.md`. The table below is the original finding.
+
 Important: the registry holds **31** themes, not 30 (20 original concepts, 6 additional directions, 3 London signatures, Canvas, and Zayvi Original). The docs say thirty and leave out Zayvi Original.
 
 - 31 themes fail at least one check; 0 pass all checks.

@@ -1,6 +1,6 @@
 import type {ThemeDesign} from './theme-designs';
 import type { TemplateFamily } from './storefront-theme';
-export type StudioProduct = { id:string; name:string; image:string; price:number; currency:string; category:string; description:string };
+export type StudioProduct = { id:string; name:string; image:string; price:number; currency:string; category:string; description:string; /** Live catalogue availability, passed through when the API sends it. */ availability?:string };
 export const DESIGN_PROFILE_KEY = 'zayvi-design-profile-v1';
 export const DESIGN_DRAFT_KEY = 'zayvi-design-draft-v1';
 export const BUSINESS_TYPES = ['Fashion','Beauty','Home','Electronics','Food','Trade','General retail','Art','Gifts','Lifestyle','Jewellery & watches','Footwear','Bags & accessories','Health & wellness','Sports & outdoors','Baby & kids','Toys & games','Books & stationery','Pets','Automotive','Garden & DIY','Equipment','Digital products','Handmade & own production','Manufacturing & own brand','Services','Other'] as const;
