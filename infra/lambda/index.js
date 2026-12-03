@@ -4588,6 +4588,25 @@ async function getFulfilmentPlan(orderId) {
   }
 }
 
+async function requireUndispatchedPlan(tx, tenantId, planId) {
+  const shipment = await tx.query(
+    `
+      SELECT 1
+      FROM commerce_fulfilment_allocations
+      WHERE tenant_id = $1 AND fulfilment_plan_id = $2
+        AND (dispatched_at IS NOT NULL OR execution_status IN ('dispatched', 'delivered'))
+      LIMIT 1
+    `,
+    [tenantId, planId]
+  );
+
+  if (shipment.rowCount > 0) {
+    const error = new Error("This plan has shipped items. Keep the shipment record and handle the issue through the order’s returns workflow.");
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
 async function generateFulfilmentPlan(orderId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ""))) {
     const error = new Error("A valid order id is required.");
@@ -4605,7 +4624,7 @@ async function generateFulfilmentPlan(orderId) {
             fulfilment_status, source
           FROM commerce_orders
           WHERE tenant_id = $1 AND id = $2
-          LIMIT 1
+          FOR UPDATE
         `,
         [tenantId, orderId]
       );
@@ -4623,13 +4642,14 @@ async function generateFulfilmentPlan(orderId) {
         [tenantId, orderId]
       );
 
-      if (existing.rowCount > 0 && existing.rows[0].status === "approved") {
-        const error = new Error("Approved fulfilment plans cannot be regenerated.");
+      if (existing.rowCount > 0 && ["approved", "completed"].includes(existing.rows[0].status)) {
+        const error = new Error("Approved or completed fulfilment plans cannot be regenerated.");
         error.statusCode = 409;
         throw error;
       }
 
       if (existing.rowCount > 0) {
+        await requireUndispatchedPlan(tx, tenantId, existing.rows[0].id);
         await tx.query(
           "DELETE FROM commerce_fulfilment_allocations WHERE tenant_id = $1 AND fulfilment_plan_id = $2",
           [tenantId, existing.rows[0].id]
@@ -5083,6 +5103,12 @@ async function cancelFulfilmentPlan(orderId) {
   const client = await getPool().connect();
   try {
     return await withTenant(client, async (tx, tenantId) => {
+      // Serialise with approval, regeneration and execution on the same order.
+      await tx.query(
+        "SELECT id FROM commerce_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+        [tenantId, orderId]
+      );
+
       const planResult = await tx.query(
         `
           SELECT id, status
@@ -5106,6 +5132,8 @@ async function cancelFulfilmentPlan(orderId) {
         error.statusCode = 409;
         throw error;
       }
+
+      await requireUndispatchedPlan(tx, tenantId, plan.id);
 
       if (plan.status === "approved") {
         const allocations = await tx.query(
@@ -5199,9 +5227,8 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
   }
 
   const action = String(input?.action || "").trim();
-  const carrier = String(input?.carrier || "").trim().slice(0, 120) || null;
-  const trackingNumber =
-    String(input?.trackingNumber || "").trim().slice(0, 180) || null;
+  const carrier = typeof input?.carrier === "string" ? input.carrier.trim().slice(0, 120) : "";
+  const trackingNumber = typeof input?.trackingNumber === "string" ? input.trackingNumber.trim().slice(0, 180) : "";
 
   if (!["dispatch", "deliver"].includes(action)) {
     const error = new Error("Fulfilment action must be dispatch or deliver.");
@@ -5215,7 +5242,7 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
     return await withTenant(client, async (tx, tenantId) => {
       const orderResult = await tx.query(
         `
-          SELECT id, payment_status, source, fulfilment_status
+          SELECT id, payment_status, source, order_status, fulfilment_status
           FROM commerce_orders
           WHERE tenant_id = $1 AND id = $2
           FOR UPDATE
@@ -5233,6 +5260,12 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
 
       if (order.payment_status !== "paid") {
         const error = new Error("Payment must be confirmed before fulfilment execution.");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      if (order.order_status === "cancelled" || order.fulfilment_status === "cancelled") {
+        const error = new Error("Cancelled orders cannot execute fulfilment.");
         error.statusCode = 409;
         throw error;
       }
@@ -5281,6 +5314,13 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
       }
 
       if (action === "dispatch") {
+        if (!carrier || !trackingNumber) {
+          const error = new Error("Enter a carrier and tracking number, or an own-delivery handover reference.");
+          error.statusCode = 400;
+          throw error;
+        }
+
+
         if (allocation.execution_status !== "pending") {
           const error = new Error("Only pending allocations can be marked dispatched.");
           error.statusCode = 409;
@@ -5371,8 +5411,8 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
                 WHEN source_type = 'own_stock' THEN 'consumed'
                 ELSE reservation_status
               END,
-              carrier = COALESCE($1, carrier),
-              tracking_number = COALESCE($2, tracking_number),
+              carrier = $1,
+              tracking_number = $2,
               dispatched_at = now(),
               updated_at = now()
             WHERE tenant_id = $3 AND id = $4
@@ -5406,14 +5446,12 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
           UPDATE commerce_fulfilment_allocations
           SET
             execution_status = 'delivered',
-            carrier = COALESCE($1, carrier),
-            tracking_number = COALESCE($2, tracking_number),
             delivered_at = now(),
             updated_at = now()
-          WHERE tenant_id = $3 AND id = $4
+          WHERE tenant_id = $1 AND id = $2
           RETURNING id, execution_status, carrier, tracking_number, delivered_at
         `,
-        [carrier, trackingNumber, tenantId, allocation.id]
+        [tenantId, allocation.id]
       );
 
       const remaining = await tx.query(

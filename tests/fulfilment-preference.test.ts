@@ -59,3 +59,68 @@ test("fulfilment respects strict choices and only uses the order market", async 
     if (!plan.complete) assert.match(plan.blockedItems[0].reason, /^Own stock only/);
   }
 });
+
+const executionWorkflow = source.slice(
+  source.indexOf("async function requireUndispatchedPlan"),
+  source.indexOf("async function updateSupplierVerification")
+);
+
+function executeWorkflow(query: (sql: string, values: unknown[]) => Promise<unknown>) {
+  return runInNewContext(executionWorkflow + "\n({ generateFulfilmentPlan, cancelFulfilmentPlan, updateFulfilmentExecution })", {
+    getPool: () => ({ connect: async () => ({ release() {} }) }),
+    withTenant: (_client: unknown, work: (tx: unknown, tenant: string) => unknown) => work({ query }, "tenant"),
+  });
+}
+
+test("a shipped allocation prevents cancellation and legacy plan regeneration", async () => {
+  for (const operation of ["cancelFulfilmentPlan", "generateFulfilmentPlan"]) {
+    const calls: string[] = [];
+    const workflow = executeWorkflow(async (sql, values) => {
+      calls.push(sql);
+      if (sql.includes("FROM commerce_orders")) return { rowCount: 1, rows: [{ id: orderId }] };
+      if (sql.includes("FROM commerce_fulfilment_plans")) {
+        return { rowCount: 1, rows: [{ id: "plan", status: operation === "cancelFulfilmentPlan" ? "approved" : "cancelled" }] };
+      }
+      assert.match(sql, /dispatched_at IS NOT NULL/);
+      assert.deepEqual(Array.from(values), ["tenant", "plan"]);
+      return { rowCount: 1, rows: [{}] };
+    });
+    await assert.rejects(workflow[operation](orderId), { statusCode: 409, message: /shipped items/ });
+    assert.match(calls[0], /FROM commerce_orders[\s\S]+FOR UPDATE/);
+    assert.equal(calls.length, 3);
+  }
+});
+
+test("dispatch requires recorded evidence and delivery preserves that evidence", async () => {
+  const allocationId = "aa717312-d44a-44ef-82fc-812c327d180a";
+  let shipped = false;
+  let writes = 0;
+  const workflow = executeWorkflow(async (sql, values) => {
+    if (sql.includes("FROM commerce_orders")) {
+      return { rowCount: 1, rows: [{ payment_status: "paid", source: "storefront" }] };
+    }
+    if (sql.includes("JOIN commerce_fulfilment_plans")) {
+      return { rowCount: 1, rows: [{
+        id: allocationId, source_type: "supplier", fulfilment_plan_id: "plan",
+        plan_status: "approved", execution_status: shipped ? "dispatched" : "pending",
+      }] };
+    }
+    if (sql.includes("execution_status = 'dispatched'")) {
+      writes++;
+      shipped = true;
+      assert.deepEqual(Array.from(values), ["Own delivery", "DRIVER-001", "tenant", allocationId]);
+    } else if (sql.includes("execution_status = 'delivered'")) {
+      writes++;
+      assert.doesNotMatch(sql, /carrier\s*=|tracking_number\s*=/);
+      assert.deepEqual(Array.from(values), ["tenant", allocationId]);
+    }
+    return { rowCount: 1, rows: [{ remaining: 1 }] };
+  });
+  const update = (details: object) => workflow.updateFulfilmentExecution(orderId, allocationId, details);
+  await assert.rejects(update({ action: "dispatch", carrier: "Own delivery", trackingNumber: "   " }), { statusCode: 400 });
+  assert.equal(writes, 0);
+  await update({ action: "dispatch", carrier: " Own delivery ", trackingNumber: " DRIVER-001 " });
+  await assert.rejects(update({ action: "dispatch", carrier: "Own delivery", trackingNumber: "DRIVER-001" }), { statusCode: 409 });
+  await update({ action: "deliver", carrier: "Other", trackingNumber: "NEW-001" });
+  assert.equal(writes, 2);
+});
