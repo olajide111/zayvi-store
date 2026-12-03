@@ -2624,7 +2624,8 @@ async function updateReturn(returnId, input) {
             r.*,
             o.market_code,
             o.payment_status,
-            o.store_id
+            o.store_id,
+            o.source
           FROM commerce_returns r
           JOIN commerce_orders o
             ON o.tenant_id = r.tenant_id
@@ -3036,17 +3037,24 @@ async function updateReturn(returnId, input) {
           throw error;
         }
 
+        const square = input?.verifiedSquareRefund;
+        const provider = square ? "square" : "kredal";
         const attempts = await tx.query(
           `
             SELECT provider_reference, provider_payload
             FROM commerce_payment_attempts
             WHERE tenant_id = $1 AND order_id = $2 AND currency_code = $3
-              AND provider = 'kredal' AND status IN ('refunded', 'partially_refunded')
+              AND provider = $4 AND status = ANY($5::text[])
           `,
-          [tenantId, current.order_id, current.currency_code]
+          [tenantId, current.order_id, current.currency_code, provider,
+            square ? ["captured", "refunded", "partially_refunded"] : ["refunded", "partially_refunded"]]
         );
-        const matches = attempts.rows.filter(
-          (attempt) => matchKredalReturnRefund(attempt, reference, current.currency_code, amountMinor)
+        const matches = attempts.rows.filter((attempt) => square
+          ? current.market_code === "GB" && current.source === "preview" && current.currency_code === "GBP" &&
+            attempt.provider_payload?.mode === "sandbox" && square.reference === reference &&
+            Boolean(attempt.provider_reference) && square.paymentId === attempt.provider_reference &&
+            square.currency === "GBP" && square.amountMinor === amountMinor
+          : matchKredalReturnRefund(attempt, reference, current.currency_code, amountMinor)
         );
         if (matches.length !== 1) {
           const error = new Error("No unique completed refund in the payment ledger matches this reference, currency and amount.");
@@ -3064,7 +3072,8 @@ async function updateReturn(returnId, input) {
         );
 
         await auditReturn("refund_reconciled", "Matched the completed provider refund to this return.", {
-          provider: "kredal",
+          provider,
+          providerPaymentReference: matches[0].provider_reference,
           providerRefundReference: reference,
           amountMinor,
           currency: current.currency_code

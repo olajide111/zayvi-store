@@ -168,7 +168,10 @@ export default function ReturnDetailPage({
       if (!window.confirm("Cancel this return request?")) return;
     }
 
-    if (action === "reconcile_refund") body.providerRefundReference = refundReference.trim();
+    if (action === "reconcile_refund") {
+      body.providerRefundReference = refundReference.trim();
+      body.provider = data.marketCode === "GB" ? "square" : "kredal";
+    }
 
     if (action === "receive") {
       body.inspectionNote = inspectionNote.trim() || null;
@@ -234,6 +237,7 @@ export default function ReturnDetailPage({
     );
   }
 
+  const squareSandbox = data.marketCode === "GB" && data.orderSource === "preview";
   const canComplete =
     data.status === "received" &&
     (data.requestedRefundAmount === 0 ||
@@ -449,10 +453,10 @@ export default function ReturnDetailPage({
           )}
 
           {["approved", "received"].includes(data.status) &&
-            data.requestedRefundAmount > 0 && !data.providerRefundReference && data.marketCode === "NG" && (
+            data.requestedRefundAmount > 0 && !data.providerRefundReference && (data.marketCode === "NG" || squareSandbox) && (
               <div className="flex flex-wrap items-end gap-2">
                 <label className="grid gap-1 text-xs font-semibold">
-                  Kredal refund reference
+                  {squareSandbox ? "Square Sandbox refund reference" : "Kredal refund reference"}
                   <input value={refundReference} onChange={(event) => setRefundReference(event.target.value)}
                     maxLength={255} className="min-h-11 rounded-lg border border-gray-200 px-3 text-sm" />
                 </label>
@@ -492,7 +496,9 @@ export default function ReturnDetailPage({
             ? <>Matched provider refund <span className="break-all font-semibold">{data.providerRefundReference}</span>.</>
             : data.marketCode === "NG"
               ? "For a refund already issued through Kredal, verify the payment and enter the completed refund reference. The amount must match this return."
-              : "UK refund details aren’t imported into Returns yet. Review the provider evidence from the order."}
+              : squareSandbox
+                ? "For a refund already issued in Square Sandbox, enter its reference. The original payment and exact amount must match this return."
+                : "Review the UK payment provider evidence from the order."}
         </div>
       </section>
     </main>

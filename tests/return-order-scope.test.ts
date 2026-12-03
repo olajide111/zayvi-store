@@ -60,13 +60,15 @@ test("return refund matching requires exact provider evidence and rejects reuse"
   const refund = { id: "REF-1", status: "succeeded", amount_minor: 1500, currency: "NGN" };
   const attempt = { provider_reference: "PAY-1", provider_payload: { id: "PAY-1", currency: "NGN", refunds: [refund] } };
   let previous: object[] = [];
+  let order = { order_id: orderId, status: "received", currency_code: "NGN", market_code: "NG", source: "preview", requested_refund_amount: "15.00" };
+  let attempts: object[] = [attempt];
   let recorded: Record<string, unknown> | undefined;
   const result = (rows: object[]) => ({ rows, rowCount: rows.length });
   const tx = {
     async query(sql: string) {
-      if (sql.includes("JOIN commerce_orders")) return result([{ order_id: orderId, status: "received", currency_code: "NGN", requested_refund_amount: "15.00" }]);
+      if (sql.includes("JOIN commerce_orders")) return result([order]);
       if (sql.includes("FROM commerce_operations_audit_events")) return result(previous);
-      if (sql.includes("FROM commerce_payment_attempts")) return result([attempt]);
+      if (sql.includes("FROM commerce_payment_attempts")) return result(attempts);
       assert.match(sql, /SET refund_status = 'refunded'/);
       return result([]);
     },
@@ -96,4 +98,20 @@ test("return refund matching requires exact provider evidence and rejects reuse"
   recorded = undefined;
   await reconcile();
   assert.equal(recorded, undefined);
+
+  previous = [];
+  order = { ...order, market_code: "GB", currency_code: "GBP" };
+  attempts = [{ provider_reference: "SQ-PAY", provider_payload: { mode: "sandbox" } }];
+  const square = { reference: "SQ-REFUND", paymentId: "SQ-PAY", currency: "GBP", amountMinor: 1500 };
+  const reconcileSquare = (evidence: object) => updateReturn(returnId, {
+    action: "reconcile_refund", providerRefundReference: "SQ-REFUND", verifiedSquareRefund: evidence,
+  });
+  await assert.rejects(reconcileSquare({ ...square, paymentId: "WRONG" }), { statusCode: 409 });
+  await assert.rejects(reconcileSquare({ ...square, amountMinor: 1499 }), { statusCode: 409 });
+  order.source = "storefront";
+  await assert.rejects(reconcileSquare(square), { statusCode: 409 });
+  order.source = "preview";
+  await reconcileSquare(square);
+  assert.equal((recorded as Record<string, unknown> | undefined)?.provider, "square");
+  assert.equal((recorded as Record<string, unknown> | undefined)?.providerPaymentReference, "SQ-PAY");
 });
