@@ -174,23 +174,18 @@ First-product drafts use the existing catalogue tables and application database 
 2. After the merchant Lambda release, run `bash infra/scripts/preview-plan.sh --merchant-branded-login`. Review and apply the saved plan containing the new custom domain. Read the DNS hostname and CloudFront target with `terraform -chdir=infra/terraform output -json preview_merchant_login_dns` and add the corresponding DNS record with your DNS provider.
 3. In the dedicated Preview Cognito pool, update the merchant app client's existing managed-login style with the Zayvi logo and colours. Confirm the new HTTPS domain is available, then set `ZAYVI_MERCHANT_BRANDED_LOGIN=true` on Vercel for Preview branch `zayvi-admin-dashboard` and redeploy it. Verify registration, sign-in and sign-out using the new address. The flag defaults to the AWS-hosted address.
 
-### Enable the Square Sandbox webhook
+### Release the Square Sandbox webhook relay
 
-The Square receiver is behind Vercel Authentication. Use the existing Preview
-API Gateway relay and its dedicated Vercel automation credential.
+Square Sandbox uses the existing public Preview payment ingress reported by
+`terraform -chdir=infra/terraform output -raw kredal_preview_webhook_url`.
+The shared AWS handler routes Square and Kredal to their respective signature
+validators and rejects requests carrying both signatures.
 
-1. Use the private Preview Terraform variables from the current deployment,
-   including the existing Cognito and merchant settings. Add
-   `enable_preview_square_webhook = true` to those settings so future plans retain
-   the route. Run `bash infra/scripts/preview-plan.sh --square-webhook`.
-2. Apply the reviewed saved plan only if the scope check passes. It should update
-   the existing webhook Lambda archive and create one Square POST route and its
-   invoke permission. Read the public URL with
-   `terraform -chdir=infra/terraform output -raw square_preview_webhook_url`.
-3. In Vercel, set `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` to that exact URL for
-   Preview. Keep the Square subscription's signing key in
-   `SQUARE_SANDBOX_WEBHOOK_SIGNATURE_KEY`. Deploy the receiver with these settings
-   before changing the notification URL on the existing Square Sandbox subscription.
-4. Send a Square test event and check the delivery logs for HTTP 200. Then finish
-   a new UK Sandbox order without following Square's return link. Check that the
-   matching order and its payment attempt show paid and captured in Zayvi.
+For a code-only Preview release, use
+`bash infra/scripts/deploy-preview-payment-webhook.sh` with the existing AWS
+Preview credentials. The script verifies the function ARN's account through STS,
+requires the relay credential to be configured, and verifies the deployed ZIP hash.
+Set `SQUARE_SANDBOX_WEBHOOK_NOTIFICATION_URL` to that exact ingress URL in Vercel
+Preview and release the web receiver before editing the Square Sandbox subscription.
+Use the signature key displayed on the saved Square subscription. Verify a test
+delivery, then verify that a new test order is recorded without the buyer callback.

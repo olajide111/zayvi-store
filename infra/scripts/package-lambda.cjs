@@ -56,8 +56,17 @@ function archive(entries) {
 }
 
 function packageLambda(target) {
-  if (!['api', 'db-bootstrap', 'merchant-registration'].includes(target)) throw new Error('Choose api, db-bootstrap or merchant-registration');
   const infra = path.resolve(__dirname, '..');
+  if (target === 'payment-webhook') {
+    const files = [
+      { name: 'index.js', bytes: fs.readFileSync(path.join(infra, 'kredal-webhook/index.js')) },
+      { name: 'kredal-signature.cjs', bytes: fs.readFileSync(path.join(infra, '../lib/kredal-signature.cjs')) },
+    ];
+    fs.writeFileSync(path.join(infra, 'terraform/zayvi-kredal-webhook.zip'), archive(files));
+    console.log('Packaged Preview payment webhook: 2 files');
+    return;
+  }
+  if (!['api', 'db-bootstrap', 'merchant-registration'].includes(target)) throw new Error('Choose api, db-bootstrap, merchant-registration or payment-webhook');
   const root = path.join(infra, target === 'db-bootstrap' ? 'db-bootstrap' : 'lambda');
   const bundle = target === 'merchant-registration' ? 'dist/merchant-registration.js' : 'dist/index.js';
   const entries = [

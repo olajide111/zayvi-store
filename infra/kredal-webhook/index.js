@@ -94,17 +94,21 @@ async function forwardSquareWebhook(request) {
 }
 
 exports.handler = async (request) => {
-  if (request.requestContext?.http?.method === "POST" &&
-      request.routeKey === "POST " + squareWebhookPath && request.rawPath === squareWebhookPath) {
-    return forwardSquareWebhook(request);
-  }
-
   if (
     request.requestContext?.http?.method !== "POST" ||
     request.routeKey !== "POST /api/payments/kredal/webhook" ||
     request.rawPath !== "/api/payments/kredal/webhook"
   ) {
     return respond(404, { error: "Unknown webhook route." });
+  }
+
+  // The Preview gateway already exposes this ingress. The signing headers
+  // select the independent provider validators before any payment processing.
+  if (request.headers?.["x-square-hmacsha256-signature"] !== undefined) {
+    if (request.headers?.["x-kredal-signature"] !== undefined) {
+      return respond(400, { error: "Conflicting webhook signatures." });
+    }
+    return forwardSquareWebhook(request);
   }
 
   const signatureHeader = request.headers?.["x-kredal-signature"];

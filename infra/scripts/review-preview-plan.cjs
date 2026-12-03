@@ -312,59 +312,15 @@ function reviewMerchantCheckoutRelay(changes, blocked) {
   }
 }
 
-function reviewSquareWebhook(resources, changes, blocked) {
-  const webhook = changes.find(item => item.address === kredalWebhookFunction);
-  const route = changes.find(item => item.address === 'aws_apigatewayv2_route.square_webhook[0]');
-  const permission = changes.find(item => item.address === 'aws_lambda_permission.square_webhook[0]');
-  const find = address => resources.find(item => item.address === address)?.change?.after;
-  const api = find('aws_apigatewayv2_api.http');
-  const integration = find('aws_apigatewayv2_integration.kredal_webhook[0]');
-  if (changes.length !== 3 || !webhook || !route || !permission ||
-      changes.some(item => item.mode !== 'managed' || item.previous_address || item.change.importing) ||
-      webhook.change.actions.join('/') !== 'update' ||
-      route.change.actions.join('/') !== 'create' || permission.change.actions.join('/') !== 'create') {
-    blocked.push('Expected only the Preview webhook Lambda code update and the Square route and invoke permission.');
-    return;
-  }
-
-  const codeFields = new Set([...versionFields, 'source_code_hash']);
-  const { before, after, after_unknown: unknown } = webhook.change;
-  if (before?.function_name !== 'zayvi-preview-kredal-webhook' || !before.environment?.[0]?.variables?.ZAYVI_PREVIEW_RELAY_SECRET_ARN ||
-      !/^[A-Za-z0-9+/]{43}=$/.test(after?.source_code_hash ?? '') || before.source_code_hash === after.source_code_hash ||
-      !isDeepStrictEqual(omitFields(before, codeFields), omitFields(after, codeFields)) ||
-      hasUnknownValue(omitFields(unknown, versionFields))) {
-    blocked.push('The existing Preview webhook may change only its code archive and must already have a relay credential.');
-  }
-
-  const path = '/api/payments/square/webhook';
-  const routeAfter = route.change.after;
-  const permissionAfter = permission.change.after;
-  if (!api?.id || !api.execution_arn || !integration?.id ||
-      integration.api_id !== api.id || routeAfter?.api_id !== api.id ||
-      routeAfter?.route_key !== 'POST ' + path || routeAfter?.authorization_type !== 'NONE' ||
-      routeAfter?.target !== 'integrations/' + integration.id ||
-      permissionAfter?.function_name !== before?.function_name ||
-      permissionAfter?.principal !== 'apigateway.amazonaws.com' || permissionAfter?.action !== 'lambda:InvokeFunction' ||
-      permissionAfter?.source_arn !== api.execution_arn + '/$default/POST' + path ||
-      hasUnknownValue(omitFields(route.change.after_unknown, new Set(['id']))) ||
-      hasUnknownValue(omitFields(permission.change.after_unknown, new Set(['id', 'statement_id_prefix'])))) {
-    blocked.push('The Square POST route and invoke permission must point only to the existing Preview webhook integration.');
-  }
-}
-
 function review(plan,scope='general') {
   const identityResources = identityScopes.get(scope);
-  if(!identityResources && !['general','commerce-code','square-webhook','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-checkout-relay','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
+  if(!identityResources && !['general','commerce-code','merchant-registration','merchant-db-bootstrap','merchant-runtime-release','merchant-checkout-release','merchant-checkout-recovery','merchant-checkout-relay','merchant-issuer','merchant-code','merchant-callbacks','merchant-managed-login','merchant-branded-login'].includes(scope))throw new Error('Unknown plan scope');
   if (!plan || (!Array.isArray(plan.resource_changes) && !(plan.format_version && plan.planned_values))) throw new Error('Expected Terraform plan JSON with resource_changes');
   const resources = plan.resource_changes || [];
   const changes = resources.filter(item => item.mode !== 'data' && item.change.actions.some(action => !['no-op', 'read'].includes(action)));
   const blocked = [], notes = [];
   if (plan.errored || plan.complete === false) blocked.push('Incomplete or errored plan; do not use a targeted or deferred plan for this deployment.');
   const summary = changes.map(item => ({ address: item.address, actions: item.change.actions }));
-  if (scope === 'square-webhook') {
-    reviewSquareWebhook(resources, changes, blocked);
-    return { changes: summary, blocked, notes };
-  }
   if (scope === 'commerce-code') {
     const [lambda] = changes;
     if (changes.length !== 1 || lambda.mode !== 'managed' || lambda.address !== 'aws_lambda_function.api' ||
@@ -480,7 +436,7 @@ module.exports = { review };
 if (require.main === module) {
   try {
     const option = process.argv[2];
-    const scope = ['--commerce-code', '--square-webhook', '--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-checkout-relay', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
+    const scope = ['--commerce-code', '--owner-identity', '--merchant-identity', '--merchant-registration', '--merchant-db-bootstrap', '--merchant-runtime-release', '--merchant-checkout-release', '--merchant-checkout-recovery', '--merchant-checkout-relay', '--merchant-issuer', '--merchant-code', '--merchant-callbacks', '--merchant-managed-login', '--merchant-branded-login'].includes(option) ? option.slice(2) : 'general';
     const result = review(JSON.parse(fs.readFileSync(process.argv[scope === 'general' ? 2 : 3] || 0, 'utf8')), scope);
     for (const change of result.changes) console.log(`${change.actions.join('/')} ${change.address}`);
     for (const note of result.notes) console.log('NOTE: ' + note);

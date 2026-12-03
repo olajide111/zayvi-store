@@ -31,10 +31,8 @@ elif [ "$#" -eq 1 ] && [ "$1" = --merchant-checkout-recovery ]; then
   review_scope=merchant-checkout-recovery
 elif [ "$#" -eq 1 ] && [ "$1" = --merchant-checkout-relay ]; then
   review_scope=merchant-checkout-relay
-elif [ "$#" -eq 1 ] && [ "$1" = --square-webhook ]; then
-  review_scope=square-webhook
 elif [ "$#" -ne 0 ]; then
-  echo 'Usage: bash infra/scripts/preview-plan.sh [--commerce-code | --owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-checkout-release | --merchant-checkout-recovery | --merchant-checkout-relay | --square-webhook | --merchant-registration | --merchant-db-bootstrap]' >&2
+  echo 'Usage: bash infra/scripts/preview-plan.sh [--commerce-code | --owner-identity | --merchant-identity | --merchant-callbacks | --merchant-managed-login | --merchant-branded-login | --merchant-issuer | --merchant-code | --merchant-runtime-release | --merchant-checkout-release | --merchant-checkout-recovery | --merchant-checkout-relay | --merchant-registration | --merchant-db-bootstrap]' >&2
   exit 1
 fi
 for required_command in aws terraform node npm git; do
@@ -122,8 +120,6 @@ if [ "$review_scope" = merchant-checkout-release ] || [ "$review_scope" = mercha
 elif [ "$review_scope" = merchant-runtime-release ]; then
   # Explicit CLI flags take precedence over private auto.tfvars and shell defaults.
   set -- -var=enable_merchant_db_bootstrap=true -var=enable_preview_merchant_managed_login=true
-elif [ "$review_scope" = square-webhook ]; then
-  set -- -var=enable_preview_square_webhook=true
 else
   set --
 fi

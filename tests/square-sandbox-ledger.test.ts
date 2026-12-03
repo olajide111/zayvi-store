@@ -105,21 +105,22 @@ test("Square relay forwards the original signed bytes and retries failed acknowl
   const handler = exports.handler!;
   const request = {
     requestContext: { http: { method: "POST" } },
-    routeKey: "POST /api/payments/square/webhook",
-    rawPath: "/api/payments/square/webhook",
+    routeKey: "POST /api/payments/kredal/webhook",
+    rawPath: "/api/payments/kredal/webhook",
     headers: { "x-square-hmacsha256-signature": signature },
     body: body.toString("base64"),
     isBase64Encoded: true,
   };
-  assert.equal((await handler({ ...request, headers: {} })).statusCode, 403);
-  assert.equal((await handler({ ...request, routeKey: "POST /api/payments/kredal/webhook" })).statusCode, 404);
+  assert.equal((await handler({ ...request, headers: {} })).statusCode, 401);
+  assert.equal((await handler({ ...request, headers: { ...request.headers, "x-kredal-signature": "conflict" } })).statusCode, 400);
+  assert.equal((await handler({ ...request, routeKey: "POST /api/payments/square/webhook" })).statusCode, 404);
   assert.equal(calls, 0);
   assert.equal((await handler(request)).statusCode, 200);
   upstreamStatus = 503;
   assert.equal((await handler(request)).statusCode, 503);
   assert.equal(calls, 2);
 
-  const notificationUrl = "https://example.execute-api.eu-west-2.amazonaws.com/api/payments/square/webhook";
+  const notificationUrl = "https://example.execute-api.eu-west-2.amazonaws.com/api/payments/kredal/webhook";
   const externalSignature = createHmac("sha256", "key").update(notificationUrl).update(body).digest("base64");
   assert.equal(validSquareWebhookSignature(body, externalSignature, "key", notificationUrl), true);
   assert.equal(validSquareWebhookSignature(body, externalSignature, "key"), false);
