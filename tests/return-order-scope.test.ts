@@ -50,3 +50,50 @@ test("order-linked returns are selected within the tenant before the workspace l
     await db.close();
   }
 });
+
+test("return refund matching requires exact provider evidence and rejects reuse", async () => {
+  const source = readFileSync("infra/lambda/index.js", "utf8");
+  const start = source.indexOf("function matchKredalReturnRefund(");
+  const end = source.indexOf("\nasync function ", source.indexOf("async function updateReturn(") + 1);
+  const orderId = "24485ab8-4c99-4166-8c66-b5dd44bf4bd8";
+  const returnId = "8f76b4c6-77ee-41b6-bedd-cb5b62f0f5fe";
+  const refund = { id: "REF-1", status: "succeeded", amount_minor: 1500, currency: "NGN" };
+  const attempt = { provider_reference: "PAY-1", provider_payload: { id: "PAY-1", currency: "NGN", refunds: [refund] } };
+  let previous: object[] = [];
+  let recorded: Record<string, unknown> | undefined;
+  const result = (rows: object[]) => ({ rows, rowCount: rows.length });
+  const tx = {
+    async query(sql: string) {
+      if (sql.includes("JOIN commerce_orders")) return result([{ order_id: orderId, status: "received", currency_code: "NGN", requested_refund_amount: "15.00" }]);
+      if (sql.includes("FROM commerce_operations_audit_events")) return result(previous);
+      if (sql.includes("FROM commerce_payment_attempts")) return result([attempt]);
+      assert.match(sql, /SET refund_status = 'refunded'/);
+      return result([]);
+    },
+  };
+  const { updateReturn, matchKredalReturnRefund } = runInNewContext(
+    source.slice(start, end) + "\n({ updateReturn, matchKredalReturnRefund })",
+    {
+      getPool: () => ({ connect: async () => ({ release() {} }) }),
+      withTenant: (_: unknown, work: (tx: unknown, tenant: string) => unknown) => work(tx, "tenant"),
+      recordOperationsAudit: (_tx: unknown, _tenant: string, event: { metadata: Record<string, unknown> }) => { recorded = event.metadata; },
+      getReturn: () => ({}),
+    }
+  );
+  assert.equal(matchKredalReturnRefund(attempt, "REF-1", "NGN", 1499), false);
+  assert.equal(matchKredalReturnRefund(attempt, "REF-1", "GBP", 1500), false);
+  assert.equal(matchKredalReturnRefund({ ...attempt, provider_reference: "PAY-2" }, "REF-1", "NGN", 1500), false);
+  const reconcile = () => updateReturn(returnId, { action: "reconcile_refund", providerRefundReference: "REF-1" });
+  refund.status = "pending";
+  await assert.rejects(reconcile(), { statusCode: 409 });
+  refund.status = "succeeded";
+  await reconcile();
+  assert.equal(recorded?.providerRefundReference, "REF-1");
+  assert.equal(recorded?.amountMinor, 1500);
+  previous = [{ entity_id: "other-return", reference: "REF-1" }];
+  await assert.rejects(reconcile(), { statusCode: 409 });
+  previous = [{ entity_id: returnId, reference: "REF-1" }];
+  recorded = undefined;
+  await reconcile();
+  assert.equal(recorded, undefined);
+});

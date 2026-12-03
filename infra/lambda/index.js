@@ -2260,7 +2260,15 @@ async function getReturn(returnId) {
             o.market_code,
             o.payment_status,
             o.fulfilment_status,
-            o.source
+            o.source,
+            (
+              SELECT audit.metadata->>'providerRefundReference'
+              FROM commerce_operations_audit_events audit
+              WHERE audit.tenant_id = r.tenant_id AND audit.entity_id = r.id
+                AND audit.entity_type = 'return' AND audit.action = 'return.refund_reconciled'
+                AND audit.metadata ? 'providerRefundReference'
+              ORDER BY audit.created_at DESC LIMIT 1
+            ) AS provider_refund_reference
           FROM commerce_returns r
           JOIN commerce_orders o
             ON o.tenant_id = r.tenant_id
@@ -2323,6 +2331,7 @@ async function getReturn(returnId) {
         reviewNote: row.review_note,
         inspectionNote: row.inspection_note,
         refundStatus: row.refund_status,
+        providerRefundReference: row.provider_refund_reference,
         requestedRefundAmount: Number(row.requested_refund_amount || 0),
         currency: row.currency_code,
         requestedAt: row.requested_at,
@@ -2566,6 +2575,22 @@ async function createReturn(input) {
   } finally {
     client.release();
   }
+}
+
+function matchKredalReturnRefund(attempt, reference, currency, amountMinor) {
+  const payment = attempt.provider_payload;
+  if (currency !== "NGN" || payment?.currency !== currency ||
+      ![payment.id, payment.reference].includes(attempt.provider_reference) ||
+      !Array.isArray(payment.refunds)) {
+    return false;
+  }
+
+  const refunds = payment.refunds.filter((refund) => refund?.id === reference);
+  return refunds.length === 1 &&
+    ["succeeded", "completed"].includes(String(refunds[0].status || "").toLowerCase()) &&
+    (refunds[0].currency == null || refunds[0].currency === currency) &&
+    Number.isSafeInteger(refunds[0].amount_minor) &&
+    refunds[0].amount_minor === amountMinor;
 }
 
 async function updateReturn(returnId, input) {
@@ -2983,15 +3008,48 @@ async function updateReturn(returnId, input) {
           throw error;
         }
 
-        let nextRefundStatus = null;
-        if (current.payment_status === "refunded") {
-          nextRefundStatus = "refunded";
-        } else if (current.payment_status === "partially_refunded") {
-          nextRefundStatus = "partially_refunded";
-        } else {
-          const error = new Error(
-            "Provider payment status does not yet show a refund."
-          );
+        const reference = typeof input?.providerRefundReference === "string" ? input.providerRefundReference.trim() : "";
+        const amountMinor = Math.round(Number(current.requested_refund_amount) * 100);
+        if (!reference || reference.length > 255 || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+          const error = new Error("Enter a provider refund reference for this return’s requested amount.");
+          error.statusCode = 400;
+          throw error;
+        }
+
+        // The order row is already locked above, serialising claims across its returns.
+        const prior = await tx.query(
+          `
+            SELECT entity_id, metadata->>'providerRefundReference' AS reference
+            FROM commerce_operations_audit_events
+            WHERE tenant_id = $1 AND entity_type = 'return'
+              AND action = 'return.refund_reconciled'
+              AND metadata->>'orderId' = $2
+              AND metadata ? 'providerRefundReference'
+              AND (entity_id = $3 OR metadata->>'providerRefundReference' = $4)
+          `,
+          [tenantId, current.order_id, returnId, reference]
+        );
+        if (prior.rows.length > 0) {
+          if (prior.rows.every((row) => row.entity_id === returnId && row.reference === reference)) return;
+          const error = new Error("A refund reference can only be matched to one return.");
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const attempts = await tx.query(
+          `
+            SELECT provider_reference, provider_payload
+            FROM commerce_payment_attempts
+            WHERE tenant_id = $1 AND order_id = $2 AND currency_code = $3
+              AND provider = 'kredal' AND status IN ('refunded', 'partially_refunded')
+          `,
+          [tenantId, current.order_id, current.currency_code]
+        );
+        const matches = attempts.rows.filter(
+          (attempt) => matchKredalReturnRefund(attempt, reference, current.currency_code, amountMinor)
+        );
+        if (matches.length !== 1) {
+          const error = new Error("No unique completed refund in the payment ledger matches this reference, currency and amount.");
           error.statusCode = 409;
           throw error;
         }
@@ -2999,21 +3057,18 @@ async function updateReturn(returnId, input) {
         await tx.query(
           `
             UPDATE commerce_returns
-            SET refund_status = $1, updated_at = now()
-            WHERE tenant_id = $2 AND id = $3
+            SET refund_status = 'refunded', updated_at = now()
+            WHERE tenant_id = $1 AND id = $2
           `,
-          [nextRefundStatus, tenantId, returnId]
+          [tenantId, returnId]
         );
 
-        await auditReturn(
-          "refund_reconciled",
-          "Return refund reconciled from provider-controlled payment state.",
-          {
-            providerPaymentStatus: current.payment_status,
-            previousRefundStatus: current.refund_status,
-            nextRefundStatus
-          }
-        );
+        await auditReturn("refund_reconciled", "Matched the completed provider refund to this return.", {
+          provider: "kredal",
+          providerRefundReference: reference,
+          amountMinor,
+          currency: current.currency_code
+        });
         return;
       }
 
@@ -3024,15 +3079,21 @@ async function updateReturn(returnId, input) {
           throw error;
         }
 
-        if (
-          Number(current.requested_refund_amount) > 0 &&
-          !["partially_refunded","refunded"].includes(current.refund_status)
-        ) {
-          const error = new Error(
-            "Refund must be reconciled from provider-controlled payment state before completion."
+        if (Number(current.requested_refund_amount) > 0) {
+          const evidence = await tx.query(
+            `
+              SELECT 1 FROM commerce_operations_audit_events
+              WHERE tenant_id = $1 AND entity_id = $2 AND entity_type = 'return'
+                AND action = 'return.refund_reconciled' AND metadata ? 'providerRefundReference'
+              LIMIT 1
+            `,
+            [tenantId, returnId]
           );
-          error.statusCode = 409;
-          throw error;
+          if (current.refund_status !== "refunded" || evidence.rowCount === 0) {
+            const error = new Error("Match a completed provider refund to this return before completing it.");
+            error.statusCode = 409;
+            throw error;
+          }
         }
 
         await tx.query(

@@ -37,6 +37,7 @@ type ReturnDetail = {
   reviewNote?: string | null;
   inspectionNote?: string | null;
   refundStatus: string;
+  providerRefundReference?: string | null;
   requestedRefundAmount: number;
   currency: string;
   requestedAt: string;
@@ -83,6 +84,7 @@ export default function ReturnDetailPage({
   const { id } = use(params);
   const [data, setData] = useState<ReturnDetail | null>(null);
   const [inspection, setInspection] = useState<Record<string, InspectionState>>({});
+  const [refundReference, setRefundReference] = useState("");
   const [inspectionNote, setInspectionNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
@@ -166,6 +168,8 @@ export default function ReturnDetailPage({
       if (!window.confirm("Cancel this return request?")) return;
     }
 
+    if (action === "reconcile_refund") body.providerRefundReference = refundReference.trim();
+
     if (action === "receive") {
       body.inspectionNote = inspectionNote.trim() || null;
       body.items = data.items.map((item) => ({
@@ -201,7 +205,7 @@ export default function ReturnDetailPage({
 
       setNotice(
         action === "reconcile_refund"
-          ? "Refund state reconciled from provider-controlled payment status."
+          ? "Provider refund matched to this return."
           : action === "receive"
             ? "Return received and inspected. Approved restock quantities were added to owned inventory."
             : `Return ${action.replaceAll("_", " ")} completed.`
@@ -233,7 +237,7 @@ export default function ReturnDetailPage({
   const canComplete =
     data.status === "received" &&
     (data.requestedRefundAmount === 0 ||
-      ["partially_refunded", "refunded"].includes(data.refundStatus));
+      (data.refundStatus === "refunded" && Boolean(data.providerRefundReference)));
 
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
@@ -445,15 +449,19 @@ export default function ReturnDetailPage({
           )}
 
           {["approved", "received"].includes(data.status) &&
-            data.refundStatus === "pending_provider" && (
-              <button
-                type="button"
-                disabled={Boolean(working)}
-                onClick={() => void act("reconcile_refund")}
-                className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40"
-              >
-                Reconcile provider refund
-              </button>
+            data.requestedRefundAmount > 0 && !data.providerRefundReference && data.marketCode === "NG" && (
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs font-semibold">
+                  Kredal refund reference
+                  <input value={refundReference} onChange={(event) => setRefundReference(event.target.value)}
+                    maxLength={255} className="min-h-11 rounded-lg border border-gray-200 px-3 text-sm" />
+                </label>
+                <button type="button" disabled={Boolean(working) || !refundReference.trim()}
+                  onClick={() => void act("reconcile_refund")}
+                  className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
+                  Match provider refund
+                </button>
+              </div>
             )}
 
           {canComplete && (
@@ -480,9 +488,11 @@ export default function ReturnDetailPage({
         </div>
 
         <div className="mt-5 rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
-          Refund execution still happens through the payment provider workflow.
-          This page only reconciles a refund after the order payment status has changed
-          to partially refunded or refunded.
+          {data.providerRefundReference
+            ? <>Matched provider refund <span className="break-all font-semibold">{data.providerRefundReference}</span>.</>
+            : data.marketCode === "NG"
+              ? "For a refund already issued through Kredal, verify the payment and enter the completed refund reference. The amount must match this return."
+              : "UK refund details aren’t imported into Returns yet. Review the provider evidence from the order."}
         </div>
       </section>
     </main>
