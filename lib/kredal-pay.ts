@@ -11,6 +11,8 @@ export type KredalConnection = {
   id: string;
   status?: "pending" | "active" | "revoked";
   approve_url?: string;
+  /** The Kredal business the seller chose when approving. Present once the connection has been approved. */
+  business_name?: string | null;
 };
 
 export type KredalPayment = {
