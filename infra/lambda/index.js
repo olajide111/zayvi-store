@@ -2156,7 +2156,12 @@ function createReturnNumber() {
   return `RT-${stamp}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-async function listReturns() {
+async function listReturns(orderId = null) {
+  if (orderId !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)) {
+    const error = new Error("A valid order id is required.");
+    error.statusCode = 400;
+    throw error;
+  }
   const client = await getPool().connect();
 
   try {
@@ -2195,11 +2200,12 @@ async function listReturns() {
             ON ri.tenant_id = r.tenant_id
            AND ri.return_id = r.id
           WHERE r.tenant_id = $1
+            AND ($2::uuid IS NULL OR r.order_id = $2::uuid)
           GROUP BY r.id, o.id
           ORDER BY r.created_at DESC
           LIMIT 250
         `,
-        [tenantId]
+        [tenantId, orderId]
       );
 
       return result.rows.map((row) => ({
@@ -12115,7 +12121,7 @@ exports.handler = async (event, context) => {
 
   if (method === "GET" && routePath.endsWith("/returns")) {
     try {
-      const returns = await listReturns();
+      const returns = await listReturns(event?.queryStringParameters?.order_id ?? null);
       return response(200, {
         source: "postgresql",
         total: returns.length,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
+import { returnedKredalOrderId } from "@/lib/kredal-test-return";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   }
 
-  const result = await callZayviAwsApi("/returns");
+  const values = request.nextUrl.searchParams.getAll("order_id");
+  const orderId = returnedKredalOrderId(values[0]);
+  if (values.length > 0 && (values.length !== 1 || !orderId)) {
+    return NextResponse.json({ error: "A valid order id is required." }, { status: 400 });
+  }
+  const result = await callZayviAwsApi(orderId ? `/returns?order_id=${orderId}` : "/returns");
 
   if (!result.ok) {
     return NextResponse.json(

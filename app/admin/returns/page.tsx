@@ -3,9 +3,10 @@
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {returnedKredalOrderId} from "@/lib/kredal-test-return";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 type OrderSummary = {
   id: string;
@@ -83,9 +84,23 @@ function pill(value: string) {
 }
 
 export default function AdminReturnsPage() {
+  return (
+    <Suspense fallback={<p role="status" className="p-6 text-sm">Loading returns…</p>}>
+      <ReturnsRoute />
+    </Suspense>
+  );
+}
+
+function ReturnsRoute() {
+  const params = useSearchParams();
+  const scope = returnedKredalOrderId(params.get("order_id"));
+  return <ReturnsWorkspace key={scope} scope={scope} />;
+}
+
+function ReturnsWorkspace({ scope }: { scope: string }) {
   const [returns, setReturns] = useState<ReturnRow[]>([]);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
-  const [orderId, setOrderId] = useState("");
+  const [orderId, setOrderId] = useState(scope);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
@@ -95,46 +110,45 @@ export default function AdminReturnsPage() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [createdReturnId, setCreatedReturnId] = useState("");
+  const [orderError, setOrderError] = useState("");
+  const selectedOrder = order?.id === orderId ? order : null;
+  const eligibleOrder = selectedOrder && ["paid", "partially_refunded"].includes(selectedOrder.paymentStatus)
+    ? selectedOrder
+    : null;
 
   async function load() {
     setLoading(true);
     setError("");
 
     try {
+      const options = { credentials: "include", cache: "no-store" } as const;
       const [returnsResponse, ordersResponse] = await Promise.all([
-        fetch("/api/admin/returns", {
-          credentials: "include",
-          cache: "no-store",
-        }),
-        fetch("/api/admin/orders", {
-          credentials: "include",
-          cache: "no-store",
-        }),
+        fetch(scope ? `/api/admin/returns?order_id=${scope}` : "/api/admin/returns", options),
+        scope ? null : fetch("/api/admin/orders", options),
       ]);
 
-      if (returnsResponse.status === 401 || ordersResponse.status === 401) {
+      if (returnsResponse.status === 401 || ordersResponse?.status === 401) {
         window.location.href = "/admin";
         return;
       }
 
       const returnsPayload = await returnsResponse.json();
-      const ordersPayload = await ordersResponse.json();
-
       if (!returnsResponse.ok) {
         throw new Error(returnsPayload?.error || "Unable to load returns.");
       }
-      if (!ordersResponse.ok) {
-        throw new Error(ordersPayload?.error || "Unable to load orders.");
-      }
+      const loadedReturns: ReturnRow[] = Array.isArray(returnsPayload.returns) ? returnsPayload.returns : [];
+      setReturns(scope ? loadedReturns.filter((item) => item.orderId === scope) : loadedReturns);
 
-      setReturns(Array.isArray(returnsPayload.returns) ? returnsPayload.returns : []);
-      setOrders(
-        Array.isArray(ordersPayload.orders)
-          ? ordersPayload.orders.filter((item: OrderSummary) =>
-              ["paid", "partially_refunded"].includes(item.paymentStatus)
-            )
-          : []
-      );
+      if (ordersResponse) {
+        const ordersPayload = await ordersResponse.json();
+        if (!ordersResponse.ok) {
+          throw new Error(ordersPayload?.error || "Unable to load orders.");
+        }
+        setOrders(Array.isArray(ordersPayload.orders) ? ordersPayload.orders.filter(
+          (item: OrderSummary) => ["paid", "partially_refunded"].includes(item.paymentStatus)
+        ) : []);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load returns.");
     } finally {
@@ -142,7 +156,6 @@ export default function AdminReturnsPage() {
     }
   }
 
-  useEffect(()=>{const id=returnedKredalOrderId(new URLSearchParams(window.location.search).get('order_id'));if(id)setOrderId(id);},[]);
   useEffect(() => {
     void load();
   }, []);
@@ -150,18 +163,24 @@ export default function AdminReturnsPage() {
   useEffect(() => {
     if (!orderId) {
       setOrder(null);
+      setOrderError("");
       setQuantities({});
       return;
     }
 
+    const controller = new AbortController();
+    setOrder(null);
+    setOrderError("");
+    setQuantities({});
+
     async function loadOrder() {
-      setError("");
       try {
         const response = await fetch(
           "/api/admin/orders/" + encodeURIComponent(orderId),
           {
             credentials: "include",
             cache: "no-store",
+            signal: controller.signal,
           }
         );
         const payload = await response.json();
@@ -169,6 +188,7 @@ export default function AdminReturnsPage() {
           throw new Error(payload?.error || "Unable to load order detail.");
         }
 
+        if (controller.signal.aborted) return;
         setOrder(payload.order || payload);
         const next: Record<string, string> = {};
         for (const item of (payload.order || payload).items || []) {
@@ -176,13 +196,15 @@ export default function AdminReturnsPage() {
         }
         setQuantities(next);
       } catch (err) {
-        setError(
+        if (controller.signal.aborted) return;
+        setOrderError(
           err instanceof Error ? err.message : "Unable to load order detail."
         );
       }
     }
 
     void loadOrder();
+    return () => controller.abort();
   }, [orderId]);
 
   const visible = useMemo(() => {
@@ -205,12 +227,12 @@ export default function AdminReturnsPage() {
   async function createReturn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!order) {
+    if (!eligibleOrder || working) {
       setError("Select a paid order first.");
       return;
     }
 
-    const items = order.items
+    const items = eligibleOrder.items
       .map((item) => ({
         orderItemId: item.id,
         quantity: Number(quantities[item.id] || 0),
@@ -225,6 +247,7 @@ export default function AdminReturnsPage() {
     setWorking(true);
     setError("");
     setNotice("");
+    setCreatedReturnId("");
 
     try {
       const response = await fetch("/api/admin/returns", {
@@ -232,7 +255,7 @@ export default function AdminReturnsPage() {
         credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          orderId: order.id,
+          orderId: eligibleOrder.id,
           reason,
           items,
         }),
@@ -246,8 +269,8 @@ export default function AdminReturnsPage() {
       setNotice(
         `${payload.return?.returnNumber || "Return"} created and awaiting review.`
       );
-      setOrderId("");
-      setOrder(null);
+      setCreatedReturnId(returnedKredalOrderId(payload.return?.id));
+      if (!scope) setOrderId("");
       setReason("");
       setQuantities({});
       await load();
@@ -272,7 +295,12 @@ export default function AdminReturnsPage() {
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Operations" title="Returns" description="Review requests, reconcile refunds and inspect goods before restocking.">
-        <Link href="/admin/orders" prefetch={false} className={adminAction}>Orders</Link>
+        {scope ? (
+          <>
+            <Link href={`/admin/orders/${scope}`} prefetch={false} className={adminAction}>Back to order</Link>
+            <Link href="/admin/returns" prefetch={false} className={adminAction}>All returns</Link>
+          </>
+        ) : <Link href="/admin/orders" prefetch={false} className={adminAction}>Orders</Link>}
       </AdminPageHeading>
 
       <section className="mx-auto max-w-[1500px] px-4 py-5 sm:px-7 lg:px-8">
@@ -294,6 +322,7 @@ export default function AdminReturnsPage() {
         {notice && (
           <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-700">
             {notice}
+            {createdReturnId && <Link href={`/admin/returns/${createdReturnId}`} className="ml-2 font-semibold underline">Open return</Link>}
           </div>
         )}
         {error && (
@@ -302,7 +331,14 @@ export default function AdminReturnsPage() {
           </div>
         )}
 
-        {orders.length > 0 && (
+        {scope && selectedOrder && (
+          <h2 className="mt-6 text-lg font-semibold">Returns for {selectedOrder.orderNumber}</h2>
+        )}
+        {orderError && <p role="alert" className="mt-4 text-sm text-red-700">{orderError}</p>}
+        {scope && selectedOrder && !eligibleOrder && (
+          <p className="mt-4 text-sm text-[#52635b]">A new return requires a paid or partially refunded order. Existing returns are shown below.</p>
+        )}
+        {(scope ? Boolean(eligibleOrder) : orders.length > 0) && (
           <form
             onSubmit={createReturn}
             className="mt-6 rounded-2xl border border-gray-200 bg-white p-5"
@@ -310,12 +346,13 @@ export default function AdminReturnsPage() {
             <div>
               <h2 className="text-sm font-semibold">Create return request</h2>
               <p className="mt-1 text-xs text-[#52635b]">
-                Select a paid order and the exact quantities being returned.
+                {scope ? "Enter the quantities being returned." : "Select a paid order and the exact quantities being returned."}
               </p>
             </div>
 
-            <select
+            {!scope && <select
               aria-label="Paid order"
+              disabled={working}
               value={orderId}
               onChange={(event) => setOrderId(event.target.value)}
               className="mt-4 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm"
@@ -327,11 +364,11 @@ export default function AdminReturnsPage() {
                   {money(item.total, item.currency)}
                 </option>
               ))}
-            </select>
+            </select>}
 
-            {order && (
+            {eligibleOrder && (
               <div className="mt-4 overflow-hidden rounded-xl border border-gray-100">
-                {order.items.map((item) => (
+                {eligibleOrder.items.map((item) => (
                   <div
                     key={item.id}
                     className="grid gap-3 border-b border-gray-100 px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_120px_140px]"
@@ -379,7 +416,7 @@ export default function AdminReturnsPage() {
             <div className="mt-4 flex justify-end">
               <button
                 type="submit"
-                disabled={working || !order}
+                disabled={working || !eligibleOrder}
                 className="rounded-xl bg-[#17251e] px-5 py-3 text-xs font-semibold text-white disabled:opacity-40"
               >
                 {working ? "Creating..." : "Create return"}
@@ -387,7 +424,7 @@ export default function AdminReturnsPage() {
             </div>
           </form>
         )}
-        {!loading && !error && orders.length === 0 && (
+        {!scope && !loading && !error && orders.length === 0 && (
           <div className="mt-5 rounded-xl border border-[#dfe6e1] bg-white p-4">
             <h2 className="text-sm font-semibold">No paid orders available for a return</h2>
             <p className="mt-1 text-sm text-[#52635b]">You can start a return when an eligible paid order appears in Preview.</p>
@@ -399,7 +436,7 @@ export default function AdminReturnsPage() {
             aria-label="Search returns"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search return, order or customer"
+            placeholder={scope ? "Search returns for this order" : "Search return, order or customer"}
             className="min-w-0 flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm"
           />
           <select
@@ -422,11 +459,11 @@ export default function AdminReturnsPage() {
           <div className="py-16 text-center text-sm text-gray-400">
             Loading returns...
           </div>
-        ) : visible.length === 0 ? (
+        ) : error && returns.length === 0 ? null : visible.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-12 text-center">
             <h2 className="text-base font-semibold">No matching returns</h2>
             <p className="mt-2 text-sm text-gray-500">
-              Create a return from a paid order when goods need to come back.
+              {scope ? "No returns match these filters for this order." : "Create a return from a paid order when goods need to come back."}
             </p>
           </div>
         ) : (

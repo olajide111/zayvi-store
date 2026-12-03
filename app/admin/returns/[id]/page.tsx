@@ -238,7 +238,8 @@ export default function ReturnDetailPage({
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Returns" title={data.returnNumber} description={`${data.orderNumber} · ${data.customerName}`}>
-        <Link href="/admin/returns" prefetch={false} className={adminAction}>All returns</Link>
+        <Link href={`/admin/returns?order_id=${encodeURIComponent(data.orderId)}`} prefetch={false} className={adminAction}>Returns for this order</Link>
+        <Link href={`/admin/orders/${encodeURIComponent(data.orderId)}#order-payment-evidence`} prefetch={false} className={adminAction}>Order payment evidence</Link>
         <span className={"rounded-full px-3 py-1 text-xs font-semibold " + statusClass(data.status)}>{data.status.replaceAll("_", " ")}</span>
         <span className={"rounded-full px-3 py-1 text-xs font-semibold " + statusClass(data.refundStatus)}>Refund: {data.refundStatus.replaceAll("_", " ")}</span>
       </AdminPageHeading>
