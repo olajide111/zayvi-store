@@ -1,9 +1,7 @@
 import type { MerchantDelivery } from "./merchant-delivery";
 import type { MerchantFirstProduct } from "./merchant-first-product";
 
-export function parseMerchantCheckoutProduct(value: unknown) {
-  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value) ? value : null;
-}
+export { parseMerchantCheckoutProduct } from "./merchant-first-product";
 
 export function buildMerchantSquareQuote(
   storeId: string,

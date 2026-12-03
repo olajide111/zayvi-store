@@ -65,12 +65,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </div>
     );
   }
-  if (selectedProduct !== undefined) return (
+  if (selectedProduct !== undefined && (market !== "NG" || !productId)) return (
     <div className={styles.innerPage}>
       <h1>Checkout<span>.</span></h1>
       <p>This product selection is unavailable for test checkout.</p>
       <Link href="/platform/app/workspace/preview">Back to shop</Link>
     </div>
   );
-  return <MerchantPayments testOrder={testOrder} shopper />;
+  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper />;
 }

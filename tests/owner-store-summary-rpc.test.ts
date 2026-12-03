@@ -204,11 +204,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    const pending={id:'kc_ola',status:'pending',approvalUrl:'https://pay.kredal.africa/approve/test'} as const;
+   await admin(`UPDATE stores SET setup_profile=setup_profile #- '{merchantDelivery,NG}';`);
    assert.deepEqual(await kredal.read(token),{ready:false,connection:null});
    await assert.rejects(kredal.save(token,pending),OwnerOperationUnavailable);
-   await admin(`UPDATE tenant_product_markets SET market_code='NG',currency_code='NGN';
-    UPDATE tenant_catalogue_products SET listing_overrides=jsonb_set(listing_overrides,'{firstMarket}','"NG"');
-    UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG}',setup_profile->'merchantDelivery'->'GB');`);
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG}',setup_profile->'merchantDelivery'->'GB');`);
    assert.deepEqual(await kredal.read(token),{ready:true,connection:null});
    await assert.rejects(async()=>kredal.save(token,{...pending,approvalUrl:'https://pay.kredal.africa.example.test/approve'}),OwnerOperationUnavailable);
    assert.deepEqual(await kredal.save(token,pending),{ready:true,connection:pending});
@@ -236,6 +235,24 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantDelivery,NG,fee}','"2.50"')`);
+   const privateProducts=createPrivateMerchantFirstProduct(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const products=createRemoteMerchantFirstProduct(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>privateProducts.list(request),
+   });
+   const catalogue=await products.list(token);
+   const nigeriaProduct=catalogue.find(item=>item.name==="Linen bag");
+   const ukProduct=catalogue.find(item=>item.isFirst);
+   assert.ok(nigeriaProduct&&ukProduct);
+   assert.equal(ukProduct.market,"GB");
+   assert.equal((await checkout.read(token,ukProduct.id)).quote,null);
+   assert.equal((await checkout.read(token,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).quote,null);
+   assert.deepEqual((await checkout.read(token,nigeriaProduct.id)).quote,
+    {product:"Linen bag",area:"London",priceMinor:350000,deliveryMinor:250});
+   await admin(`UPDATE tenant_product_markets SET market_code='NG',currency_code='NGN' WHERE tenant_catalogue_product_id='${ukProduct.id}';
+    UPDATE tenant_catalogue_products SET listing_overrides=jsonb_set(listing_overrides,'{firstMarket}','"NG"') WHERE id='${ukProduct.id}';`);
    const before=await checkout.read(token);
    assert.deepEqual(before,{quote:{product:'Travel pouch',area:'London',priceMinor:1290,deliveryMinor:250},order:null});
    const started=await checkout.start(token);
@@ -252,7 +269,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(acceptKredalTestPayment(order,{...response,checkout_url:'https://pay.kredal.africa.invalid/test'},true),null);
    const attached=await checkout.save(token,pending);
    assert.ok(attached.order);
-   await assert.rejects(checkout.restart(token,order.reference),OwnerOperationUnavailable);
+   await assert.rejects(checkout.restart(token,order.reference,nigeriaProduct.id),OwnerOperationUnavailable);
+   await assert.rejects(checkout.start(token,nigeriaProduct.id),OwnerOperationUnavailable);
+   assert.equal((await checkout.read(token,nigeriaProduct.id)).order?.reference,order.reference);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,id:'another_payment'}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,amount_minor:1500}),null);
    assert.equal(acceptKredalTestPayment(attached.order,{...response,currency:'GBP'}),null);
@@ -298,12 +317,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
-   const newTest=await checkout.restart(signedInAgain,order.reference);
+   const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id);
    assert.ok(newTest.order);
    assert.notEqual(newTest.order.reference,order.reference);
    assert.equal(newTest.order.connectionId,order.connectionId);
    assert.equal(newTest.order.payment,null);
    assert.equal(newTest.order.quote.deliveryMinor,375);
+   assert.equal(newTest.order.quote.priceMinor,350000);
+   assert.equal(newTest.order.productId,nigeriaProduct.id);
+   assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id),newTest);
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);

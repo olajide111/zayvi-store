@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readMerchantDelivery } from "./merchant-delivery-db";
-import { readFirstMerchantProduct } from "./merchant-first-product-db";
+import { listMerchantDraftProducts, readFirstMerchantProduct } from "./merchant-first-product-db";
 import { readMerchantKredalSetup } from "./merchant-kredal-connection-db";
 import {
   parseTestCheckoutOrder, type TestCheckout, type TestCheckoutOrder, type TestCheckoutPayment,
@@ -25,28 +25,30 @@ function minorUnits(amount: string) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-async function readInputs(client: StoreDatabaseClient, context: StoreRequestContext) {
-  const { connection } = await readMerchantKredalSetup(client, context);
-  if (connection?.status !== "active") return null;
-  const product = await readFirstMerchantProduct(client, context);
-  const delivery = await readMerchantDelivery(client, context);
-  if (product?.market !== "NG" || delivery?.market !== "NG" || !delivery.settings) return null;
+async function readQuote(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string) {
+  const product = productId === undefined
+    ? await readFirstMerchantProduct(client, context)
+    : (await listMerchantDraftProducts(client, context)).find(item => item.id === productId);
+  const delivery = await readMerchantDelivery(client, context, "NG");
+  if (product?.market !== "NG" || !delivery?.settings) return null;
   return {
-    connectionId: connection.id,
-    quote: {
-      product: product.name,
-      area: delivery.settings.area,
-      priceMinor: minorUnits(product.price),
-      deliveryMinor: minorUnits(delivery.settings.fee),
-    },
+    product: product.name,
+    area: delivery.settings.area,
+    priceMinor: minorUnits(product.price),
+    deliveryMinor: minorUnits(delivery.settings.fee),
   };
 }
 
-export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext): Promise<TestCheckout> {
+export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string): Promise<TestCheckout> {
   const order = await readOrder(client, context);
-  const inputs = await readInputs(client, context);
-  if (!inputs || (order && order.connectionId !== inputs.connectionId)) return { quote: null, order: null };
-  return { quote: order?.quote ?? inputs.quote, order };
+  const { connection } = await readMerchantKredalSetup(client, context);
+  if (connection?.status !== "active" || (order && order.connectionId !== connection.id)) {
+    return { quote: null, order: null };
+  }
+  const quote = order && (productId === undefined || order.productId === productId)
+    ? order.quote
+    : await readQuote(client, context, productId);
+  return { quote, order };
 }
 
 async function writeOrder(client: StoreDatabaseClient, context: StoreRequestContext, order: TestCheckoutOrder) {
@@ -58,21 +60,30 @@ async function writeOrder(client: StoreDatabaseClient, context: StoreRequestCont
 }
 
 export async function startTestCheckout(
-  client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string,
+  client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string, productId?: string,
 ): Promise<TestCheckout> {
   const existing = await readOrder(client, context);
-  const inputs = await readInputs(client, context);
-  if (!inputs || (existing && existing.connectionId !== inputs.connectionId)) {
+  const { connection } = await readMerchantKredalSetup(client, context);
+  if (connection?.status !== "active" || (existing && existing.connectionId !== connection.id)) {
     throw new Error("An active Nigeria test connection is required.");
   }
   if (previousReference === undefined) {
-    if (existing) return { quote: existing.quote, order: existing };
+    if (existing) {
+      if (productId !== undefined && existing.productId !== productId) {
+        throw new Error("Finish the current test payment before changing products.");
+      }
+      return { quote: existing.quote, order: existing };
+    }
   } else if (existing?.reference !== previousReference || !existing.payment || existing.payment.status === "pending") {
     throw new Error("Only the current completed test checkout can be replaced.");
   }
 
+  const selection = productId ?? existing?.productId;
+  const quote = await readQuote(client, context, selection);
+  if (!quote) throw new Error("Choose a Nigeria catalogue product and set Nigeria delivery.");
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
-  const order = { ...inputs, reference: "zayvi-test-" + randomUUID(), payment: null };
+  const order = { quote, connectionId: connection.id, reference: "zayvi-test-" + randomUUID(), payment: null,
+    ...(selection ? { productId: selection } : {}) };
   await writeOrder(client, context, order);
   return { quote: order.quote, order };
 }

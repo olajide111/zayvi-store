@@ -17,7 +17,7 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPayments({ testOrder, shopper = false }: { testOrder?: string | string[]; shopper?: boolean }) {
+export default async function MerchantPayments({ testOrder, productId, shopper = false }: { testOrder?: string | string[]; productId?: string; shopper?: boolean }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -26,11 +26,16 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
   const setup = enabled ? await session.runtime.kredal.read(session.token).catch(() => null) : null;
   const connection = setup?.connection;
   const checkout = setup?.ready && connection?.status === "active"
-    ? await session.runtime.checkout.read(session.token).catch(() => null)
+    ? await session.runtime.checkout.read(session.token, productId).catch(() => null)
     : null;
-  const quote = checkout?.quote;
   const order = checkout?.order;
+  const quote = order?.quote ?? checkout?.quote;
   const payment = order?.payment;
+  const differentSelection = Boolean(order && productId && order.productId !== productId);
+  const replacementQuote = differentSelection ? checkout?.quote : null;
+  const currentCheckoutHref = order?.productId
+    ? `/platform/app/workspace/checkout?market=NG&product=${encodeURIComponent(order.productId)}`
+    : "/platform/app/workspace/checkout?market=NG";
   const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
@@ -48,7 +53,7 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
           {!setup ? <p role="status">Kredal Pay test setup is unavailable in this Preview.</p> : !setup.ready ? (
             <>
               <p>Save your product and Nigeria delivery settings first.</p>
-              <Link href="/platform/app/workspace/delivery" className={styles.textLink}>Open delivery settings</Link>
+              <Link href="/platform/app/workspace/delivery?market=NG" className={styles.textLink}>Open delivery settings</Link>
             </>
           ) : connection ? (
             <>
@@ -66,7 +71,7 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
         <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
           <h2 id="test-checkout-heading">{shopper ? "Order summary" : "Test checkout"}</h2>
           {shopper && !quote ? (
-            <><p>Test checkout needs a configured delivery area and an active Kredal Pay connection.</p>
+            <><p>Test checkout needs a Nigeria catalogue product, saved delivery settings and an active Kredal Pay connection.</p>
               <Link className={styles.textLink} href="/platform/app/workspace/payments">Open payment setup</Link></>
           ) : !setup ? (
             <p role="status">Test checkout is currently unavailable.</p>
@@ -83,6 +88,13 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
           ) : (
             <>
               <p>Nigeria · NGN · Test mode. No real money moves.</p>
+              {differentSelection && (
+                <p role="status">
+                  This summary is for the current test order. {payment && payment.status !== "pending"
+                    ? replacementQuote ? "Review the selected product below before starting a new test." : "The selected product is unavailable for a new test."
+                    : "Finish the current test before switching products."}
+                </p>
+              )}
               <ul>
                 <li><strong>{quote.product}</strong><p>{formatAmount(quote.priceMinor)}</p></li>
                 <li><strong>Delivery to {quote.area}</strong><p>{formatAmount(quote.deliveryMinor)}</p></li>
@@ -104,18 +116,21 @@ export default async function MerchantPayments({ testOrder, shopper = false }: {
                     <Link className={styles.primary} href="/platform/app/workspace/preview">Return to {store.name}</Link>
                   )}
                   {payment.status === "pending" ? (
-                    <TestCheckoutForm intent="verify" verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
-                  ) : (
+                    <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
+                  ) : (!differentSelection || replacementQuote) && (
                     <details className={styles.testCheckoutActions}>
                       <summary>Test order options</summary>
-                      <TestCheckoutForm key={payment.reference} intent="restart" previousReference={payment.reference} secondary={payment.status === "paid"} />
+                      {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
+                      <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} secondary={payment.status === "paid"} />
                     </details>
                   )}
                 </>
+              ) : differentSelection ? (
+                <Link className={styles.primary} href={currentCheckoutHref}>Open current test order</Link>
               ) : shopper ? (
                 <><h3>Payment</h3><p>Continue to Kredal’s hosted checkout to see the available payment methods.</p>
-                  <TestCheckoutForm key="start" intent="start" /></>
-              ) : <Link className={styles.primary} href="/platform/app/workspace/checkout">Open test checkout</Link>}
+                  <TestCheckoutForm key={productId ?? "start"} intent="start" productId={productId} /></>
+              ) : <Link className={styles.primary} href={currentCheckoutHref}>Open test checkout</Link>}
             </>
           )}
         </section>

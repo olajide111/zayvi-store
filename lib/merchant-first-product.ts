@@ -28,3 +28,7 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
       typeof description !== "string" || description.length > 1000 || description.includes("\0")) return null;
   return { name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
 }
+
+export function parseMerchantCheckoutProduct(value: unknown) {
+  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value) ? value : null;
+}

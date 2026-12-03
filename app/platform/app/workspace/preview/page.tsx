@@ -39,8 +39,8 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
     id: item.id,
     name: item.name,
     price: formatPrice(item.price),
-    checkoutHref: marketCode === "GB" && item.id !== "first-product"
-      ? `/platform/app/workspace/checkout?market=GB&product=${encodeURIComponent(item.id)}`
+    checkoutHref: item.id !== "first-product"
+      ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
       : item.isFirst ? "/platform/app/workspace/checkout" : undefined,
     content: (
       <>

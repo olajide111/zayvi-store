@@ -23,7 +23,7 @@ export default async function MerchantWorkspace() {
     session.runtime.delivery.read(session.token, "GB").catch(() => undefined),
     session.runtime.delivery.read(session.token, "NG").catch(() => undefined),
   ]);
-  const paymentsAvailable = product?.market === "NG" && process.env.KREDAL_MODE === "test" &&
+  const paymentsAvailable = Boolean(nigeriaDelivery?.settings) && process.env.KREDAL_MODE === "test" &&
     Boolean(process.env.KREDAL_PLATFORM_KEY);
   const paymentSetup = paymentsAvailable
     ? await session.runtime.kredal.read(session.token).catch(() => undefined)
@@ -41,7 +41,7 @@ export default async function MerchantWorkspace() {
       action: "Manage delivery",
       complete: Boolean(delivery?.settings),
     })),
-    ...(product?.market === "NG" ? [{
+    ...(nigeriaDelivery?.settings || product?.market === "NG" ? [{
       title: "Kredal Pay",
       detail: paymentConnected ? "Connected in test mode" : paymentSetup?.connection?.status === "pending" ? "Awaiting approval" : paymentSetup?.connection?.status === "revoked" ? "Connection revoked" : paymentsAvailable && paymentSetup === undefined ? "Status unavailable" : paymentsAvailable ? "Connect your test account" : "Test payments unavailable",
       href: "/platform/app/workspace/payments",
@@ -62,7 +62,7 @@ export default async function MerchantWorkspace() {
       </div>
       <nav className={styles.actions} aria-label="Test checkout market">
         <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>
-        {product?.market === "NG" && <Link className={styles.textLink} href="/platform/app/workspace/checkout">Test Nigeria checkout · NGN</Link>}
+        {(nigeriaDelivery?.settings || product?.market === "NG") && <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=NG">Test Nigeria checkout · NGN</Link>}
       </nav>
       <section className={styles.workspaceStatus} aria-labelledby="workspace-status">
         <h2 id="workspace-status">Selling setup</h2>
