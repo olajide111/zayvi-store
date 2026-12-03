@@ -21,19 +21,24 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
     <main className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Catalogue<span>.</span></h1>
-      <p className={styles.lead}>Add product drafts for the UK or Nigeria and review their descriptions before publishing becomes available.</p>
+      <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
         <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          <FirstProductForm storeName={store.name} preferredMarket={preferredMarket} />
+          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} />
         </section>
       ) : (
         <>
-          {saved === "1" && <p role="status">Product draft saved.</p>}
+          {saved === "1" && (
+            <div className={styles.actions}>
+              <p role="status">Product draft saved.</p>
+              {preferredMarket && <Link className={styles.textLink} href={`/platform/app/workspace/preview?market=${preferredMarket}#merchant-preview-collection`}>Preview this market</Link>}
+            </div>
+          )}
           <div className={styles.onboardingGrid}>
             <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} preferredMarket={preferredMarket} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>

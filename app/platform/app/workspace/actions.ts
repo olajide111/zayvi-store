@@ -16,15 +16,15 @@ function field(data: FormData, name: keyof MerchantFirstProduct, maxLength: numb
   return typeof value === "string" ? value.slice(0, maxLength + 1) : "";
 }
 
-export async function saveFirstProduct(state: SaveState, data: FormData): Promise<SaveState> {
-  return saveProduct(null, state, data);
+export async function saveFirstProduct(_state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(null, false, data);
 }
 
-export async function addCatalogueProduct(requestId: string, state: SaveState, data: FormData): Promise<SaveState> {
-  return saveProduct(requestId, state, data);
+export async function addCatalogueProduct(requestId: string | null, _state: SaveState, data: FormData): Promise<SaveState> {
+  return saveProduct(requestId, true, data);
 }
 
-async function saveProduct(requestId: string | null, _state: SaveState, data: FormData): Promise<SaveState> {
+async function saveProduct(requestId: string | null, returnToCatalogue: boolean, data: FormData): Promise<SaveState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
@@ -54,9 +54,10 @@ async function saveProduct(requestId: string | null, _state: SaveState, data: Fo
   }
 
   revalidatePath("/platform/app/workspace");
-  if (requestId) {
-    revalidatePath("/platform/app/workspace/catalogue");
-    redirect("/platform/app/workspace/catalogue?saved=1");
+  revalidatePath("/platform/app/workspace/catalogue");
+  revalidatePath("/platform/app/workspace/preview");
+  if (returnToCatalogue) {
+    redirect(`/platform/app/workspace/catalogue?saved=1&market=${savedProduct.market}`);
   }
   return { savedProduct };
 }
