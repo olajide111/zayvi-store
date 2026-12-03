@@ -18,3 +18,39 @@ test('missing known schema blocks the route',async()=>{
  vm.createContext(context);vm.runInContext(fn+'\nthis.check=checkSchemaMigrations;',context);
  assert.equal((await context.check(['known'])).ready,false);
 });
+
+test('Square Sandbox checks the real payment attempts table before accepting a request', async () => {
+  const registryStart = source.indexOf('const schemaMigrationDefinitions = [');
+  const routeEnd = source.indexOf('\n}', end) + 2;
+  let relation: string | null = 'commerce_payment_attempts';
+  let probes = 0;
+  let releases = 0;
+  const client = {
+    async query(sql: string, args: string[]) {
+      assert.equal(sql, 'SELECT to_regclass($1) AS relation');
+      assert.deepEqual([...args], ['public.commerce_payment_attempts']);
+      probes++;
+      return { rows: [{ relation }] };
+    },
+    release() { releases++; },
+  };
+  const context = vm.createContext({
+    deliveryMigration: 'delivery',
+    contentMigration: 'content',
+    marketsMigration: 'markets',
+    socialLinksMigration: 'social',
+    getPool: () => ({ connect: async () => client }),
+  });
+  const check = vm.runInContext(
+    source.slice(registryStart, routeEnd) +
+    '\n(path) => checkSchemaMigrations(requiredSchemaMigrationsForRoute(path));',
+    context,
+  );
+  assert.equal((await check('/payment-attempts/square/sandbox-register')).ready, true);
+  relation = null;
+  const missing = await check('/payment-attempts/square/sandbox-reconcile');
+  assert.equal(missing.ready, false);
+  assert.deepEqual([...missing.pending], ['0006_order_idempotency_payments.sql']);
+  assert.equal(probes, 2);
+  assert.equal(releases, 2);
+});
