@@ -63,6 +63,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof KredalApiError && error.code === "return_url_not_registered") {
       return json({ error: "Register the configured Zayvi Preview origin with Kredal before connecting." }, 422);
     }
+    console.error("Kredal test connection failed", error instanceof Error ? error.name : "Unknown error");
     return json({ error: "Unable to start Kredal approval. Check the connection and try again." }, 503);
   }
 }
@@ -72,13 +73,18 @@ export async function DELETE(request: NextRequest) {
 
   try {
     requireKredalConnectTestMode();
+    if (request.headers.get("origin") !== new URL(kredalConnectReturnUrl()).origin) {
+      return json({ error: "Disconnect Kredal from the configured Zayvi Preview site." }, 403);
+    }
+
     const { connection } = await readKredalConnectionContext();
     if (!connection) return json({ disconnected: true, existed: false });
     await disconnectKredalStore(connection.externalConnectionId);
     await writeKredalConnection({ id: connection.externalConnectionId, status: "revoked" },
       { mode: "test", disconnectedBy: "zayvi-admin" });
     return json({ disconnected: true, existed: true });
-  } catch {
+  } catch (error) {
+    console.error("Kredal test disconnect failed", error instanceof Error ? error.name : "Unknown error");
     return json({ error: "Unable to disconnect Kredal." }, 503);
   }
 }
