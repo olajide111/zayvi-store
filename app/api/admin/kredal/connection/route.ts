@@ -1,236 +1,84 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { hasAdminSession } from "@/lib/admin-auth";
-import { callZayviAwsApi } from "@/lib/aws-api";
+import { ADMIN_COOKIE, hasAdminSession } from "@/lib/admin-auth";
 import {
-  createKredalStoreConnection,
-  disconnectKredalStore,
-  getKredalStoreConnection,
+  providerConnectionMetadata, publicKredalConnection, readKredalConnectionContext,
+  requireKredalConnectTestMode, startKredalApproval, writeKredalConnection,
+} from "@/lib/admin-kredal-connection";
+import { kredalConnectReturnUrl } from "@/lib/kredal-connect-state";
+import {
+  disconnectKredalStore, getKredalStoreConnection, KredalApiError,
 } from "@/lib/kredal-pay";
+import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function requireTestMode() {
-  if (process.env.VERCEL_ENV === "production") {
-    throw new Error("Kredal test actions are disabled in production.");
-  }
-
-  if (process.env.KREDAL_MODE !== "test") {
-    throw new Error("KREDAL_MODE must be set to test.");
-  }
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "cache-control": "private, no-store" } });
 }
 
 export async function GET(request: NextRequest) {
-  if (!hasAdminSession(request)) {
-    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
-  }
+  if (!hasAdminSession(request)) return json({ error: "Unauthorised" }, 401);
 
-  const result = await callZayviAwsApi("/payment-connections/kredal");
-
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: "Unable to load Kredal connection." },
-      { status: result.status || 502 }
-    );
-  }
-
-  const data = result.data as {
-    storeId?: string;
-    storeName?: string;
-    connection?: {
-      externalConnectionId?: string;
-      status?: "pending" | "active" | "revoked";
-      metadata?: Record<string, unknown>;
-    } | null;
-  };
-
-  if (
-    process.env.VERCEL_ENV !== "production" &&
-    process.env.KREDAL_MODE === "test" &&
-    process.env.KREDAL_PLATFORM_KEY &&
-    data.connection?.externalConnectionId
-  ) {
-    try {
-      const provider = await getKredalStoreConnection(
-        data.connection.externalConnectionId
-      );
-
-      if (
-        provider.status &&
-        provider.status !== data.connection.status
-      ) {
-        const synced = await callZayviAwsApi(
-          "/payment-connections/kredal",
-          {
-            method: "PUT",
-            body: {
-              externalConnectionId: data.connection.externalConnectionId,
-              status: provider.status,
-              metadata: {
-                ...(data.connection.metadata || {}),
-                mode: "test",
-                lastProviderRefreshAt: new Date().toISOString(),
-              },
-            },
-          }
-        );
-
-        if (synced.ok) {
-          return NextResponse.json(synced.data, {
-            headers: { "cache-control": "no-store" },
-          });
+  try {
+    const data = await readKredalConnectionContext();
+    let connection = data.connection;
+    if (connection && process.env.VERCEL_ENV !== "production" &&
+      process.env.KREDAL_MODE === "test" && process.env.KREDAL_PLATFORM_KEY) {
+      try {
+        const provider = await getKredalStoreConnection(connection.externalConnectionId);
+        const metadata = providerConnectionMetadata(provider, connection.metadata);
+        if (provider.status === "pending" && checkoutUrlIsValid(provider.approve_url)) metadata.approveUrl = provider.approve_url;
+        if (provider.id === connection.externalConnectionId &&
+          (provider.status !== connection.status || metadata.businessName !== connection.metadata?.businessName)) {
+          connection = (await writeKredalConnection(provider, metadata, connection)).connection;
         }
+      } catch {
+        console.warn("Kredal connection refresh unavailable");
       }
-    } catch (error) {
-      console.warn("Kredal connection refresh failed", error);
     }
+    return json({ ...data, connection: publicKredalConnection(connection) });
+  } catch {
+    return json({ error: "Unable to load Kredal connection." }, 503);
   }
-
-  return NextResponse.json(data, {
-    headers: { "cache-control": "no-store" },
-  });
 }
 
 export async function POST(request: NextRequest) {
-  if (!hasAdminSession(request)) {
-    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
-  }
+  const session = request.cookies.get(ADMIN_COOKIE)?.value;
+  if (!session || !hasAdminSession(request)) return json({ error: "Unauthorised" }, 401);
 
   try {
-    requireTestMode();
-
-    const current = await callZayviAwsApi("/payment-connections/kredal");
-
-    if (!current.ok) {
-      throw new Error("Unable to load the Zayvi store connection context.");
+    requireKredalConnectTestMode();
+    const returnUrl = kredalConnectReturnUrl();
+    if (request.headers.get("origin") !== new URL(returnUrl).origin) {
+      return json({ error: "Start the Kredal connection from the configured Zayvi Preview site." }, 403);
     }
 
-    const data = current.data as {
-      storeId?: string;
-      storeName?: string;
-      connection?: {
-        externalConnectionId?: string;
-        status?: string;
-        metadata?: Record<string, unknown>;
-      } | null;
-    };
-
-    if (
-      data.connection?.externalConnectionId &&
-      ["pending", "active"].includes(data.connection.status || "")
-    ) {
-      return NextResponse.json({
-        storeId: data.storeId,
-        storeName: data.storeName,
-        connection: data.connection,
-        reused: true,
-      });
-    }
-
-    if (!data.storeId || !data.storeName) {
-      throw new Error("Zayvi main store is not available.");
-    }
-
-    const kredal = await createKredalStoreConnection({
-      sellerRef: data.storeId,
-      sellerName: data.storeName,
-    });
-
-    if (!kredal.id || !kredal.approve_url) {
-      throw new Error("Kredal did not return an approval URL.");
-    }
-
-    const saved = await callZayviAwsApi("/payment-connections/kredal", {
-      method: "PUT",
-      body: {
-        externalConnectionId: kredal.id,
-        status: kredal.status || "pending",
-        metadata: {
-          approveUrl: kredal.approve_url,
-          mode: "test",
-        },
-      },
-    });
-
-    if (!saved.ok) {
-      throw new Error("Unable to persist the Kredal connection.");
-    }
-
-    return NextResponse.json({
-      ...(saved.data as object),
-      approveUrl: kredal.approve_url,
-      reused: false,
-    });
+    const data = await readKredalConnectionContext();
+    const result = await startKredalApproval(data, session, returnUrl);
+    return json({ storeId: data.storeId, storeName: data.storeName,
+      connection: publicKredalConnection(result.connection), approveUrl: result.approveUrl });
   } catch (error) {
-    console.error("Kredal test connection failed", error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create Kredal test connection.",
-      },
-      { status: 503 }
-    );
+    if (error instanceof KredalApiError && error.code === "return_url_not_registered") {
+      return json({ error: "Register the configured Zayvi Preview origin with Kredal before connecting." }, 422);
+    }
+    return json({ error: "Unable to start Kredal approval. Check the connection and try again." }, 503);
   }
 }
 
 export async function DELETE(request: NextRequest) {
-  if (!hasAdminSession(request)) {
-    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
-  }
+  if (!hasAdminSession(request)) return json({ error: "Unauthorised" }, 401);
 
   try {
-    requireTestMode();
-
-    const current = await callZayviAwsApi("/payment-connections/kredal");
-
-    if (!current.ok) {
-      throw new Error("Unable to load the current Kredal connection.");
-    }
-
-    const data = current.data as {
-      connection?: {
-        externalConnectionId?: string;
-      } | null;
-    };
-
-    const externalConnectionId = data.connection?.externalConnectionId;
-
-    if (!externalConnectionId) {
-      return NextResponse.json({ disconnected: true, existed: false });
-    }
-
-    await disconnectKredalStore(externalConnectionId);
-
-    const saved = await callZayviAwsApi("/payment-connections/kredal", {
-      method: "PUT",
-      body: {
-        externalConnectionId,
-        status: "revoked",
-        metadata: {
-          mode: "test",
-          disconnectedBy: "zayvi-admin",
-        },
-      },
-    });
-
-    if (!saved.ok) {
-      throw new Error("Kredal disconnected but Zayvi could not persist the state.");
-    }
-
-    return NextResponse.json({ disconnected: true, existed: true });
-  } catch (error) {
-    console.error("Kredal test disconnect failed", error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Unable to disconnect Kredal.",
-      },
-      { status: 503 }
-    );
+    requireKredalConnectTestMode();
+    const { connection } = await readKredalConnectionContext();
+    if (!connection) return json({ disconnected: true, existed: false });
+    await disconnectKredalStore(connection.externalConnectionId);
+    await writeKredalConnection({ id: connection.externalConnectionId, status: "revoked" },
+      { mode: "test", disconnectedBy: "zayvi-admin" });
+    return json({ disconnected: true, existed: true });
+  } catch {
+    return json({ error: "Unable to disconnect Kredal." }, 503);
   }
 }

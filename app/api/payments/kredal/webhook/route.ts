@@ -17,6 +17,7 @@ const ALLOWED_EVENTS = new Set([
   "payment.arrival_chosen",
   "transfer.received",
   "connection.approved",
+  "connection.declined",
   "connection.revoked",
 ]);
 

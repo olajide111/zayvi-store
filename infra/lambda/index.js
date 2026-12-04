@@ -9528,7 +9528,7 @@ async function saveKredalConnection(input) {
     throw error;
   }
 
-  if (!["pending", "active", "revoked"].includes(status)) {
+  if (!["pending", "active", "revoked", "declined", "expired"].includes(status)) {
     const error = new Error("Invalid Kredal connection status.");
     error.statusCode = 400;
     throw error;
@@ -9554,6 +9554,24 @@ async function saveKredalConnection(input) {
         const error = new Error("Active main store not found.");
         error.statusCode = 404;
         throw error;
+      }
+
+      if (input?.expected) {
+        const current = await tx.query(
+          `SELECT external_connection_id, status, metadata
+             FROM commerce_payment_connections
+            WHERE tenant_id = $1 AND store_id = $2 AND platform = 'kredal'
+            FOR UPDATE`,
+          [tenantId, store.rows[0].id]
+        );
+        const row = current.rows[0];
+        if (!row || row.external_connection_id !== input.expected.id || row.status !== input.expected.status ||
+            (row.metadata?.connectStateHash ?? null) !== input.expected.connectStateHash ||
+            (row.metadata?.lastKredalSequence ?? null) !== input.expected.lastKredalSequence) {
+          const error = new Error("Kredal connection changed. Refresh before retrying.");
+          error.statusCode = 409;
+          throw error;
+        }
       }
 
       const saved = await tx.query(
@@ -10107,6 +10125,7 @@ async function storeKredalEvent(input) {
     "payment.arrival_chosen",
     "transfer.received",
     "connection.approved",
+    "connection.declined",
     "connection.revoked"
   ]);
 
@@ -10135,8 +10154,7 @@ async function storeKredalEvent(input) {
   }
 
   const isConnectionEvent =
-    eventType === "connection.approved" ||
-    eventType === "connection.revoked";
+    eventType.startsWith("connection.");
 
   const providerObjectId = String(data.id || "").trim() || null;
   const providerReference = isConnectionEvent
@@ -10312,7 +10330,7 @@ async function storeKredalEvent(input) {
         }
 
         const nextStatus =
-          eventType === "connection.approved" ? "active" : "revoked";
+          eventType === "connection.approved" ? "active" : eventType === "connection.declined" ? "declined" : "revoked";
 
         const updated = await tx.query(
           `

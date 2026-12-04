@@ -293,3 +293,9 @@ The refund route sends a stable `Idempotency-Key` derived from the order and req
 Remaining deployed acceptance checks include failed/expired payments, recovery of a deliberately missed event and retrying the same refund request with its original idempotency key. Late paid events after refund and invalid signature rejection also need deployed evidence distinct from local regression checks. Preview test orders must remain blocked from real fulfilment.
 
 Production activation is a separate release: confirm live credentials and connection, a separate endpoint/signing secret, explicit server-side NGN prices and live-mode handling before approving real payment execution. Preserve the Preview secret ARN in future Terraform inputs; review the full infrastructure plan after the scoped webhook activation without applying unrelated changes.
+
+### Seller approval return in Sandbox
+
+Register the exact merchant admin Preview origin with the Sandbox platform account through the Kredal embed-domains endpoint before testing. The origin list is shared with the embedded card form. Preserve the account’s existing registered origins when updating it. Zayvi uses `KREDAL_CONNECT_RETURN_ORIGIN` (defaults to `https://preview.zayvi.store`) and requires the admin to initiate on that origin so the return can use the same admin session.
+
+Apply migration `0033_kredal_connection_outcomes.sql` to Preview before updating the commerce API Lambda and deploying this frontend. The payment ingress already forwards signed Kredal connection events. Test approval, decline, cancellation and resuming the same link, and expiry with a fresh link. Check that an invalid or repeated callback leaves the saved connection alone, and that a signed decline event updates the ledger even if the browser never returns. Record only redacted IDs and outcomes. Zayvi checkout continues to use the address collected on the order.
