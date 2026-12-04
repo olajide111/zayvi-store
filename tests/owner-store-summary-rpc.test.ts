@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { merchantPreviewMenu, parseMerchantPreviewCopy, type MerchantPreviewCopy } from "../lib/merchant-preview-content";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
@@ -149,8 +150,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    assert.deepEqual(await content.read(token),{draft:null,published:null,revision:null});
-   const copy={headline:'Meet Hammy',intro:'Clothes for everyday life.',about:'Made for short trips.',
-    contactEmail:'support@example.test',deliveryAndReturns:'Contact us for return instructions.'};
+   const copy:MerchantPreviewCopy={headline:'Meet Hammy',intro:'Clothes for everyday life.',about:'Made for short trips.',
+    contactEmail:'support@example.test',deliveryAndReturns:'Contact us for return instructions.',
+    menu:['contact','collection','about']};
    const draft=await content.save(token,{copy,revision:null,publish:false});
    assert(!('conflict' in draft));
    assert.deepEqual(draft.draft,copy);
@@ -159,6 +161,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const published=await content.save(token,{copy,revision:draft.revision,publish:true});
    assert(!('conflict' in published));
    assert.deepEqual((await content.read(token)).published,copy);
+   assert.deepEqual(merchantPreviewMenu(published.published,true).map(item=>item.label),['Contact','Shop','About']);
+   assert.deepEqual(merchantPreviewMenu(published.published,false).map(item=>item.label),['Contact','About']);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:[]},true),[]);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:undefined},true).map(item=>item.label),['About','Contact','Delivery and returns']);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['about','about']}),null);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['https://example.test']}),null);
    const fresh=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:published.revision,publish:false});
    assert(!('conflict' in fresh));
    assert.deepEqual(fresh.published,copy);

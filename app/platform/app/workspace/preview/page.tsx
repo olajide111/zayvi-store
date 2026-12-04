@@ -8,6 +8,7 @@ import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
+import { merchantPreviewMenu } from "@/lib/merchant-preview-content";
 import PreviewBag from "./PreviewBag";
 import previewStyles from "./preview-bag.module.css";
 
@@ -63,6 +64,7 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
   const published = content?.published;
+  const menu = merchantPreviewMenu(published, cards.length > 0);
   const sections = [
     ...(published?.about ? [{ id: "merchant-preview-about", title: "About", body: published.about }] : []),
     ...(published?.contactEmail ? [{ id: "merchant-preview-contact", title: "Contact", email: published.contactEmail }] : []),
@@ -80,9 +82,8 @@ export default async function MerchantStorefrontPreview({ searchParams }: { sear
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={cards}
         marketSelector={<MarketSwitcher market={marketCode} settings={settings} previewPath="/platform/app/workspace/preview" compact />}
-        navigation={sections.length > 0 && <nav className={shop.headerActions} aria-label="Store information">
-          {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
-        </nav>}
+        menu={menu}
+        useDefaultMenu={published?.menu === undefined}
         hero={(
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
