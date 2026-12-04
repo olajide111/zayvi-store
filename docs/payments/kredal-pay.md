@@ -15,9 +15,8 @@ Zayvi AWS commerce API
       v
 Kredal Pay API
       |
-      +--> Paystack
-      +--> licensed bank/provider partners
-      +--> future rails
+      +--> simulated card processor in staging
+      +--> live provider to be confirmed by Kredal
 ```
 
 Zayvi owns carts, orders, fulfilment eligibility and customer order state. Kredal owns its hosted payment experience, underlying provider routing, transfer/USSD/card rails, payment status and refund execution.
@@ -160,14 +159,14 @@ Kredal's confirmed platform event envelope contains:
 - `livemode`;
 - `business_id`;
 - `sequence` — monotonically increasing for ordering;
-- `data` — the full payment object at that moment, or the full connection object for connection events.
+- `data` — the full payment object at that moment plus `connection_id` and `seller_ref`, or the full connection object for connection events.
 
 Zayvi persists the envelope and applies events in sequence order. For the same payment or connection, an older sequence is ignored even if delivery arrives later.
 
-Payment events are matched to Zayvi using:
+Payment events are matched to the exact Kredal payment attempt using:
 
-- `data.reference` = Zayvi order number;
 - `data.id` = Kredal payment id;
+- `data.reference` = Zayvi order number;
 - `data.connection_id` = stored Kredal store connection;
 - `data.amount_minor` = exact stored order amount in kobo;
 - `data.currency` = `NGN`.
@@ -192,15 +191,17 @@ Zayvi reconciles primarily from `payment_state`, with `hold_state` for held/pay-
 
 A failed or expired Kredal attempt does not automatically cancel the Zayvi order, because another payment attempt may still be possible. A cancelled payment can cancel the pending Zayvi order.
 
+When no explicit expiry is supplied, a payment with a callback URL expires after 60 minutes. Zayvi Preview sends a two-hour expiry. A verified `payment.expired` leaves the order open. The next attempt reuses the order reference, increments the provider attempt number and records a new payment ID. A return URL with `status=expired` offers retry on an eligible order. The server verifies the actual provider state before opening a new attempt. Signed `test` events receive an acknowledgement without a payment ledger entry.
+
 Refund states are monotonic: a late paid/succeeded event cannot overwrite a partial or full refund.
 
 ### Missed event recovery
 
 Kredal retries webhook delivery, but Zayvi also supports catch-up from:
 
-`GET /v1/kpay/events?after=<last sequence>`
+`GET /v1/kpay/events?after=<last sequence>&limit=100` with the seller connection ID in `Kredal-Account`.
 
-The admin Payments page starts from the highest locally stored sequence and processes returned pages in order. Existing event ids remain idempotent, and stale sequences are ignored.
+The admin Payments page starts from the highest locally stored sequence for that connection and processes returned pages in order using `page.next_after` until `page.has_more` is false. Existing event ids remain idempotent. Request redelivery for an older missed event outside the cursor range.
 
 ### Receive webhooks while Vercel Preview is protected
 

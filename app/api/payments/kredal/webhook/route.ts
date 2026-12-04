@@ -13,6 +13,7 @@ const ALLOWED_EVENTS = new Set([
   "payment.refunded",
   "payment.cancelled",
   "payment.failed",
+  "payment.expired",
   "payment.arrival_chosen",
   "transfer.received",
   "connection.approved",
@@ -51,6 +52,7 @@ export async function POST(request: NextRequest) {
     id?: unknown;
     type?: unknown;
     sequence?: unknown;
+    business_id?: unknown;
     livemode?: unknown;
     data?: unknown;
   };
@@ -72,6 +74,12 @@ export async function POST(request: NextRequest) {
   const eventId = typeof payload.id === "string" ? payload.id.trim() : "";
   const eventType = typeof payload.type === "string" ? payload.type.trim() : "";
   const sequence = payload.sequence;
+  if (eventType === "test") {
+    const data = payload.data as Record<string, unknown> | null | undefined;
+    return payload.livemode === false && payload.business_id === null && data?.object === "test" && data.connection_id == null
+      ? NextResponse.json({ received: true })
+      : NextResponse.json({ error: "Unsupported Kredal test event." }, { status: 400 });
+  }
 
   if (
     !/^evt_[A-Za-z0-9._:-]{1,180}$/.test(eventId) ||

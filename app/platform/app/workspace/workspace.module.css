@@ -1,0 +1,114 @@
+.chrome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  padding: 16px max(16px, calc((100% - 1200px) / 2));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.shell:has([data-merchant-buyer-preview]) .chrome {
+  display: none;
+}
+
+.wordmark {
+  font-size: 1.8rem;
+  line-height: 1;
+  font-weight: 760;
+  letter-spacing: -.085em;
+}
+
+.wordmark span {
+  color: #657a36;
+}
+
+.navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  font-size: .9rem;
+}
+
+.navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+
+.overview {
+  max-width: 1200px;
+}
+
+.heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.heading h1 {
+  margin-top: 9px;
+}
+
+.heading p:last-child {
+  margin-top: 12px;
+}
+
+.accountActions,
+.nextActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.nextStep {
+  margin-top: 28px;
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid #c6d5b5;
+  background: #eaf0dc;
+}
+
+.nextStep h2,
+.tests h2 {
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.nextStep p {
+  max-width: 58ch;
+  margin: 6px 0 15px;
+  color: var(--muted);
+}
+
+.testTools {
+  margin-block: 30px;
+  padding: 18px 0;
+  border-block: 1px solid var(--line);
+}
+
+.testTools summary {
+  cursor: pointer;
+  font-weight: 680;
+  padding-block: 8px;
+}
+
+.tests {
+  margin-top: 14px;
+}
+
+@media (max-width: 600px) {
+  .chrome {
+    gap: 8px 18px;
+  }
+
+  .navigation {
+    column-gap: 14px;
+  }
+
+  .heading {
+    align-items: flex-start;
+  }
+}

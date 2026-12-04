@@ -1,4 +1,6 @@
+import { merchantCollections } from "../lib/merchant-preview-collections";
 import test from 'node:test';
+import { merchantPreviewMenu, parseMerchantPreviewCopy, type MerchantPreviewCopy } from "../lib/merchant-preview-content";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
@@ -119,16 +121,32 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
    }finally{await db.exec('SET ROLE zayvi_app');}
    const requestId = "09e3a663-d96c-410e-860d-b900636ec7ed";
-   const second = {...draft,name:"Linen bag",market:"NG",price:"3500.00"} as const;
+   const second = {...draft,name:"Linen bag",category:"Everyday bags",market:"NG",price:"3500.00"} as const;
    assert.equal(await products.add(token,{requestId,product:second}),true);
    assert.equal(await products.add(token,{requestId,product:{...second,name:"Retry"}}),true);
    const catalogue=await products.list(token);
    assert.deepEqual(catalogue.map(item=>[item.name,item.market,item.isFirst]),[
     ["Travel pouch","GB",true],["Linen bag","NG",false],
    ]);
+   assert.equal(catalogue[1].category,"Everyday bags");
+   const collectionsFor = (market: "GB" | "NG") => merchantCollections(catalogue
+    .filter(product=>product.market===market)
+    .map(product=>({category:product.category??product.industry})));
+   assert.deepEqual(collectionsFor("NG").map(item=>item.name),["Everyday bags"]);
+   assert.equal(collectionsFor("GB").some(item=>item.name==="Everyday bags"),false);
+   const categories = merchantCollections([{category:"Café"}, {category:"Cafe"}, {category:"Café"}, {category:"手工"}]);
+   assert.equal(categories.length,3);
+   assert.equal(new Set(categories.map(item=>item.slug)).size,3);
+   assert(categories.every(item=>/^[a-z0-9-]+$/.test(item.slug)));
    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
    assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
    assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
+   assert.equal((await products.list(token))[1].category,"Everyday bags");
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:" Travel bags "}),true);
+   assert.equal((await products.list(token))[1].category,"Travel bags");
+   await assert.rejects(async()=>products.describe(token,{id:catalogue[1].id,description:"Updated",category:"a".repeat(65)}),OwnerOperationUnavailable);
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:""}),true);
+   assert.equal((await products.list(token))[1].category,undefined);
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
@@ -142,7 +160,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    assert.deepEqual(await content.read(token),{draft:null,published:null,revision:null});
-   const copy={headline:'Meet Hammy',intro:'Clothes for everyday life.'};
+   const copy:MerchantPreviewCopy={headline:'Meet Hammy',intro:'Clothes for everyday life.',about:'Made for short trips.',
+    contactEmail:'support@example.test',deliveryAndReturns:'Contact us for return instructions.',
+    menu:['contact','collection','about']};
    const draft=await content.save(token,{copy,revision:null,publish:false});
    assert(!('conflict' in draft));
    assert.deepEqual(draft.draft,copy);
@@ -151,6 +171,19 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const published=await content.save(token,{copy,revision:draft.revision,publish:true});
    assert(!('conflict' in published));
    assert.deepEqual((await content.read(token)).published,copy);
+   assert.deepEqual(merchantPreviewMenu(published.published,true).map(item=>item.label),['Contact','Shop','About']);
+   assert.deepEqual(merchantPreviewMenu(published.published,false).map(item=>item.label),['Contact','About']);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:[]},true),[]);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:undefined},true).map(item=>item.label),['About','Contact','Delivery and returns']);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['about','about']}),null);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['https://example.test']}),null);
+   const fresh=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:published.revision,publish:false});
+   assert(!('conflict' in fresh));
+   assert.deepEqual(fresh.published,copy);
+   assert.equal(fresh.draft?.about,undefined);
+   const removed=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:fresh.revision,publish:true});
+   assert(!('conflict' in removed));
+   assert.deepEqual((await content.read(token)).published,{headline:copy.headline,intro:copy.intro});
   });
   await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{
