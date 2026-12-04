@@ -39,6 +39,7 @@ test('Square Sandbox checks the real payment attempts table before accepting a r
     contentMigration: 'content',
     marketsMigration: 'markets',
     socialLinksMigration: 'social',
+    interestMigration: 'interest',
     getPool: () => ({ connect: async () => client }),
   });
   const check = vm.runInContext(

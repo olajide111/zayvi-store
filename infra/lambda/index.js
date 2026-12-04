@@ -12,6 +12,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
+const { interestMigration, saveStorefrontInterest, listStorefrontInterest } = require("./storefront-interest");
 const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
@@ -7330,6 +7331,12 @@ const schemaMigrationDefinitions = [
     probe: { type: "column", table: "stores", column: "storefront_social_links" }
   },
   {
+    name: interestMigration,
+    feature: "Storefront interest sign-ups",
+    description: "Email sign-ups for 'tell me when it opens' on the Preview storefront.",
+    probe: { type: "table", table: "commerce_storefront_interest" }
+  },
+  {
     name: "0029_store_setup.sql", feature: "Store setup",
     description: "Account-backed business details and theme appearance preferences.",
     probe: { type: "column", table: "stores", column: "setup_profile" }
@@ -7413,6 +7420,10 @@ function requiredSchemaMigrationsForRoute(routePath) {
 
   if (routePath.endsWith("/storefront-social-links")) {
     return [socialLinksMigration];
+  }
+
+  if (routePath.endsWith("/storefront-interest")) {
+    return [interestMigration];
   }
 
   if (routePath.endsWith("/storefront-market-settings")) {
@@ -12117,6 +12128,23 @@ exports.handler = async (event, context) => {
       return response(200, await queryStoreSetup({ getPool, withTenant }, method === "PUT" ? parseBody(event) : null, method === "PUT"));
     } catch (error) {
       return response(error.statusCode || 503, { error: error.statusCode ? error.message : "Store setup unavailable. Check Preview API and migration 0029." });
+    }
+  }
+
+  if (routePath.endsWith("/storefront-interest") && ["GET", "POST"].includes(method)) {
+    try {
+      if (method === "GET") return response(200, await listStorefrontInterest({ getPool, withTenant }));
+      let input;
+      try {
+        input = parseBody(event);
+      } catch {
+        throw checkoutError("Enter a valid email address and tick the box to be contacted.");
+      }
+      return response(200, await saveStorefrontInterest({ getPool, withTenant }, input));
+    } catch (error) {
+      return response(error.statusCode || 503, {
+        error: error.statusCode ? error.message : "Sign-ups are unavailable. Check Preview API and migration 0034."
+      });
     }
   }
 
