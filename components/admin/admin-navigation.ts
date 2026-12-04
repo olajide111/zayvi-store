@@ -44,6 +44,7 @@ export const adminGroups = [
       { title: "Supplier Performance", href: "/admin/supplier-performance", icon: Activity },
       { title: "Product Discovery", href: "/admin/discovery", icon: ScanSearch },
       { title: "Discovery Ranking", href: "/admin/discovery/ranking", icon: ScanSearch },
+      { title: "Plans and billing", href: "/admin/billing", icon: CreditCard },
       { title: "Sourcing", href: "/admin/sourcing", icon: Boxes },
     ],
   },
