@@ -152,3 +152,9 @@ test('the customer Default Store uses the blue campaign and dark footer while ke
  assert.match(campaign, /Travel Bottle/);
  assert.doesNotMatch(campaign, /Sportswear|Footwear/);
 });
+test('the Default Store basket explains why checkout is off and links the note to the disabled button',()=>{
+ const source=readFileSync('components/pilots/DefaultStoreShop.tsx','utf8');
+ assert.match(source,/Payment is not open yet, so nothing is charged and no order is placed from this demo\./);
+ assert.match(source,/aria-describedby="default-store-checkout-note">Checkout not open yet</);
+ assert.doesNotMatch(source,/Checkout unavailable in preview/);
+});
