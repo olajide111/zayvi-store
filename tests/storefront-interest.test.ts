@@ -41,6 +41,7 @@ test("the public route is closed in production, same-origin, validates, and forw
 test("the admin list requires an admin session", () => {
   const source = readFileSync("app/api/admin/storefront-interest/route.ts", "utf8");
   assert.match(source, /hasAdminSession\(request\)/);
+  assert.match(source, /format\.?\)? === "csv"|get\("format"\) === "csv"/);
 });
 
 test("the migration is tenant isolated, append only and the Lambda requires it", () => {

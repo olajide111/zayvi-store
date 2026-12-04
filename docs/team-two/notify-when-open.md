@@ -16,8 +16,10 @@ Rows are private to the tenant (row level security) and append only (no update o
 
 ## How the owner sees sign-ups
 
-`GET /api/admin/storefront-interest` (admin login required) returns totals per market and the latest
-500. There is no admin page yet.
+Admin page **Insights > Opening-day sign-ups** (`/admin/storefront-interest`): totals per market, the
+latest 500 (cards on a phone, a table on a larger screen) and a "Download as spreadsheet (CSV)" button.
+Read-only. The CSV neutralises spreadsheet formulas. The same data is at
+`GET /api/admin/storefront-interest` (admin login required; add `?format=csv` for the file).
 
 ## Deploy order (Team One, owner signs off first)
 
