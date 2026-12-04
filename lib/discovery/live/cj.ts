@@ -170,7 +170,14 @@ export function buildSearchQuery(params: CjSearchParams): string {
   query.set("page", String(Math.min(1000, Math.max(1, Math.trunc(params.page ?? 1)))));
   query.set("size", String(Math.min(CJ_MAX_PAGE_SIZE, Math.max(1, Math.trunc(params.size ?? 20)))));
   const country = (params.countryCode ?? "").trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(country)) query.set("countryCode", country);
+  if (/^[A-Z]{2}$/.test(country)) {
+    query.set("countryCode", country);
+    // CJ documents isWarehouse as "global warehouse search". Stock held in a country
+    // is a global-warehouse feature, so ask for both. Not confirmed against live CJ
+    // data yet: if a stocked-in-country search still returns nothing, see
+    // docs/team-two/source-connections.md.
+    query.set("isWarehouse", "true");
+  }
   if (params.trendingOnly) query.set("productFlag", "0");
   query.append("features", "enable_category");
   query.append("features", "enable_description");

@@ -189,7 +189,12 @@ export default function SourceConnectionsView() {
       if (!response.ok) throw new Error(payload?.error || "CJ Dropshipping request failed.");
       if (mode === "preview") {
         setPreview(payload as PreviewResponse);
-        setNotice(`${(payload as PreviewResponse).items.length} product(s) found. Nothing has been saved yet.`);
+        const found = (payload as PreviewResponse).items.length;
+        setNotice(
+          found === 0 && stockedInMarket
+            ? `0 products found. CJ may hold little or nothing in ${market === "NG" ? "Nigeria" : "the UK"} for these words. Try broader words, or untick the in-stock box. Nothing has been saved yet.`
+            : `${found} product(s) found. Nothing has been saved yet.`,
+        );
       } else {
         const result = payload?.result ?? {};
         setNotice(`Sent to the review queue: ${result.acceptedCount ?? 0} accepted, ${result.rejectedCount ?? 0} rejected. Nothing is published.`);

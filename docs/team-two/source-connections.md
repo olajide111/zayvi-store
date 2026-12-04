@@ -52,6 +52,10 @@ Marketplace data and supplier data have terms. Before storing or reusing any of 
 - **Backend rules it relies on:** supplier must be verified and active, currency must match the supplier's market, same payload twice is detected by checksum.
 - **No new migration, Lambda or AWS change.** The page works on Preview as soon as the key and a verified supplier exist.
 
+## "Only products CJ holds in stock in the UK"
+
+This ticks CJ's `countryCode=GB` together with `isWarehouse=true` (CJ's "global warehouse search"). On 4 Dec 2026 the first version sent only `countryCode`, and searches for "bottle" and "travel bottle" returned 0 with the box ticked (479 without it). The `isWarehouse` flag is our best reading of CJ's docs, not confirmed against live data. If it still returns 0 for common words, untick the box, tell Team Two, and check CJ's warehouse list endpoint for the right country code.
+
 ## Not built yet
 - Demand data (eBay, Amazon, Google trends or own sales per product) so scores can be complete.
 - Per-market cost settings (shipping, payment fee rate, saved exchange rate) feeding the ranking margin.
