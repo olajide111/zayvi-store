@@ -137,7 +137,6 @@ export default function SourceConnectionsView() {
   const [supplierId, setSupplierId] = useState("");
   const [keyword, setKeyword] = useState("");
   const [usdRate, setUsdRate] = useState("");
-  const [stockedInMarket, setStockedInMarket] = useState(false);
   const [trendingOnly, setTrendingOnly] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -214,7 +213,7 @@ export default function SourceConnectionsView() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, keyword, market, usdRate: Number(usdRate), supplierId, stockedInMarket, trendingOnly, page: 1, size: 20 }),
+        body: JSON.stringify({ mode, keyword, market, usdRate: Number(usdRate), supplierId, stockedInMarket: false, trendingOnly, page: 1, size: 20 }),
       });
       if (response.status === 401) {
         window.location.href = "/admin";
@@ -226,8 +225,8 @@ export default function SourceConnectionsView() {
         setPreview(payload as PreviewResponse);
         const found = (payload as PreviewResponse).items.length;
         setNotice(
-          found === 0 && stockedInMarket
-            ? `0 products found. CJ may hold little or nothing in ${market === "NG" ? "Nigeria" : "the UK"} for these words. Try broader words, or untick the in-stock box. Nothing has been saved yet.`
+          found === 0
+            ? "0 products found. Try broader words. Nothing has been saved yet."
             : `${found} product(s) found. Nothing has been saved yet.`,
         );
       } else {
@@ -303,7 +302,7 @@ export default function SourceConnectionsView() {
             </div>
             <div className="flex flex-col gap-2 sm:col-span-2">
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={trendingOnly} onChange={(event) => { setTrendingOnly(event.target.checked); setPreview(null); }} /> Only products CJ marks as trending</label>
-              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stockedInMarket} onChange={(event) => { setStockedInMarket(event.target.checked); setPreview(null); }} /> Only products CJ holds in stock in {market === "NG" ? "Nigeria" : "the UK"}</label>
+              <p className="text-sm text-[#52635b]">CJ cannot filter by {market === "NG" ? "Nigerian" : "UK"} stock through its search (tested 4 Dec 2026), so results may ship from China. Check delivery time on CJ before you approve a product.</p>
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <button type="submit" className={adminAction} disabled={!canPreview}>{busy ? "Working..." : "Preview from CJ"}</button>
