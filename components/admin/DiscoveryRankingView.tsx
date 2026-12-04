@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 import type { AdminRankingResponse, RankedItem } from "@/lib/discovery/admin-ranking";
@@ -149,12 +150,15 @@ export default function DiscoveryRankingView({
   onMarketChange,
   loading = false,
   error = "",
+  settingsPanel,
 }: {
   data: AdminRankingResponse | null;
   market: RankingMarketFilter;
   onMarketChange?: (market: RankingMarketFilter) => void;
   loading?: boolean;
   error?: string;
+  /** Optional cost settings form, shown above the ranked list. */
+  settingsPanel?: ReactNode;
 }) {
   const items = data?.items ?? [];
   return (
@@ -181,6 +185,8 @@ export default function DiscoveryRankingView({
             , where the existing approve and reject steps stay unchanged.
           </p>
         </section>
+
+        {settingsPanel}
 
         <section aria-labelledby="ranking-table-heading" className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

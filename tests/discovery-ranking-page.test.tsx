@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
+import CostSettingsPanel from '../components/admin/CostSettingsPanel';
 import DiscoveryRankingView from '../components/admin/DiscoveryRankingView';
 import DiscoveryRankingPage from '../app/admin/discovery/ranking/page';
 import ProductDiscoveryPage from '../app/admin/discovery/page';
@@ -88,4 +89,33 @@ test('ranking route returns 401 without a valid admin session and checks auth be
     if (saved.secret === undefined) delete process.env.ZAYVI_UPLOAD_SECRET; else process.env.ZAYVI_UPLOAD_SECRET = saved.secret;
     if (saved.password === undefined) delete process.env.ZAYVI_ADMIN_PASSWORD; else process.env.ZAYVI_ADMIN_PASSWORD = saved.password;
   }
+});
+
+test('ranking route accepts cost settings in the URL: login first, then bad settings are refused before any AWS call', async () => {
+  const url = 'https://zayvi.store/api/admin/discovery/ranking';
+  const settings = (value: unknown) => '?costSettings=' + encodeURIComponent(typeof value === 'string' ? value : JSON.stringify(value));
+  const none = await rankingRoute(new NextRequest(url + settings({GB: {priceMultiplier: 2}})));
+  assert.equal(none.status, 401);
+  const saved = {secret: process.env.ZAYVI_UPLOAD_SECRET, password: process.env.ZAYVI_ADMIN_PASSWORD};
+  process.env.ZAYVI_UPLOAD_SECRET = 'test-only-secret';
+  process.env.ZAYVI_ADMIN_PASSWORD = 'test-only-password';
+  try {
+    const headers = {cookie: `${ADMIN_COOKIE}=${createAdminSession()}`};
+    const incomplete = await rankingRoute(new NextRequest(url + settings({GB: {priceMultiplier: 2}}), {headers}));
+    assert.equal(incomplete.status, 400);
+    assert.match((await incomplete.json()).error, /required/);
+    const notJson = await rankingRoute(new NextRequest(url + settings('nope'), {headers}));
+    assert.equal(notJson.status, 400);
+  } finally {
+    if (saved.secret === undefined) delete process.env.ZAYVI_UPLOAD_SECRET; else process.env.ZAYVI_UPLOAD_SECRET = saved.secret;
+    if (saved.password === undefined) delete process.env.ZAYVI_ADMIN_PASSWORD; else process.env.ZAYVI_ADMIN_PASSWORD = saved.password;
+  }
+});
+
+test('cost settings panel renders both markets with labelled fields and says where it saves', () => {
+  const html = renderToStaticMarkup(<CostSettingsPanel saved={{}} onSave={() => {}} />);
+  assert.match(html, /Cost settings \(for the margin score\)/);
+  for (const id of ['cost-GB-priceMultiplier', 'cost-NG-paymentFeePercent', 'cost-GB-usdRate']) assert.ok(html.includes(`for="${id}"`) && html.includes(`id="${id}"`), id);
+  assert.match(html, /stay in this browser; nothing is saved on the server/);
+  assert.match(html, /VAT, customs duty, marketing and returns are not included/);
 });
