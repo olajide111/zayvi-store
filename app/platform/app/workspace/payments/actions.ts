@@ -109,6 +109,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
           callbackUrl: callback.href,
           metadata: { mode: "test", zayvi_merchant_test_reference: order.reference },
           expiresInHours: 2,
+          preferredMethod: "card",
         });
         const payment = acceptKredalTestPayment(order, provider, true);
         if (!payment) throw new Error("Kredal did not return a valid checkout.");
