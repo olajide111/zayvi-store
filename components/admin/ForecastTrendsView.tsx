@@ -132,11 +132,11 @@ function NumbersTable({ series, id }: { series: MetricSeries; id: string }) {
         Show the numbers week by week
       </summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm" aria-describedby={`${id}-table-note`}>
+        <table className="block w-full border-collapse text-left text-sm sm:table" aria-describedby={`${id}-table-note`}>
           <caption id={`${id}-table-note`} className="mb-1 text-left text-xs text-[#52635b]">
             {series.label}. Weeks start on Monday (UTC). Estimated weeks are marked &ldquo;Estimate&rdquo;.
           </caption>
-          <thead>
+          <thead className="sr-only sm:not-sr-only">
             <tr className="border-b border-gray-200 text-xs text-[#52635b]">
               <th scope="col" className="py-1 pr-3">Week starting</th>
               <th scope="col" className="py-1 pr-3">Type</th>
@@ -144,21 +144,21 @@ function NumbersTable({ series, id }: { series: MetricSeries; id: string }) {
               <th scope="col" className="py-1">Likely range (80%)</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {series.history.map((point) => (
-              <tr key={point.weekStart} className="border-b border-gray-100">
-                <th scope="row" className="py-1 pr-3 font-medium">{formatWeek(point.weekStart)}</th>
-                <td className="py-1 pr-3">Actual</td>
-                <td className="py-1 pr-3 tabular-nums">{formatValue(point.value, series.unit)}</td>
-                <td className="py-1">Not applicable</td>
+              <tr key={point.weekStart} className="mb-3 block rounded-lg border border-gray-200 p-3 sm:mb-0 sm:table-row sm:rounded-none sm:border-0 sm:border-b sm:border-gray-100 sm:p-0">
+                <th scope="row" className="block pb-1 font-medium sm:table-cell sm:py-1 sm:pr-3">{formatWeek(point.weekStart)}</th>
+                <td data-label="Type" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden sm:pr-3">Actual</td>
+                <td data-label="Value" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden sm:pr-3 tabular-nums">{formatValue(point.value, series.unit)}</td>
+                <td data-label="Likely range (80%)" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden">Not applicable</td>
               </tr>
             ))}
             {forecast.map((point) => (
-              <tr key={point.weekStart} className="border-b border-gray-100">
-                <th scope="row" className="py-1 pr-3 font-medium">{formatWeek(point.weekStart)}</th>
-                <td className="py-1 pr-3">Estimate</td>
-                <td className="py-1 pr-3 tabular-nums">{formatValue(point.mean, series.unit, true)}</td>
-                <td className="py-1 tabular-nums">
+              <tr key={point.weekStart} className="mb-3 block rounded-lg border border-gray-200 p-3 sm:mb-0 sm:table-row sm:rounded-none sm:border-0 sm:border-b sm:border-gray-100 sm:p-0">
+                <th scope="row" className="block pb-1 font-medium sm:table-cell sm:py-1 sm:pr-3">{formatWeek(point.weekStart)}</th>
+                <td data-label="Type" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden sm:pr-3">Estimate</td>
+                <td data-label="Value" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden sm:pr-3 tabular-nums">{formatValue(point.mean, series.unit, true)}</td>
+                <td data-label="Likely range (80%)" className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-1 sm:text-left sm:before:hidden tabular-nums">
                   {formatValue(point.lower80, series.unit, true)} to {formatValue(point.upper80, series.unit, true)}
                 </td>
               </tr>

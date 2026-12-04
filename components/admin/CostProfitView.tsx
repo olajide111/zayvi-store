@@ -154,9 +154,9 @@ export default function CostProfitView({ initial = EMPTY_PROFIT_INPUT }: { initi
             provider&apos;s own pricing page or invoice.
           </p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+            <table className="block w-full border-collapse text-left text-sm sm:table sm:min-w-[640px]">
               <caption className="sr-only">Monthly running cost template with the price still needed for each service</caption>
-              <thead>
+              <thead className="sr-only sm:not-sr-only">
                 <tr className="border-b border-gray-200 text-xs text-[#52635b]">
                   <th scope="col" className="py-2 pr-3">Service</th>
                   <th scope="col" className="py-2 pr-3">Kind</th>
@@ -166,15 +166,15 @@ export default function CostProfitView({ initial = EMPTY_PROFIT_INPUT }: { initi
                   <th scope="col" className="py-2">Price per extra unit</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block sm:table-row-group">
                 {template.services.map((s) => (
-                  <tr key={s.id} className="border-b border-gray-100 align-top">
-                    <th scope="row" className="py-2 pr-3 font-medium">{s.label}</th>
-                    <td className="py-2 pr-3">{s.category.replaceAll("_", " ")}</td>
-                    <td className="py-2 pr-3">{s.billingCurrency}</td>
-                    <td className="py-2 pr-3">{s.scope === "shared" ? "Both markets (shared)" : MARKET_NAMES[s.scope]}</td>
-                    <td className="py-2 pr-3">{needed(s.fixedMonthly, String(s.fixedMonthly))}</td>
-                    <td className="py-2">{s.unitLabel ? `${needed(s.unitPrice, String(s.unitPrice))} per ${s.unitLabel.replace(/s$/, "")}` : "Not used"}</td>
+                  <tr key={s.id} className="mb-3 block rounded-lg border border-gray-200 p-3 sm:mb-0 sm:table-row sm:rounded-none sm:border-0 sm:border-b sm:border-gray-100 sm:p-0 align-top">
+                    <th scope="row" className="block pb-2 font-medium sm:table-cell sm:py-2 sm:pr-3">{s.label}</th>
+                    <td className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden sm:pr-3" data-label="Kind">{s.category.replaceAll("_", " ")}</td>
+                    <td className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden sm:pr-3" data-label="Billed in">{s.billingCurrency}</td>
+                    <td className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden sm:pr-3" data-label="Applies to">{s.scope === "shared" ? "Both markets (shared)" : MARKET_NAMES[s.scope]}</td>
+                    <td className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden sm:pr-3" data-label="Monthly price">{needed(s.fixedMonthly, String(s.fixedMonthly))}</td>
+                    <td className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden" data-label="Price per extra unit">{s.unitLabel ? `${needed(s.unitPrice, String(s.unitPrice))} per ${s.unitLabel.replace(/s$/, "")}` : "Not used"}</td>
                   </tr>
                 ))}
               </tbody>

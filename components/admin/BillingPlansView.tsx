@@ -113,9 +113,9 @@ export default function BillingPlansView({
             <section aria-labelledby="billing-compare" className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
               <h2 id="billing-compare" className="text-base font-semibold">What each plan allows</h2>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <table className="block w-full border-collapse text-left text-sm sm:table sm:min-w-[640px]">
                   <caption className="sr-only">Comparison of what each seller plan allows</caption>
-                  <thead>
+                  <thead className="sr-only sm:not-sr-only">
                     <tr className="border-b border-gray-200 text-xs text-[#52635b]">
                       <th scope="col" className="py-2 pr-3">Feature</th>
                       {data.plans.map((plan) => (
@@ -123,15 +123,15 @@ export default function BillingPlansView({
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="block sm:table-row-group">
                     {ROWS.map((row) => (
-                      <tr key={row.label} className="border-b border-gray-100 align-top">
-                        <th scope="row" className="py-2 pr-3 font-medium">
+                      <tr key={row.label} className="mb-3 block rounded-lg border border-gray-200 p-3 sm:mb-0 sm:table-row sm:rounded-none sm:border-0 sm:border-b sm:border-gray-100 sm:p-0 align-top">
+                        <th scope="row" className="block pb-2 font-medium sm:table-cell sm:py-2 sm:pr-3">
                           {row.label}
                           {row.explain && <span className="block text-xs font-normal text-[#52635b]">{row.explain}</span>}
                         </th>
                         {data.plans.map((plan) => (
-                          <td key={plan.id} className="py-2 pr-3">{row.value(plan)}</td>
+                          <td key={plan.id} data-label={plan.name} className="flex justify-between gap-4 py-1 text-right before:text-left before:font-medium before:text-[#52635b] before:content-[attr(data-label)] sm:table-cell sm:py-2 sm:text-left sm:before:hidden sm:pr-3">{row.value(plan)}</td>
                         ))}
                       </tr>
                     ))}
