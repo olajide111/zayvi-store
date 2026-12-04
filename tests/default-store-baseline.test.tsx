@@ -158,3 +158,10 @@ test('the Default Store basket explains why checkout is off and links the note t
  assert.match(source,/aria-describedby="default-store-checkout-note">Checkout not open yet</);
  assert.doesNotMatch(source,/Checkout unavailable in preview/);
 });
+test('Default Store keeps tap targets and placeholder contrast fixes',()=>{
+ const css=readFileSync('components/pilots/default-store-shop.module.css','utf8');
+ assert.match(css,/\.placeholder \{ color: #5b616d; \}/);
+ assert.match(css,/\.header > a:nth-child\(2\) \{[^}]*min-height: 44px/);
+ assert.match(css,/\.departments a \{ min-width: 32px/);
+ assert.match(readFileSync('components/pilots/DefaultStoreShop.tsx','utf8'),/className=\{s\.back\} href=\{href\('collection'\)\}>Back to the collection/);
+});
