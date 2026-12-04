@@ -9,13 +9,14 @@ import styles from "./preview-bag.module.css";
 
 export const collectionId = "merchant-preview-collection";
 
-export default function PreviewBag({ children, cards, hero, storeName, marketLabel, navigation, marketSelector }: {
+export default function PreviewBag({ children, cards, hero, storeName, marketLabel, menu, useDefaultMenu, marketSelector }: {
   children: ReactNode;
   cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
   marketLabel?: string;
-  navigation?: ReactNode;
+  menu: ReadonlyArray<{ anchor: string; label: string }>;
+  useDefaultMenu: boolean;
   marketSelector?: ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -28,10 +29,12 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
   return (
     <>
       <DefaultStoreMasthead home="#merchant-preview-top" brand={[storeName, "Store"]}
-        shop={<div className={styles.storeNavigation}>
-          <Link href={`#${collectionId}`} onClick={() => setCategory("")}>Shop all</Link>
-          {navigation}
-        </div>}
+        shop={(useDefaultMenu || menu.length > 0) && <nav className={styles.storeNavigation} aria-label="Store menu">
+          {useDefaultMenu && <Link href={`#${collectionId}`} onClick={() => setCategory("")}>Shop all</Link>}
+          {menu.map(item => item.anchor === collectionId
+            ? <Link key={item.anchor} href={`#${item.anchor}`} onClick={() => setCategory("")}>{item.label}</Link>
+            : <a key={item.anchor} href={`#${item.anchor}`}>{item.label}</a>)}
+        </nav>}
         marketSelector={marketSelector}
         bagCount={selected ? 1 : 0} onBag={() => bag.current?.showModal()} />
       {hero}
