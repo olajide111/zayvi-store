@@ -51,6 +51,8 @@ Highest priority first. Items marked (A) need AWS, an account or a database chan
 14. **Lint.** Several hundred existing lint problems in files Team Two did not touch (324 when last counted); lint is not part of CI.
 15. **Default Store faint labels.** `AGENTS.md` says the baseline must not change without the owner's explicit request. Two labels sit at about 4.2:1 contrast. Only change them if the owner says so.
 16. **Muse theme.** Keep the shopper note, or remove the numbered markers from real stores.
+17. **Refund route conflict (#182 vs #185).** Both rewrite the Kredal test refund route and Lambda. Merge one first, rebase the other, and keep the stricter rules (no browser-set amount; refuse a return that already has a refund reference).
+18. **Refund cap.** Before real money moves, check on our side that total refunds never exceed the amount paid; today only Kredal enforces it.
 
 ## 4. What Team Two will do next
 
