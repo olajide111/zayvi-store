@@ -14,6 +14,18 @@ export type KredalConnection = {
   approve_url?: string;
 };
 
+type KredalPaymentMethod = "card" | "transfer" | "ussd" | "nqr";
+
+export class KredalApiError extends Error {
+  declare readonly detail: string | null;
+
+  constructor(readonly status: number, readonly code: string | null, detail: string | null) {
+    super("Kredal Pay could not complete the request.");
+    this.name = "KredalApiError";
+    Object.defineProperty(this, "detail", { value: detail });
+  }
+}
+
 export type KredalPayment = {
   id?: string;
   reference?: string;
@@ -22,8 +34,15 @@ export type KredalPayment = {
   order_status?: string;
   hold_state?: string | null;
   refunded_minor?: number;
+  idempotent_replay?: boolean;
   refunds?: Array<Record<string, unknown>>;
   checkout_url?: string;
+  card_form_url?: string;
+  attempt?: number;
+  previous_attempt_id?: string | null;
+  expires_at?: string | null;
+  preferred_method?: KredalPaymentMethod;
+  metadata?: Record<string, unknown>;
   amount_minor?: number;
   currency?: string;
 };
@@ -85,11 +104,11 @@ async function kredalRequest<T>(
   }
 
   if (!response.ok) {
-    console.error("Kredal Pay request failed", {
-      path,
-      status: response.status,
-    });
-    throw new Error("Kredal Pay could not complete the request.");
+    const error = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+    const code = typeof error.code === "string" && /^[a-z0-9_]{1,80}$/.test(error.code) ? error.code : null;
+    const detail = typeof error.detail === "string" ? error.detail.slice(0, 500) : null;
+    console.error("Kredal Pay request failed", { status: response.status, code });
+    throw new KredalApiError(response.status, code, detail);
   }
 
   return payload as T;
@@ -145,6 +164,7 @@ export function createKredalPayment(input: {
   callbackUrl?: string;
   metadata?: Record<string, unknown>;
   expiresInHours?: number;
+  preferredMethod?: KredalPaymentMethod;
 }) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) {
     throw new Error("Kredal amount must be a positive integer in kobo.");
@@ -169,6 +189,7 @@ export function createKredalPayment(input: {
       callback_url: input.callbackUrl,
       metadata: input.metadata,
       expires_in_hours: input.expiresInHours,
+      preferred_method: input.preferredMethod,
     },
   });
 }
@@ -237,16 +258,15 @@ export type KredalEventEnvelope = {
 
 export type KredalEventPage = {
   data?: KredalEventEnvelope[];
-  events?: KredalEventEnvelope[];
   has_more?: boolean;
   next_after?: number | string | null;
 };
 
-export function listKredalEvents(after?: number | string) {
-  const query =
-    after === undefined || after === null || String(after) === ""
-      ? ""
-      : "?after=" + encodeURIComponent(String(after));
-
-  return kredalRequest<KredalEventPage>("/v1/kpay/events" + query);
+export function listKredalEvents(connectionId: string, after?: number) {
+  if (!/^kc_[A-Za-z0-9._:-]{1,180}$/.test(connectionId)) {
+    throw new Error("A valid Kredal connection is required.");
+  }
+  const query = new URLSearchParams({ limit: "100" });
+  if (after !== undefined) query.set("after", String(after));
+  return kredalRequest<KredalEventPage>("/v1/kpay/events?" + query, { connectionId });
 }

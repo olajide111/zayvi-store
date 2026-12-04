@@ -127,6 +127,8 @@ test("guest Kredal return distinguishes a resumable order from a cancelled or pa
   assert.equal(readGuestPaymentStatus(order, "ZV-2"), null);
   assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "unknown" }, "ZV-1"), null);
   assert.equal(readGuestPaymentStatus(order, "ZV-1")?.canOpenCheckout, true);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "failed" }, "ZV-1")?.canOpenCheckout, true);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "failed", orderStatus: "cancelled" }, "ZV-1")?.canOpenCheckout, false);
   assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "paid" }, "ZV-1")?.canOpenCheckout, false);
   assert.equal(readGuestPaymentStatus({ ...order, orderStatus: "cancelled" }, "ZV-1")?.status, "cancelled");
   assert.equal(guestPaymentPollDelay(true, 7, true), 3000);
