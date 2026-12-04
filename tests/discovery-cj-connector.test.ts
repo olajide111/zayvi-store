@@ -175,7 +175,7 @@ test('warehouse check tries each way of asking, reports counts, and never leaks 
   assert.ok(result.variants.find((v) => v.label.includes('control'))?.error, 'a failing variant is reported, not thrown');
   assert.ok(urls.every((u) => !u.includes(KEY) && !u.includes('TOKEN-SECRET')), 'no key or token in any URL');
   assert.doesNotMatch(JSON.stringify(result), new RegExp(`${KEY}|TOKEN-SECRET`), 'no key or token in the result');
-  const words = urls.filter((u) => u.includes('/product/listV2')).map((u) => new URL(u).searchParams.get('keyword'));
+  const words = urls.filter((u) => u.includes('/product/listV2')).map((u) => new URL(u).searchParams.get('keyWord'));
   for (const word of BREADTH_WORDS) assert.ok(words.includes(word), `the UK filter is also tried with "${word}"`);
   assert.ok(urls.filter((u) => u.includes('/product/listV2')).every((u) => new URL(u).searchParams.get('size') === '5'), 'small samples only');
 });
