@@ -237,3 +237,8 @@
 .artCaption { border-radius: 5px; }
 
 .merchantCheckout { width: min(100%, 640px); margin: 24px auto 0; }
+
+.shell:has([data-merchant-workspace]) > .header,
+.shell:has([data-merchant-workspace]) > .footer {
+  display: none;
+}
