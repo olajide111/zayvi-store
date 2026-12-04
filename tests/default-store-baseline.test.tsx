@@ -22,20 +22,14 @@ import StoreThemePicker from '../components/themes/StoreThemePicker';
 const product=DEFAULT_STORE_SAMPLE_PRODUCTS[0];
 const line={productId:product.id,size:product.sizes[0],colour:product.colours[0],qty:1};
 
-test('Default Store shares the shop masthead and shows available departments', () => {
+test('the connected storefront masthead leaves category filters to the collection', () => {
  const noop = () => {};
- const renderHeader = (categories: string[]) => renderToStaticMarkup(<Header defaultDesign
-  market="NG" categories={categories} cartCount={1} scrolled={false}
+ const markup = renderToStaticMarkup(<Header defaultDesign
+  market="NG" categories={['Travel', 'Home']} cartCount={1} scrolled={false}
   onCartOpen={noop} onSearch={noop} onShopAll={noop} onBestSellers={noop} onCategory={noop}/>);
- const single = renderHeader(['Travel']);
- assert.match(single, /Travel/);
- assert.doesNotMatch(single, /Featured/);
- assert.match(single, /aria-label="Basket, 1 item"/);
- assert.match(single, /aria-label="Shop departments"/);
- const multiple = renderHeader(['Travel', 'Home']);
- assert.match(multiple, /Travel/);
- assert.match(multiple, /Home/);
- assert.match(multiple, /aria-label="Shop departments"/);
+ assert.match(markup, /aria-label="Basket, 1 item"/);
+ assert.match(markup, /Shop all/);
+ assert.doesNotMatch(markup, /Travel|>Home<|Shop departments/);
 });
 test('the Default Store shows the country control beside the bag and only offers enabled markets', () => {
  const settings: StorefrontMarketSettings = {enabledMarkets:['GB','NG'], defaultMarket:'GB', showSwitcher:true};
@@ -111,9 +105,13 @@ test('sparse Default Store Preview fills open display slots without adding purch
  assert.doesNotMatch(collection([item], false), /data-preview-placeholder/);
  assert.equal(collection([], true), '');
 
- const hero = renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={[item]} loading={false} onShopAll={noop} />);
+ const hero = renderToStaticMarkup(<DefaultStorefrontHero products={[item]} loading={false} onShopAll={noop} />);
  assert.doesNotMatch(hero, /data-preview-placeholder/);
- assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero onCategory={() => {}} products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
+ const mixedCategories = [item, {...item, id: 'second-product', category: 'Daily'}];
+ const mixedHero = renderToStaticMarkup(<DefaultStorefrontHero products={mixedCategories} loading={false} onShopAll={noop} />);
+ assert.match(mixedHero, /Shop the collection/);
+ assert.doesNotMatch(mixedHero, /Shop by category|>Daily</);
+ assert.doesNotMatch(renderToStaticMarkup(<DefaultStorefrontHero products={moreProducts} loading={false} onShopAll={noop} />), /data-preview-placeholder/);
 });
 
 test('store setup starts at Default Store and preserves a saved choice outside the recommended industry', () => {

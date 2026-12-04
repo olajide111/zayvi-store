@@ -21,7 +21,6 @@ import DefaultStoreQuickShop from "./pilots/DefaultStoreQuickShop";
 import { marketDetails, marketPath, productPath } from "@/lib/storefront-market";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
-import { DEFAULT_STORE_PILOT } from "@/lib/default-store-pilot";
 import DefaultStoreFooter from "./pilots/DefaultStoreFooter";
 import Footer from "@/components/Footer";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
@@ -150,9 +149,6 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   };
 
   const marketCategories = [...new Set(products.map(product => product.category).filter(Boolean))];
-  const departments = defaultDesign
-    ? [...new Set([...DEFAULT_STORE_PILOT.departments, ...marketCategories])]
-    : marketCategories;
   const categories = ["All", ...marketCategories];
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = products.filter((product) => {
@@ -204,8 +200,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       ) : <>
       <Header
         market={marketCode}
-        categories={departments}
-        selectedCategory={cat}
+        categories={defaultDesign ? undefined : marketCategories}
         onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
         bagButtonRef={bagButtonRef}
@@ -222,7 +217,6 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         products={products}
         loading={catalogueLoading}
         onShopAll={() => browseCategory("All")}
-        onCategory={browseCategory}
       /> : <Hero
         products={products}
         loading={catalogueLoading}

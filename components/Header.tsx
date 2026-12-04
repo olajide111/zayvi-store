@@ -11,7 +11,6 @@ import styles from "./default-storefront.module.css";
 type Props = {
   market: ContentMarket;
   categories?:string[];
-  selectedCategory?: string;
   cartCount: number;
   onCartOpen: () => void;
   onSearch: () => void;
@@ -24,7 +23,7 @@ type Props = {
   marketSelector?: ReactNode;
 };
 
-export default function Header({ categories=[], selectedCategory, market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false, bagButtonRef, marketSelector }: Props) {
+export default function Header({ categories=[], market, cartCount, onCartOpen, onSearch, onShopAll, onBestSellers, onCategory, scrolled, defaultDesign = false, bagButtonRef, marketSelector }: Props) {
   const shop = useRef<HTMLDetailsElement>(null);
 
   function select(action: () => void) {
@@ -42,9 +41,6 @@ export default function Header({ categories=[], selectedCategory, market, cartCo
           shop={<button type="button" className={styles.connectedShopAll} onClick={onShopAll}>Shop all</button>}
           search={<button type="button" className={styles.connectedSearch} onClick={onSearch} aria-label="Search products"><Search size={18} aria-hidden="true" /></button>}
         />
-        {categories.length > 0 && <nav className={styles.connectedDepartments} aria-label="Shop departments">
-          {categories.map(category => <button key={category} type="button" aria-pressed={selectedCategory === category} onClick={() => onCategory(category)}>{category}</button>)}
-        </nav>}
       </div>
     );
   }
