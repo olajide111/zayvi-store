@@ -256,3 +256,84 @@ export async function searchCjProducts(
   });
   return parseCjSearchResponse(body);
 }
+
+/**
+ * A one-off check for "Only products CJ holds in stock in the UK". CJ's docs do not
+ * say exactly how to ask for stock held in a country, so this tries several ways with
+ * the same search words and reports how many products each returns. It reads only,
+ * saves nothing, and never returns the key or a token.
+ */
+export type WarehouseVariant = { label: string; query: string; totalRecords: number | null; sample: string | null; error: string | null };
+export type WarehouseCheckResult = {
+  warehouses: Array<{ name: string; countryCode: string }>;
+  warehousesError: string | null;
+  variants: WarehouseVariant[];
+};
+
+export function warehouseVariants(country: string): Array<{ label: string; extra: Record<string, string> }> {
+  return [
+    { label: "No country filter (the search that works)", extra: {} },
+    { label: `countryCode=${country}`, extra: { countryCode: country } },
+    { label: `countryCode=${country} and isWarehouse=true`, extra: { countryCode: country, isWarehouse: "true" } },
+    { label: "isWarehouse=true only", extra: { isWarehouse: "true" } },
+    { label: `countryCode=${country} and verifiedWarehouse=1`, extra: { countryCode: country, verifiedWarehouse: "1" } },
+    { label: `countryCode=${country} and at least 1 in stock`, extra: { countryCode: country, startWarehouseInventory: "1" } },
+    { label: "countryCode=US (a control: CJ is known to list US warehouses)", extra: { countryCode: "US" } },
+  ];
+}
+
+export async function checkCjWarehouseFilter(
+  apiKey: string,
+  params: { keyword: string; country: string },
+  fetchImpl: FetchLike,
+  wait: () => Promise<void> = pauseOneSecond,
+): Promise<WarehouseCheckResult> {
+  const token = await getCjAccessToken(apiKey, fetchImpl);
+  const headers = { "CJ-Access-Token": token };
+  const country = /^[A-Z]{2}$/.test(params.country.toUpperCase()) ? params.country.toUpperCase() : "GB";
+
+  const warehouses: WarehouseCheckResult["warehouses"] = [];
+  let warehousesError: string | null = null;
+  await wait();
+  try {
+    const body = await callCj(fetchImpl, `${CJ_API_BASE}/product/globalWarehouseList`, { method: "GET", headers });
+    const list = Array.isArray(body.data) ? body.data : [];
+    for (const entry of list) {
+      if (!entry || typeof entry !== "object") continue;
+      const row = entry as Record<string, unknown>;
+      const name = typeof row.areaEn === "string" ? row.areaEn : typeof row.nameEn === "string" ? row.nameEn : "";
+      const code = typeof row.countryCode === "string" ? row.countryCode : "";
+      if (name || code) warehouses.push({ name, countryCode: code });
+    }
+  } catch (error) {
+    warehousesError = error instanceof CjError ? error.message : "Could not read the warehouse list.";
+  }
+
+  const variants: WarehouseVariant[] = [];
+  for (const variant of warehouseVariants(country)) {
+    await wait();
+    const query = new URLSearchParams(buildSearchQuery({ keyword: params.keyword, page: 1, size: 5 }));
+    for (const [key, value] of Object.entries(variant.extra)) query.set(key, value);
+    try {
+      const body = await callCj(fetchImpl, `${CJ_API_BASE}/product/listV2?${query.toString()}`, { method: "GET", headers });
+      const result = parseCjSearchResponse(body);
+      const first = result.products[0];
+      variants.push({
+        label: variant.label,
+        query: Object.entries(variant.extra).map(([k, v]) => `${k}=${v}`).join("&") || "(none)",
+        totalRecords: result.totalRecords,
+        sample: first && typeof first.nameEn === "string" ? first.nameEn.slice(0, 80) : null,
+        error: null,
+      });
+    } catch (error) {
+      variants.push({
+        label: variant.label,
+        query: Object.entries(variant.extra).map(([k, v]) => `${k}=${v}`).join("&") || "(none)",
+        totalRecords: null,
+        sample: null,
+        error: error instanceof CjError ? error.message : "CJ could not complete this request.",
+      });
+    }
+  }
+  return { warehouses, warehousesError, variants };
+}

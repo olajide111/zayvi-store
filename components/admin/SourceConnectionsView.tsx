@@ -27,6 +27,14 @@ type PreviewItem = {
   leadTimeDays: number | null;
 };
 
+type WarehouseCheck = {
+  keyword: string;
+  country: string;
+  warehouses: Array<{ name: string; countryCode: string }>;
+  warehousesError: string | null;
+  variants: Array<{ label: string; query: string; totalRecords: number | null; sample: string | null; error: string | null }>;
+};
+
 type PreviewResponse = {
   totalRecords: number;
   currency: string;
@@ -135,6 +143,8 @@ export default function SourceConnectionsView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [check, setCheck] = useState<WarehouseCheck | null>(null);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -169,6 +179,31 @@ export default function SourceConnectionsView() {
   useEffect(() => {
     if (!eligible.some((s) => s.id === supplierId)) setSupplierId(eligible[0]?.id ?? "");
   }, [eligible, supplierId]);
+
+  async function runCheck() {
+    setChecking(true);
+    setError("");
+    setCheck(null);
+    try {
+      const response = await fetch("/api/admin/discovery/connectors/cj/warehouse-check", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ keyword, market }),
+      });
+      if (response.status === 401) {
+        window.location.href = "/admin";
+        return;
+      }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "The CJ check failed.");
+      setCheck(payload as WarehouseCheck);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The CJ check failed.");
+    } finally {
+      setChecking(false);
+    }
+  }
 
   async function run(mode: "preview" | "import") {
     setBusy(true);
@@ -275,6 +310,42 @@ export default function SourceConnectionsView() {
               <button type="button" className={adminPrimaryAction} disabled={!canImport} onClick={() => void run("import")}>Send these to the review queue</button>
             </div>
           </form>
+
+          <div className="mt-3">
+            <button type="button" className={adminAction} disabled={checking || configured !== true} onClick={() => void runCheck()}>
+              {checking ? "Checking with CJ (about 10 seconds)..." : "Check the in-stock filter"}
+            </button>
+            <p className="mt-1 text-xs text-[#52635b]">Tries several ways of asking CJ for {market === "NG" ? "Nigeria" : "UK"} stock with your search words and shows what each returns. Saves nothing.</p>
+          </div>
+
+          {check && (
+            <div className="mt-3 overflow-x-auto rounded-xl border border-[#dbe5dd] bg-white p-3">
+              <p className="text-sm font-semibold text-[#172a21]">Warehouses CJ lists for your account</p>
+              <p className="mt-1 text-sm text-[#52635b]">
+                {check.warehousesError ? check.warehousesError : check.warehouses.length === 0 ? "CJ returned no warehouse list." : check.warehouses.map((w) => `${w.name || "?"} (${w.countryCode || "?"})`).join(", ")}
+              </p>
+              <table className="mt-3 w-full min-w-[560px] border-collapse text-left text-sm">
+                <caption className="sr-only">Results for each way of asking CJ for in-country stock, search words: {check.keyword}</caption>
+                <thead>
+                  <tr className="border-b border-[#dbe5dd] text-xs text-[#52635b]">
+                    <th scope="col" className="py-2 pr-3 font-semibold">Way of asking</th>
+                    <th scope="col" className="py-2 pr-3 font-semibold">Products found</th>
+                    <th scope="col" className="py-2 font-semibold">First product</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {check.variants.map((variant) => (
+                    <tr key={variant.label} className="border-b border-[#eef2ef] align-top">
+                      <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{variant.label}</th>
+                      <td className="py-2 pr-3">{variant.error ? variant.error : variant.totalRecords}</td>
+                      <td className="py-2 text-[#52635b]">{variant.sample ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-[#52635b]">Search words used: &quot;{check.keyword}&quot;. Send a screenshot of this table to Team Two.</p>
+            </div>
+          )}
 
           <div aria-live="polite">
             {error && <p role="alert" className="mt-3 rounded-lg bg-[#fdecec] px-3 py-2 text-sm text-[#8a1f1f]">{error}</p>}
