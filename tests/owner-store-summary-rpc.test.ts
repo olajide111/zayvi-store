@@ -1,3 +1,4 @@
+import { merchantCollections } from "../lib/merchant-preview-collections";
 import test from 'node:test';
 import { merchantPreviewMenu, parseMerchantPreviewCopy, type MerchantPreviewCopy } from "../lib/merchant-preview-content";
 import assert from 'node:assert/strict';
@@ -128,6 +129,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
     ["Travel pouch","GB",true],["Linen bag","NG",false],
    ]);
    assert.equal(catalogue[1].category,"Everyday bags");
+   const collectionsFor = (market: "GB" | "NG") => merchantCollections(catalogue
+    .filter(product=>product.market===market)
+    .map(product=>({category:product.category??product.industry})));
+   assert.deepEqual(collectionsFor("NG").map(item=>item.name),["Everyday bags"]);
+   assert.equal(collectionsFor("GB").some(item=>item.name==="Everyday bags"),false);
+   const categories = merchantCollections([{category:"Café"}, {category:"Cafe"}, {category:"Café"}, {category:"手工"}]);
+   assert.equal(categories.length,3);
+   assert.equal(new Set(categories.map(item=>item.slug)).size,3);
+   assert(categories.every(item=>/^[a-z0-9-]+$/.test(item.slug)));
    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
    assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
    assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
