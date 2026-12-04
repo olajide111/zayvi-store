@@ -1,0 +1,6 @@
+externalProductId,supplierSku,name,brand,gtin,category,currency,unitCost,minimumOrderQuantity,leadTimeDays,stockStatus,externalStockQuantity
+NF-100,LB-500-BLK,"Insulated Lunch Box 500ml - Black",Kitvale,5012345678900,Kitchen,GBP,4.20,10,2,in_stock,120
+NF-101,CB-SET-3,"Bamboo Cutting Board Set (3 pcs)",Oakhurst Ltd,,Kitchen,GBP,6.10,5,3,limited,14
+NF-102,MUG-01,"Enamel Camping Mug",Fieldline,,Outdoor,NGN,900,1,4,in_stock,30
+NF-103,BM-01,"Silicone Baking Mat",,601234567897,Kitchen,GBP,1.80,20,,unknown,
+NF-104,XX-01,"Broken Row",,,Kitchen,GBP,not-a-number,1,2,in_stock,5

@@ -552,6 +552,7 @@ export default function ProductDiscoveryPage() {
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Insights" title="Product discovery" description="Import and review supplier products before adding them to the catalogue.">
+        <Link href="/admin/discovery/ranking" prefetch={false} className={adminAction}>Ranked view</Link>
         <Link href="/admin/products" prefetch={false} className={adminAction}>Catalogue</Link>
       </AdminPageHeading>
 
