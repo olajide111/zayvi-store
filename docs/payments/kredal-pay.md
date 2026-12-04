@@ -127,6 +127,15 @@ Zayvi then:
 
 Cancel and refund actions are also server-only and followed by a fresh Kredal lookup before Zayvi changes local state.
 
+### Preview refund balance
+
+Preview refund requests reserve the amount under the order's transaction lock before the provider call. Partial refunds use the saved approved return amount. The payment action for an order refunds the verified remaining balance. Requests that exceed this balance are rejected. A second request cannot submit while a previous refund has an unresolved reservation.
+
+A provider timeout or ambiguous result leaves the reservation in place. Open the same refund request again to check the provider's evidence without sending a second refund. If the provider cannot prove the reserved refund, reconciliation is required before making another refund on that payment. The reservation and confirmation are recorded in the operations audit for the payment attempt.
+
+Deploy the Preview API Lambda with the reservation endpoint before deploying the frontend. This uses the existing operations audit schema. The route remains disabled in production.
+
+
 ### Signed webhook ledger
 
 `POST /api/payments/kredal/webhook`:
