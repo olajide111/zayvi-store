@@ -1,7 +1,7 @@
 # Billing, plans and permissions core (Team Two package: `billing`)
 
 **Status:** Tested building blocks only. Nothing here charges anyone, talks to a payment provider, changes a database or is called by a live page yet.
-**Code:** `lib/billing/` · **Tests:** `tests/billing-entitlements.test.ts`, `tests/billing-lifecycle.test.ts`, `tests/billing-webhooks.test.ts` (they run in `npm run test:store-access`).
+**Code:** `lib/billing/` (on/off switch: `lib/billing/gate.ts`, see `docs/team-two/billing-hooks.md`) · **Tests:** `tests/billing-entitlements.test.ts`, `tests/billing-lifecycle.test.ts`, `tests/billing-webhooks.test.ts` (they run in `npm run test:store-access`).
 
 ## 1. What this is, in plain language
 
