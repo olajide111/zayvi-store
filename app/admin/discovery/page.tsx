@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type Supplier = {
   id: string;
@@ -228,6 +229,7 @@ export default function ProductDiscoveryPage() {
   const [workingId, setWorkingId] = useState("");
   const [imageEvidence, setImageEvidence] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
   const [batches, setBatches] = useState<FeedBatch[]>([]);
 
@@ -415,9 +417,11 @@ export default function ProductDiscoveryPage() {
     let confirmDuplicateReview = false;
 
     if (candidate.potentialDuplicate) {
-      const confirmed = window.confirm(
-        `Potential duplicate detected: ${candidate.potentialDuplicate.productName} (${candidate.potentialDuplicate.matchType.replaceAll("_", " ")}). Approve this candidate anyway after review?`
-      );
+      const confirmed = await ask.confirm({
+        title: "This may be a duplicate",
+        detail: `Potential duplicate detected: ${candidate.potentialDuplicate.productName} (${candidate.potentialDuplicate.matchType.replaceAll("_", " ")}). Approve this candidate anyway after review?`,
+        confirmLabel: "Approve anyway",
+      });
 
       if (!confirmed) return;
       confirmDuplicateReview = true;
@@ -433,11 +437,31 @@ export default function ProductDiscoveryPage() {
             )
           );
 
-    const rawPrice = window.prompt(
-      `Set customer price for ${candidate.name} (${candidate.currency})`,
-      defaultPrice
-    );
-    if (rawPrice === null) return;
+    const answer = await ask.form({
+      title: `Approve ${candidate.name}`,
+      detail: "Set your customer price. The product is added to the catalogue in pending review. It is not published.",
+      fields: [
+        {
+          name: "price",
+          label: `Customer price (${candidate.currency})`,
+          initial: defaultPrice,
+          required: true,
+          inputMode: "decimal",
+          validate: (value) =>
+            Number.isFinite(Number(value)) && Number(value) >= 0 ? null : "Enter a price of zero or more, like 12.50.",
+        },
+        {
+          name: "note",
+          label: "Approval note",
+          required: Boolean(candidate.potentialDuplicate),
+          multiline: true,
+          hint: candidate.potentialDuplicate ? "Required because this looks like a duplicate." : undefined,
+        },
+      ],
+      submitLabel: "Approve",
+    });
+    if (answer === null) return;
+    const rawPrice = answer.price;
 
     const customerPrice = Number(rawPrice);
     if (!rawPrice.trim() || !Number.isFinite(customerPrice) || customerPrice < 0) {
@@ -445,13 +469,7 @@ export default function ProductDiscoveryPage() {
       return;
     }
 
-    const note = window.prompt(
-      candidate.potentialDuplicate
-        ? "Approval note (required for potential duplicate)"
-        : "Approval note (optional)",
-      ""
-    );
-    if (note === null) return;
+    const note = answer.note;
 
     if (candidate.potentialDuplicate && !note.trim()) {
       setError("A review note is required when approving a potential duplicate.");
@@ -503,10 +521,12 @@ export default function ProductDiscoveryPage() {
   }
 
   async function reject(candidate: Candidate) {
-    const note = window.prompt(
-      `Why are you rejecting ${candidate.name}?`,
-      ""
-    );
+    const note = await ask.prompt({
+      title: `Reject ${candidate.name}`,
+      field: { name: "note", label: "Why are you rejecting this product?", required: true, multiline: true },
+      submitLabel: "Reject",
+      tone: "danger",
+    });
     if (note === null) return;
 
     if (!note.trim()) {
@@ -949,6 +969,7 @@ export default function ProductDiscoveryPage() {
           </div>
         </div>
       </section>
+      {ask.dialog}
     </main>
   );
 }

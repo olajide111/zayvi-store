@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type ReturnItem = {
   id: string;
@@ -87,6 +88,7 @@ export default function ReturnDetailPage({
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -147,13 +149,22 @@ export default function ReturnDetailPage({
     let body: Record<string, unknown> = { action };
 
     if (action === "approve") {
-      const note = window.prompt("Approval note (optional)", data.reviewNote || "");
+      const note = await ask.prompt({
+        title: "Approve this return",
+        field: { name: "note", label: "Approval note", initial: data.reviewNote || "", multiline: true },
+        submitLabel: "Approve return",
+      });
       if (note === null) return;
       body.reviewNote = note.trim() || null;
     }
 
     if (action === "reject") {
-      const note = window.prompt("Reason for rejection", data.reviewNote || "");
+      const note = await ask.prompt({
+        title: "Reject this return",
+        field: { name: "note", label: "Reason for rejection", initial: data.reviewNote || "", required: true, multiline: true },
+        submitLabel: "Reject return",
+        tone: "danger",
+      });
       if (note === null) return;
       if (!note.trim()) {
         setError("A rejection note is required.");
@@ -163,7 +174,14 @@ export default function ReturnDetailPage({
     }
 
     if (action === "cancel") {
-      if (!window.confirm("Cancel this return request?")) return;
+      const confirmed = await ask.confirm({
+        title: "Cancel this return request?",
+        detail: "The customer's return is closed. This can't be undone from here.",
+        confirmLabel: "Cancel return",
+        cancelLabel: "Keep return",
+        tone: "danger",
+      });
+      if (!confirmed) return;
     }
 
     if (action === "receive") {
@@ -484,6 +502,7 @@ export default function ReturnDetailPage({
           to partially refunded or refunded.
         </div>
       </section>
+      {ask.dialog}
     </main>
   );
 }

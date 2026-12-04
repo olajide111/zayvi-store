@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type PurchaseOrderItem = {
   id: string;
@@ -82,6 +83,7 @@ export default function PurchaseOrderDetailPage({
   const [working, setWorking] = useState(false);
   const [workingItem, setWorkingItem] = useState("");
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -152,10 +154,22 @@ export default function PurchaseOrderDetailPage({
 
   async function receiveItem(item: PurchaseOrderItem) {
     const remaining = item.quantity - item.receivedQuantity;
-    const raw = window.prompt(
-      `Receive quantity for ${item.productName} (remaining ${remaining})`,
-      String(remaining)
-    );
+    const raw = await ask.prompt({
+      title: `Receive ${item.productName}`,
+      detail: `${remaining} still to receive on this order. Received units are added to owned inventory.`,
+      field: {
+        name: "quantity",
+        label: "Quantity received",
+        initial: String(remaining),
+        required: true,
+        inputMode: "numeric",
+        validate: (value) =>
+          Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= remaining
+            ? null
+            : `Enter a whole number between 1 and ${remaining}.`,
+      },
+      submitLabel: "Receive stock",
+    });
 
     if (raw === null) return;
     const quantity = Number(raw);
@@ -428,6 +442,7 @@ export default function PurchaseOrderDetailPage({
           </div>
         )}
       </section>
+      {ask.dialog}
     </main>
   );
 }
