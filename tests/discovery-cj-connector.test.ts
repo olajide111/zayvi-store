@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSearchQuery,
+  cjProductToFeedItem,
+  getCjAccessToken,
+  parseCjSearchResponse,
+  searchCjProducts,
+  CjError,
+  type FetchLike,
+} from '../lib/discovery/live/cj';
+import {parseCjRequest} from '../lib/discovery/live/cj-request';
+
+const OPTIONS = {currency: 'GBP' as const, usdRate: 0.8, rateNote: '1 USD = 0.8 GBP, typed by an admin on 2026-12-04'};
+const KEY = 'test-api-key-should-never-appear';
+
+const sample = {
+  id: '1001',
+  nameEn: '  Travel   Bottle  ',
+  sku: 'CJ-TB-01',
+  bigImage: 'https://cdn.example.com/a.jpg',
+  sellPrice: '2.50 -- 4.00',
+  oneCategoryName: 'Home',
+  twoCategoryName: 'Drinkware',
+  warehouseInventoryNum: 120,
+  deliveryCycle: '5-8',
+  description: '<p>Leak&nbsp;proof</p><script>x</script>',
+};
+
+test('maps a CJ product to a feed item with the converted cost and the rate kept', () => {
+  const {item, problems} = cjProductToFeedItem(sample, OPTIONS);
+  assert.deepEqual(problems, []);
+  assert.ok(item);
+  assert.equal(item.externalProductId, '1001');
+  assert.equal(item.name, 'Travel Bottle');
+  assert.equal(item.category, 'Drinkware');
+  assert.equal(item.currency, 'GBP');
+  assert.equal(item.originalUnitCost, 4, 'a price range uses the higher end so cost is never understated');
+  assert.equal(item.unitCost, 3.2);
+  assert.equal(item.leadTimeDays, 8);
+  assert.equal(item.stockStatus, 'in_stock');
+  assert.equal(item.externalStockQuantity, 120);
+  assert.equal(item.fxRate, 0.8);
+  assert.match(item.fxRateNote, /typed by an admin/);
+  assert.equal(item.source, 'cj-dropshipping');
+  assert.equal(item.minimumOrderQuantity, 1);
+  assert.doesNotMatch(item.description ?? '', /<|&nbsp;/);
+});
+
+test('missing id, name or price is skipped with a plain reason, never invented', () => {
+  const noPrice = cjProductToFeedItem({id: '2', nameEn: 'X'}, OPTIONS);
+  assert.equal(noPrice.item, null);
+  assert.deepEqual(noPrice.problems, ['CJ did not send a price.']);
+  const empty = cjProductToFeedItem({}, OPTIONS);
+  assert.equal(empty.item, null);
+  assert.equal(empty.problems.length, 3);
+});
+
+test('zero stock is out of stock and unknown stock stays unknown', () => {
+  assert.equal(cjProductToFeedItem({...sample, warehouseInventoryNum: 0}, OPTIONS).item?.stockStatus, 'out_of_stock');
+  const unknown = cjProductToFeedItem({...sample, warehouseInventoryNum: undefined}, OPTIONS).item;
+  assert.equal(unknown?.stockStatus, 'unknown');
+  assert.equal(unknown?.externalStockQuantity, null);
+});
+
+test('non-https images are dropped and the category falls back to General', () => {
+  const item = cjProductToFeedItem({...sample, bigImage: 'http://x/y.jpg', twoCategoryName: '', oneCategoryName: undefined}, OPTIONS).item;
+  assert.equal(item?.imageUrl, null);
+  assert.equal(item?.category, 'General');
+});
+
+test('search query uses CJ parameter names and clamps paging', () => {
+  const query = new URLSearchParams(buildSearchQuery({keyword: ' bottle ', page: 5000, size: 500, countryCode: 'gb', trendingOnly: true}));
+  assert.equal(query.get('keyWord'), 'bottle');
+  assert.equal(query.get('page'), '1000');
+  assert.equal(query.get('size'), '100');
+  assert.equal(query.get('countryCode'), 'GB');
+  assert.equal(query.get('productFlag'), '0');
+  assert.deepEqual(query.getAll('features'), ['enable_category', 'enable_description']);
+  const plain = new URLSearchParams(buildSearchQuery({}));
+  assert.equal(plain.has('keyWord'), false);
+  assert.equal(plain.has('productFlag'), false);
+  assert.equal(plain.has('countryCode'), false);
+});
+
+test('reads the product array from data.content[].productList[]', () => {
+  const parsed = parseCjSearchResponse({data: {totalRecords: 7, content: [{productList: [sample]}, {productList: [{id: '2'}]}]}});
+  assert.equal(parsed.products.length, 2);
+  assert.equal(parsed.totalRecords, 7);
+  assert.deepEqual(parseCjSearchResponse({}).products, []);
+});
+
+function fakeFetch(handlers: Record<string, () => {ok: boolean; status: number; body: unknown}>): {fetch: FetchLike; calls: Array<{url: string; headers?: Record<string, string>; body?: string}>} {
+  const calls: Array<{url: string; headers?: Record<string, string>; body?: string}> = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    calls.push({url, headers: init?.headers, body: init?.body});
+    const key = Object.keys(handlers).find((part) => url.includes(part));
+    if (!key) throw new Error('unexpected ' + url);
+    const out = handlers[key]();
+    return {ok: out.ok, status: out.status, json: async () => out.body};
+  };
+  return {fetch: fetchImpl, calls};
+}
+
+test('gets a token with the key, then searches with that token; the key is only sent once, in the token call', async () => {
+  const {fetch, calls} = fakeFetch({
+    'getAccessToken': () => ({ok: true, status: 200, body: {result: true, data: {accessToken: 'tok-123'}}}),
+    'listV2': () => ({ok: true, status: 200, body: {result: true, data: {totalRecords: 1, content: [{productList: [sample]}]}}}),
+  });
+  let waited = 0;
+  const result = await searchCjProducts(KEY, {keyword: 'bottle'}, fetch, async () => { waited += 1; });
+  assert.equal(result.products.length, 1);
+  assert.equal(waited, 1, 'waits between the token call and the search (CJ allows one call a second)');
+  assert.equal(calls.length, 2);
+  assert.equal(JSON.parse(calls[0].body ?? '{}').apiKey, KEY);
+  assert.equal(calls[1].headers?.['CJ-Access-Token'], 'tok-123');
+  assert.ok(!calls[1].url.includes(KEY));
+  assert.equal(calls[1].body, undefined);
+});
+
+test('errors are plain and never contain the key or a token', async () => {
+  const bad = fakeFetch({'getAccessToken': () => ({ok: false, status: 401, body: {result: false, message: `bad key ${KEY}`}})});
+  await assert.rejects(() => getCjAccessToken(KEY, bad.fetch), (error: unknown) => {
+    assert.ok(error instanceof CjError);
+    assert.doesNotMatch(error.message, new RegExp(KEY));
+    assert.match(error.message, /did not accept the API key/);
+    return true;
+  });
+  const limited = fakeFetch({'getAccessToken': () => ({ok: false, status: 429, body: {}})});
+  await assert.rejects(() => getCjAccessToken(KEY, limited.fetch), (error: unknown) => error instanceof CjError && error.statusCode === 429);
+  const noToken = fakeFetch({'getAccessToken': () => ({ok: true, status: 200, body: {result: true, data: {}}})});
+  await assert.rejects(() => getCjAccessToken(KEY, noToken.fetch), /did not give an access token/);
+});
+
+test('the request check accepts good input and explains bad input', () => {
+  const good = parseCjRequest({mode: 'import', market: 'GB', usdRate: '0.79', keyword: 'bottle', supplierId: '123e4567-e89b-12d3-a456-426614174000'});
+  assert.equal(good.ok, true);
+  if (good.ok) {
+    assert.equal(good.value.page, 1);
+    assert.equal(good.value.size, 20);
+    assert.equal(good.value.usdRate, 0.79);
+  }
+  assert.equal(parseCjRequest(null).ok, false);
+  assert.match((parseCjRequest({mode: 'preview', market: 'US', usdRate: 1}) as {error: string}).error, /UK or Nigeria/);
+  assert.match((parseCjRequest({mode: 'preview', market: 'GB', usdRate: 0}) as {error: string}).error, /exchange rate/);
+  assert.match((parseCjRequest({mode: 'import', market: 'GB', usdRate: 1}) as {error: string}).error, /verified supplier/);
+  assert.match((parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1, size: 101}) as {error: string}).error, /Results per page/);
+  assert.equal(parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1}).ok, true, 'preview needs no supplier');
+});

@@ -552,6 +552,7 @@ export default function ProductDiscoveryPage() {
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Insights" title="Product discovery" description="Import and review supplier products before adding them to the catalogue.">
+        <Link href="/admin/discovery/connections" prefetch={false} className={adminAction}>Source connections</Link>
         <Link href="/admin/discovery/ranking" prefetch={false} className={adminAction}>Ranked view</Link>
         <Link href="/admin/products" prefetch={false} className={adminAction}>Catalogue</Link>
       </AdminPageHeading>
@@ -564,7 +565,7 @@ export default function ProductDiscoveryPage() {
           <p className="mt-1 max-w-4xl text-xs leading-5 text-blue-700">
             Supplier feed items become review candidates only. Approval requires
             an explicit customer price and creates a catalogue product in pending
-            review. Nothing is published automatically. AI research and candidate scoring are not yet connected; quality flags identify missing data and possible duplicates.
+            review. Nothing is published automatically. The Ranked view scores each candidate from the supplier data entered, and Source connections can import from CJ Dropshipping once its key is added. Scores need demand and cost data to be complete, and quality flags identify missing data and possible duplicates.
           </p>
         </div>
 
