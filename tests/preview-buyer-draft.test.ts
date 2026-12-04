@@ -104,3 +104,35 @@ test("a recovered receipt shows authoritative payment status and only buyer-safe
     deliveryAddress: { countryCode: "NG" } }, "NG");
   assert.equal(pending?.buyerTestCheckout, true);
 });
+
+test("merchant UK catalogue quotes use the chosen product and UK delivery", async () => {
+  const { buildMerchantSquareQuote, parseMerchantCheckoutProduct } = await import("../lib/merchant-square-quote");
+  const productId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const product = { name: "Second product", industry: "Fashion", market: "GB", fulfilment: "own_stock", price: "17.29", description: "" } as const;
+  const delivery = { market: "GB", settings: { area: "London", fee: "3.50", minimumDays: 2, maximumDays: 4, revision: "revision" } } as const;
+  assert.equal(parseMerchantCheckoutProduct(productId), productId);
+  assert.equal(parseMerchantCheckoutProduct([productId]), null);
+  const quote = buildMerchantSquareQuote("store", product, delivery, productId);
+  assert.equal(quote?.productId, productId);
+  assert.equal(quote?.product, "Second product");
+  assert.equal(quote?.total, 2079);
+  assert.equal(buildMerchantSquareQuote("store", { ...product, market: "NG" }, delivery, productId), null);
+  assert.equal(buildMerchantSquareQuote("store", product, { ...delivery, market: "NG" }, productId), null);
+  assert.equal(buildMerchantSquareQuote("store", undefined, delivery, productId), null);
+});
+
+test("guest Kredal return distinguishes a resumable order from a cancelled or paid one", async () => {
+  const { guestPaymentPollDelay, readGuestPaymentStatus } = await import("../lib/preview-guest-payment-status");
+  const order = { orderNumber: "ZV-1", orderStatus: "pending_payment", paymentStatus: "pending" };
+  assert.equal(readGuestPaymentStatus(order, "ZV-2"), null);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "unknown" }, "ZV-1"), null);
+  assert.equal(readGuestPaymentStatus(order, "ZV-1")?.canOpenCheckout, true);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "failed" }, "ZV-1")?.canOpenCheckout, true);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "failed", orderStatus: "cancelled" }, "ZV-1")?.canOpenCheckout, false);
+  assert.equal(readGuestPaymentStatus({ ...order, paymentStatus: "paid" }, "ZV-1")?.canOpenCheckout, false);
+  assert.equal(readGuestPaymentStatus({ ...order, orderStatus: "cancelled" }, "ZV-1")?.status, "cancelled");
+  assert.equal(guestPaymentPollDelay(true, 7, true), 3000);
+  assert.equal(guestPaymentPollDelay(true, 8, true), null);
+  assert.equal(guestPaymentPollDelay(false, 1, true), null);
+  assert.equal(guestPaymentPollDelay(true, 1, false), null);
+});

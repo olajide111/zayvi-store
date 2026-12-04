@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { applyFulfilmentExecution } from "../infra/lambda/fulfilment-execution";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 
@@ -69,6 +70,7 @@ function executeWorkflow(query: (sql: string, values: unknown[]) => Promise<unkn
   return runInNewContext(executionWorkflow + "\n({ generateFulfilmentPlan, cancelFulfilmentPlan, updateFulfilmentExecution })", {
     getPool: () => ({ connect: async () => ({ release() {} }) }),
     withTenant: (_client: unknown, work: (tx: unknown, tenant: string) => unknown) => work({ query }, "tenant"),
+    applyFulfilmentExecution,
   });
 }
 
@@ -111,8 +113,9 @@ test("dispatch requires recorded evidence and delivery preserves that evidence",
       assert.deepEqual(Array.from(values), ["Own delivery", "DRIVER-001", "tenant", allocationId]);
     } else if (sql.includes("execution_status = 'delivered'")) {
       writes++;
-      assert.doesNotMatch(sql, /carrier\s*=|tracking_number\s*=/);
-      assert.deepEqual(Array.from(values), ["tenant", allocationId]);
+      assert.match(sql, /carrier = COALESCE\(\$1, carrier\)/);
+      assert.match(sql, /tracking_number = COALESCE\(\$2, tracking_number\)/);
+      assert.deepEqual(Array.from(values), [null, null, "tenant", allocationId]);
     }
     return { rowCount: 1, rows: [{ remaining: 1 }] };
   });
@@ -123,4 +126,16 @@ test("dispatch requires recorded evidence and delivery preserves that evidence",
   await assert.rejects(update({ action: "dispatch", carrier: "Own delivery", trackingNumber: "DRIVER-001" }), { statusCode: 409 });
   await update({ action: "deliver", carrier: "Other", trackingNumber: "NEW-001" });
   assert.equal(writes, 2);
+});
+
+
+test("an admin cannot dispatch a cancelled order", async () => {
+  const workflow = executeWorkflow(async sql => {
+    assert.match(sql, /FROM commerce_orders/);
+    return { rowCount: 1, rows: [{ payment_status: "paid", source: "storefront", order_status: "cancelled" }] };
+  });
+  await assert.rejects(workflow.updateFulfilmentExecution(
+    orderId, "aa717312-d44a-44ef-82fc-812c327d180a",
+    { action: "dispatch", carrier: "Own delivery", trackingNumber: "DRIVER-001" },
+  ), { statusCode: 409, message: /Cancelled orders/ });
 });

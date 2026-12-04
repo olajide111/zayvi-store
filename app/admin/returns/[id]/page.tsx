@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { resolveKredalReturnRefund } from "@/lib/kredal-test-refund";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useState } from "react";
@@ -221,26 +222,28 @@ export default function ReturnDetailPage({
     }
   }
 
-  async function requestKredalTestRefund() {
-    if (!data || working || !window.confirm(
-      `Request a ${money(data.requestedRefundAmount, data.currency)} test refund for ${data.returnNumber}? If Kredal already issued a refund for this return, match its reference instead.`
-    )) return;
-    setWorking("request_refund");
+  async function requestTestRefund() {
+    if (!data || working) return;
+    if (!window.confirm(`Request a Kredal test refund of ${money(data.requestedRefundAmount, data.currency)} for ${data.returnNumber}? If Kredal already issued the refund, match its reference instead.`)) return;
+
+    setWorking("refund");
     setError("");
     setNotice("");
     try {
       const response = await fetch("/api/admin/kredal/test-payment/refund", {
         method: "POST",
-        headers: { "content-type": "application/json" },
         credentials: "include",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify({ orderId: data.orderId, returnId: data.id }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Kredal test refund could not be confirmed.");
-      setNotice("Test refund requested. Match the completed Kredal refund reference here after verifying the payment.");
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Unable to request the test refund.");
       await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to request the Kredal test refund.");
+      setNotice(payload.idempotentReplay
+        ? "Kredal replayed the existing refund request for this return."
+        : "Kredal received the test refund request. Check provider reconciliation before completing the return.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to request the test refund.");
     } finally {
       setWorking("");
     }
@@ -477,14 +480,12 @@ export default function ReturnDetailPage({
             </button>
           )}
 
-          {data.orderSource === "preview" && data.marketCode === "NG" &&
-            ["approved", "received"].includes(data.status) && data.refundStatus === "pending_provider" &&
-            !data.providerRefundReference && data.requestedRefundAmount > 0 && (
-              <button type="button" disabled={Boolean(working)} onClick={() => void requestKredalTestRefund()}
-                className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
-                {working === "request_refund" ? "Requesting test refund…" : "Request Kredal test refund"}
-              </button>
-            )}
+          {resolveKredalReturnRefund(data, data.id, data.orderId) && (
+            <button type="button" disabled={Boolean(working)} onClick={() => void requestTestRefund()}
+              className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
+              {working === "refund" ? "Requesting test refund…" : "Request Kredal test refund"}
+            </button>
+          )}
 
           {["approved", "received"].includes(data.status) &&
             data.requestedRefundAmount > 0 && !data.providerRefundReference && (data.marketCode === "NG" || squareSandbox) && (

@@ -11,7 +11,7 @@ export default function AdminThemeDirectionsPage() {
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between px-5 py-5 md:px-9">
           <div>
-            <div className="text-xs text-gray-400">Workspace / Storefront / Themes</div>
+            <div className="text-xs text-gray-600">Workspace / Storefront / Themes</div>
             <h1 className="mt-1 text-xl font-semibold text-[#17251e]">Additional directions</h1>
           </div>
           <a href="/admin/themes" className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600">Back to themes</a>
@@ -26,7 +26,7 @@ export default function AdminThemeDirectionsPage() {
             <article key={d.family} className="rounded-2xl border border-gray-200 bg-white p-6">
               <h2 className="text-base font-semibold">{d.name}</h2>
               <p className="mt-2 text-xs leading-5 text-gray-500">{d.description}</p>
-              <div className="mt-3 text-[11px] text-gray-400">{d.recommendedFor.join(" · ")}</div>
+              <div className="mt-3 text-[11px] text-gray-600">{d.recommendedFor.join(" · ")}</div>
               <div className="mt-4 flex gap-1.5" aria-label="Default colours">
                 {d.colourTokens.map((t) => (
                   <span key={t} title={t} className="h-6 w-6 rounded-full border border-gray-200" style={{ backgroundColor: d.defaultColours[t] }} />

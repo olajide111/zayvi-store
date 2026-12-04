@@ -1,3 +1,6 @@
+import { listMerchantOrders, parseMerchantOrders, parseShipmentUpdate, updateMerchantShipment, type MerchantShipmentUpdate } from './merchant-orders';
+import {parseMerchantPreviewCopy,type MerchantPreviewContent} from './merchant-preview-content';
+import {readMerchantPreviewContent,saveMerchantPreviewContent,type PreviewContentUpdate} from './merchant-preview-content-db';
 import {isMerchantCheckoutReference} from './merchant-test-checkout-confirmation';
 import {parseTestCheckout,parseTestCheckoutPayment,type TestCheckoutPayment} from './merchant-test-checkout';
 import {readTestCheckout,startTestCheckout,saveTestCheckoutPayment} from './merchant-test-checkout-db';
@@ -11,9 +14,10 @@ import type {StoredOwnerSession,OwnerSessionLifecycleStore} from './owner-sessio
 import type {createStoreDatabaseAdapters,StoreDatabaseClient} from './store-database';
 import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
-import {parseMerchantFirstProduct,type MerchantFirstProduct} from './merchant-first-product';
-import {createFirstMerchantProduct,readFirstMerchantProduct} from './merchant-first-product-db';
-import {parseDeliveryUpdate,parseMerchantDelivery,type DeliveryUpdate} from './merchant-delivery';
+import {parseMerchantCheckoutProduct,parseMerchantFirstProduct,type MerchantFirstProduct} from './merchant-first-product';
+import {parseMerchantCategory} from "./merchant-first-product";
+import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,listMerchantDraftProducts,readFirstMerchantProduct} from './merchant-first-product-db';
+import {parseDeliveryUpdate,parseDeliveryMarket,parseMerchantDelivery,type DeliveryUpdate,type MerchantDelivery} from './merchant-delivery';
 import {readMerchantDelivery,saveMerchantDelivery} from './merchant-delivery-db';
 import type {TenantMembershipDirectory} from './tenant-access';
 export type OwnerStoreSummary={id:string;name:string;slug:string;status:'draft'|'active'};
@@ -21,7 +25,7 @@ export type OwnerSummaryRequest={version:1;operation:'owner.store.summary';proof
 export type MerchantSummaryRequest={version:1;operation:'merchant.store.summary';proof:string};
 type MerchantSummaryConfig=Pick<OwnerLifecycleConfig,'deployment'|'providerIssuer'>;
 export class OwnerOperationUnavailable extends Error{constructor(){super('Owner store operation is unavailable.');this.name='OwnerOperationUnavailable';}}
-export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create';proof:string};
+export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.list'|'merchant.product.add'|'merchant.product.describe';proof:string};
 export type MerchantDeliveryRequest={version:1;operation:'merchant.delivery.read'|'merchant.delivery.save';proof:string};
 type DeliveryOperation=MerchantDeliveryRequest['operation'];
 type ProductOperation=MerchantProductRequest['operation'];
@@ -29,22 +33,48 @@ export type MerchantKredalRequest={version:1;operation:'merchant.kredal.read'|'m
 type KredalOperation=MerchantKredalRequest['operation'];
 export type MerchantTestCheckoutRequest={version:1;operation:'merchant.checkout.read'|'merchant.checkout.start'|'merchant.checkout.restart'|'merchant.checkout.save';proof:string};
 type CheckoutOperation=MerchantTestCheckoutRequest['operation'];
-type StoreOperation=OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
+export type MerchantContentRequest={version:1;operation:'merchant.content.read'|'merchant.content.save';proof:string};
+type ContentOperation=MerchantContentRequest['operation'];
+export type MerchantOrdersRequest={version:1;operation:'merchant.orders.list'|'merchant.orders.shipment';proof:string};
+type StoreOperation=MerchantOrdersRequest['operation']|ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
 const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:owner-web',audience:'urn:zayvi:preview:owner-store',typ:'zayvi-owner-store-read+jwt'} as const;
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
+const ordersProtocol={...merchantProtocol,operation:'merchant.orders.list',typ:'zayvi-merchant-orders-list+jwt',resultKey:'orders',permission:'orders.read'} as const;
+const shipmentProtocol={...ordersProtocol,operation:'merchant.orders.shipment',typ:'zayvi-merchant-orders-shipment+jwt',
+ resultKey:'shipment',inputKey:'shipment',permission:'orders.manage',lockStore:true} as const;
 const productReadProtocol={operation:'merchant.product.first.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-first-product-read+jwt', resultKey:'product', permission:'catalogue.read'} as const;
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
-const deliveryReadProtocol={operation:'merchant.delivery.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-merchant-delivery-read+jwt',resultKey:'delivery'} as const;
-const deliverySaveProtocol={...deliveryReadProtocol,operation:'merchant.delivery.save',typ:'zayvi-merchant-delivery-save+jwt',inputKey:'delivery',permission:'store.update'} as const;
+const productListProtocol={...productReadProtocol,operation:'merchant.product.list',typ:'zayvi-catalogue-list+jwt'} as const;
+const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
+const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
+type DraftAdd = { product: MerchantFirstProduct; requestId: string };
+type DraftDescription = { id: string; description: string; category?: string };
+const isUuid = (value: unknown): value is string => typeof value === "string" &&
+ /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
+function checkedDraftAdd(value: unknown): DraftAdd {
+ if(!record(value)||!isUuid(value.requestId))throw new OwnerOperationUnavailable();
+ return {product:checkedProduct(value.product),requestId:value.requestId};
+}
+function checkedDraftDescription(value: unknown): DraftDescription {
+ if(!record(value)||!isUuid(value.id)||typeof value.description!=='string'||value.description.length>1000||value.description.includes("\0"))throw new OwnerOperationUnavailable();
+ const category=value.category===undefined?undefined:parseMerchantCategory(value.category);
+ if(category===null)throw new OwnerOperationUnavailable();
+ return {id:value.id,description:value.description.trim(),category};
+}
+const contentReadProtocol={...merchantProtocol,operation:'merchant.content.read',typ:'zayvi-merchant-content-read+jwt',resultKey:'content',permission:'store.read'} as const;
+const contentSaveProtocol={...contentReadProtocol,operation:'merchant.content.save',typ:'zayvi-merchant-content-save+jwt',inputKey:'content',permission:'store.update'} as const;
+type ScopedDeliveryUpdate={market:MerchantDelivery['market'];settings:DeliveryUpdate};
+const deliveryReadProtocol={optionalInput:true,inputKey:'delivery',operation:'merchant.delivery.read',issuer:merchantProtocol.issuer,audience:merchantProtocol.audience,typ:'zayvi-merchant-delivery-read+jwt',resultKey:'delivery'} as const;
+const deliverySaveProtocol={...deliveryReadProtocol,operation:'merchant.delivery.save',typ:'zayvi-merchant-delivery-save+jwt',inputKey:'delivery',optionalInput:false,permission:'store.update'} as const;
 const kredalReadProtocol={...merchantProtocol,operation:'merchant.kredal.read',typ:'zayvi-merchant-kredal-read+jwt',resultKey:'kredal',permission:'integrations.manage'} as const;
 const kredalSaveProtocol={...kredalReadProtocol,operation:'merchant.kredal.save',typ:'zayvi-merchant-kredal-save+jwt',inputKey:'kredal'} as const;
-const checkoutReadProtocol={...merchantProtocol,operation:'merchant.checkout.read',typ:'zayvi-merchant-checkout-read+jwt',resultKey:'checkout',permission:'finance.manage'} as const;
+const checkoutReadProtocol={...merchantProtocol,operation:'merchant.checkout.read',typ:'zayvi-merchant-checkout-read+jwt',resultKey:'checkout',inputKey:'checkout',optionalInput:true,permission:'finance.manage'} as const;
 const checkoutStartProtocol={...checkoutReadProtocol,operation:'merchant.checkout.start',typ:'zayvi-merchant-checkout-start+jwt',lockStore:true} as const;
-const checkoutRestartProtocol={...checkoutStartProtocol,operation:'merchant.checkout.restart',typ:'zayvi-merchant-checkout-restart+jwt',inputKey:'checkout'} as const;
-const checkoutSaveProtocol={...checkoutStartProtocol,operation:'merchant.checkout.save',typ:'zayvi-merchant-checkout-save+jwt',inputKey:'checkout'} as const;
+const checkoutRestartProtocol={...checkoutStartProtocol,operation:'merchant.checkout.restart',typ:'zayvi-merchant-checkout-restart+jwt',inputKey:'checkout',optionalInput:false} as const;
+const checkoutSaveProtocol={...checkoutStartProtocol,operation:'merchant.checkout.save',typ:'zayvi-merchant-checkout-save+jwt',inputKey:'checkout',optionalInput:false} as const;
 type Protocol<T extends StoreOperation>={
  operation:T; issuer:string; audience:string; typ:string;
- resultKey?:'product'|'delivery'|'kredal'|'checkout'; inputKey?:'product'|'delivery'|'kredal'|'checkout'; permission?:TenantPermission; lockStore?:boolean;
+ resultKey?:'shipment'|'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'; inputKey?:'shipment'|'product'|'delivery'|'kredal'|'checkout'|'content'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
 };
 type SummaryMode={issuer:string;bind(tenantId:unknown,storeId:unknown):OwnerLifecycleConfig;acceptsRole(role:string):boolean;key:Buffer};
 
@@ -81,6 +111,35 @@ type RemoteDependencies<T extends StoreOperation>={
  verifyCurrentAssurance(session:StoredOwnerSession, sessionToken:string):Promise<{active:boolean;mfaVerified:boolean}>;
  invoke(request:{version:1;operation:T;proof:string}):Promise<unknown>;
 };
+export function createRemoteMerchantOrders(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<'merchant.orders.list'>){
+ return createRemoteStoreOperation(registeredMerchantStore(input,secret,'orders-list'),ordersProtocol,dependencies,value=>{
+  const orders=parseMerchantOrders(value);
+  if(!orders)throw new OwnerOperationUnavailable();
+  return orders;
+ });
+}
+export function createPrivateMerchantOrders(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ return createPrivateStoreOperation(registeredMerchantStore(input,secret,'orders-list'),ordersProtocol,dependencies,listMerchantOrders);
+}
+function checkedShipmentUpdate(input:unknown){
+ const update=parseShipmentUpdate(input);
+ if(!update)throw new OwnerOperationUnavailable();
+ return update;
+}
+
+export function createRemoteMerchantShipment(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<'merchant.orders.shipment'>){
+ const update=createRemoteStoreOperation(registeredMerchantStore(input,secret,'orders-shipment'),shipmentProtocol,dependencies,value=>{
+  if(value!==true)throw new OwnerOperationUnavailable();
+  return value;
+ });
+ return (token:string,shipment:MerchantShipmentUpdate)=>update(token,checkedShipmentUpdate(shipment));
+}
+
+export function createPrivateMerchantShipment(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ return createPrivateStoreOperation(registeredMerchantStore(input,secret,'orders-shipment'),shipmentProtocol,dependencies,
+  (client,context,value)=>updateMerchantShipment(client,context,checkedShipmentUpdate(value)));
+}
+
 export function createRemoteOwnerStoreSummary(input:OwnerLifecycleConfig,secret:Uint8Array,dependencies:RemoteDependencies<'owner.store.summary'>){
  return createRemoteStoreOperation(fixedStore(input,secret),ownerProtocol,dependencies,summary);
 }
@@ -91,7 +150,40 @@ export function createRemoteMerchantStoreSummary(input:MerchantSummaryConfig,sec
 export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<ProductOperation>){
  const read = createRemoteStoreOperation(registeredMerchantStore(input,secret,'first-product-read'),productReadProtocol,dependencies,value=>value===null?null:checkedProduct(value));
  const create = createRemoteStoreOperation(registeredMerchantStore(input,secret,'first-product-create'),productCreateProtocol,dependencies,checkedProduct);
- return {read,create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product))};
+ const list = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-list'),productListProtocol,dependencies,value=>{
+  if(!Array.isArray(value)||value.length>100)throw new OwnerOperationUnavailable();
+  return value.map(row=>{
+   if(!record(row)||!isUuid(row.id))throw new OwnerOperationUnavailable();
+   return {id:row.id,isFirst:row.isFirst===true,...checkedProduct(row)};
+  });
+ });
+ const add = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,value=>value===true);
+ const describe = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,value=>value===true);
+ return {read,list,create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product)),
+  add:(token:string,value:DraftAdd)=>add(token,checkedDraftAdd(value)),
+  describe:(token:string,value:DraftDescription)=>describe(token,checkedDraftDescription(value))};
+}
+
+function checkedPreviewContent(value:unknown):MerchantPreviewContent {
+ if(!record(value)||!exact(value,['draft','published','revision'])||
+    (value.revision!==null&&!isUuid(value.revision)))throw new OwnerOperationUnavailable();
+ const draft=value.draft===null?null:parseMerchantPreviewCopy(value.draft);
+ const published=value.published===null?null:parseMerchantPreviewCopy(value.published);
+ if((value.draft!==null&&!draft)||(value.published!==null&&!published))throw new OwnerOperationUnavailable();
+ return {draft,published,revision:value.revision};
+}
+function checkedContentUpdate(value:unknown):PreviewContentUpdate {
+ if(!record(value)||!exact(value,['copy','revision','publish'])||
+    (value.revision!==null&&!isUuid(value.revision))||typeof value.publish!=='boolean')throw new OwnerOperationUnavailable();
+ const copy=parseMerchantPreviewCopy(value.copy);
+ if(!copy)throw new OwnerOperationUnavailable();
+ return {copy,revision:value.revision,publish:value.publish};
+}
+export function createRemoteMerchantContent(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<ContentOperation>){
+ const read=createRemoteStoreOperation(registeredMerchantStore(input,secret,'content-read'),contentReadProtocol,dependencies,checkedPreviewContent);
+ const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'content-save'),contentSaveProtocol,dependencies,
+  value=>record(value)&&exact(value,['conflict'])&&value.conflict===true?{conflict:true} as const:checkedPreviewContent(value));
+ return {read,save:(token:string,content:PreviewContentUpdate)=>save(token,checkedContentUpdate(content))};
 }
 
 export function createRemoteMerchantDelivery(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<DeliveryOperation>){
@@ -99,7 +191,19 @@ export function createRemoteMerchantDelivery(input:MerchantSummaryConfig,secret:
   value=>value===null?null:checkedDelivery(value));
  const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'delivery-save'),deliverySaveProtocol,dependencies,
   value=>record(value)&&exact(value,['conflict'])&&value.conflict===true?{conflict:true} as const:checkedDelivery(value));
- return {read,save:(token:string,delivery:DeliveryUpdate)=>save(token,checkedDeliveryUpdate(delivery))};
+ return {
+  read:async(token:string,market?:MerchantDelivery['market'])=>{
+   const result=await read(token,market===undefined?undefined:checkedDeliveryMarket(market));
+   if(market!==undefined&&result?.market!==market)throw new OwnerOperationUnavailable();
+   return result;
+  },
+  save:async(token:string,delivery:DeliveryUpdate,market?:MerchantDelivery['market'])=>{
+   const settings=checkedDeliveryUpdate(delivery);
+   const result=await save(token,market===undefined?settings:{market:checkedDeliveryMarket(market),settings});
+   if(market!==undefined&&!('conflict' in result)&&result.market!==market)throw new OwnerOperationUnavailable();
+   return result;
+  },
+ };
 }
 
 function checkedKredalConnection(value:unknown){
@@ -132,6 +236,13 @@ function checkedCheckoutPayment(value:unknown){
  return payment;
 }
 
+function checkedCheckoutProduct(value:unknown){
+ if(value===undefined)return undefined;
+ const productId=parseMerchantCheckoutProduct(value);
+ if(!productId)throw new OwnerOperationUnavailable();
+ return productId;
+}
+
 function checkedCheckoutReference(value:unknown){
  if(!isMerchantCheckoutReference(value))throw new OwnerOperationUnavailable();
  return value;
@@ -142,7 +253,11 @@ export function createRemoteMerchantTestCheckout(input:MerchantSummaryConfig,sec
  const start=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-start'),checkoutStartProtocol,dependencies,checkedCheckout);
  const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,checkedCheckout);
  const restart=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,checkedCheckout);
- return {read,start,restart:(token:string,reference:string)=>restart(token,checkedCheckoutReference(reference)),
+ return {
+  read:(token:string,productId?:string)=>read(token,checkedCheckoutProduct(productId)),
+  start:(token:string,productId?:string)=>start(token,checkedCheckoutProduct(productId)),
+  restart:(token:string,reference:string,productId?:string)=>restart(token,productId===undefined
+   ?checkedCheckoutReference(reference):{reference:checkedCheckoutReference(reference),productId:checkedCheckoutProduct(productId)!}),
   save:(token:string,payment:TestCheckoutPayment)=>save(token,checkedCheckoutPayment(payment))};
 }
 
@@ -150,6 +265,12 @@ function checkedDelivery(value:unknown){
  const delivery=parseMerchantDelivery(value);
  if(!delivery)throw new OwnerOperationUnavailable();
  return delivery;
+}
+
+function checkedDeliveryMarket(value:unknown){
+ const market=parseDeliveryMarket(value);
+ if(!market)throw new OwnerOperationUnavailable();
+ return market;
 }
 
 function checkedDeliveryUpdate(value:unknown){
@@ -167,8 +288,8 @@ function checkedProduct(value:unknown){
 function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
- const {operation,issuer,audience,typ,resultKey='store',inputKey}=protocol, {key}=mode;
- return async(token:string|undefined,input?:MerchantFirstProduct|DeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|string):Promise<R>=>{try{
+ const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
+ return async(token:string|undefined,input?:MerchantShipmentUpdate|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -177,7 +298,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
   if(assurance.active!==true||assurance.mfaVerified!==true)throw new OwnerOperationUnavailable();
   const now=Math.floor(Date.now()/1000),sessionHash=createHash('sha256').update(token).digest('hex');
   const proof=await new SignJWT({operation,session_hash:sessionHash,tenant:config.tenantId,store:config.storeId,provider_issuer:session.issuer,
-   auth_time:session.authenticationTime,provider_session:session.providerSessionId,provider_token:session.providerTokenId,session_exp:session.expiresAt,mfa:true, ...(inputKey ? {[inputKey]:input} : {})})
+   auth_time:session.authenticationTime,provider_session:session.providerSessionId,provider_token:session.providerTokenId,session_exp:session.expiresAt,mfa:true, ...(inputKey && (!optionalInput || input!==undefined) ? {[inputKey]:input} : {})})
    .setProtectedHeader({alg:'HS256',typ}).setIssuer(issuer).setAudience(audience).setSubject(session.subject).setIssuedAt(now).setExpirationTime(Math.min(now+15,session.expiresAt)).sign(key);
   const reply=await dependencies.invoke({version:1,operation,proof});
   if(!record(reply)||!exact(reply,['version','ok',resultKey])||reply.version!==1||reply.ok!==true)throw new OwnerOperationUnavailable();
@@ -198,13 +319,35 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
  const read = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-read'),productReadProtocol,dependencies,readFirstMerchantProduct);
  const create = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-create'),productCreateProtocol,dependencies,
   (client,context,product)=>createFirstMerchantProduct(client,context,checkedProduct(product)));
- return {read,create};
+ const list = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-list'),productListProtocol,dependencies,listMerchantDraftProducts);
+ const add = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,(client,context,value)=>{
+  const {product,requestId}=checkedDraftAdd(value);
+  return addMerchantDraftProduct(client,context,product,requestId);
+ });
+ const describe = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,(client,context,value)=>{
+  const {id,description,category}=checkedDraftDescription(value);
+  return editMerchantDraftDescription(client,context,id,description,category);
+ });
+ return {read,create,list,add,describe};
+}
+
+export function createPrivateMerchantContent(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'content-read'),contentReadProtocol,dependencies,readMerchantPreviewContent);
+ const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'content-save'),contentSaveProtocol,dependencies,
+  (client,context,value)=>saveMerchantPreviewContent(client,context,checkedContentUpdate(value)));
+ return {read,save};
 }
 
 export function createPrivateMerchantDelivery(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
- const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'delivery-read'),deliveryReadProtocol,dependencies,readMerchantDelivery);
+ const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'delivery-read'),deliveryReadProtocol,dependencies,
+  (client,context,value)=>readMerchantDelivery(client,context,value===undefined?undefined:checkedDeliveryMarket(value)));
  const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'delivery-save'),deliverySaveProtocol,dependencies,
-  (client,context,delivery)=>saveMerchantDelivery(client,context,checkedDeliveryUpdate(delivery)));
+    (client,context,delivery)=>{
+   if(record(delivery)&&exact(delivery,['market','settings'])){
+    return saveMerchantDelivery(client,context,checkedDeliveryUpdate(delivery.settings),checkedDeliveryMarket(delivery.market));
+   }
+   return saveMerchantDelivery(client,context,checkedDeliveryUpdate(delivery));
+  });
  return {read,save};
 }
 
@@ -216,13 +359,16 @@ export function createPrivateMerchantKredal(input:MerchantSummaryConfig,secret:U
 }
 
 export function createPrivateMerchantTestCheckout(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
- const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-read'),checkoutReadProtocol,dependencies,readTestCheckout);
+ const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-read'),checkoutReadProtocol,dependencies,
+  (client,context,productId)=>readTestCheckout(client,context,checkedCheckoutProduct(productId)));
  const start=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-start'),checkoutStartProtocol,dependencies,
-  (client,context)=>startTestCheckout(client,context));
+  (client,context,productId)=>startTestCheckout(client,context,undefined,checkedCheckoutProduct(productId)));
  const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,
   (client,context,payment)=>saveTestCheckoutPayment(client,context,checkedCheckoutPayment(payment)));
  const restart=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,
-  (client,context,reference)=>startTestCheckout(client,context,checkedCheckoutReference(reference)));
+    (client,context,value)=>record(value)&&exact(value,['reference','productId'])
+   ?startTestCheckout(client,context,checkedCheckoutReference(value.reference),checkedCheckoutProduct(value.productId))
+   :startTestCheckout(client,context,checkedCheckoutReference(value)));
  return {read,start,restart,save};
 }
 
@@ -236,20 +382,20 @@ function createPrivateStoreOperation<R>(
  mode:SummaryMode,protocol:Protocol<StoreOperation>,dependencies:PrivateDependencies,
  execute:(client:StoreDatabaseClient,context:StoreRequestContext,input:unknown)=>Promise<R>,
 ){
- const {operation,issuer,audience,typ,resultKey='store',inputKey,permission='store.read',lockStore}=protocol, {key}=mode;
+ const {operation,issuer,audience,typ,resultKey='store',inputKey,permission='store.read',lockStore,optionalInput}=protocol, {key}=mode;
  return async(request:unknown)=>{try{
   if(!record(request)||!exact(request,['version','operation','proof'])||request.version!==1||request.operation!==operation||!text(request.proof,8192))throw new OwnerOperationUnavailable();
   const {payload}=await jwtVerify(request.proof,key,{issuer,audience,typ,algorithms:['HS256'],maxTokenAge:15,
    requiredClaims:['iat','exp','sub','operation','session_hash','tenant','store','provider_issuer','auth_time','provider_session','provider_token','session_exp','mfa']});
   const issuedAt=Number(payload.iat),expiresAt=Number(payload.exp);
-  if(!exact(payload,['iss','aud','sub','iat','exp','operation','session_hash','tenant','store','provider_issuer','auth_time','provider_session','provider_token','session_exp','mfa',...(inputKey?[inputKey]:[])])||
+  if(!exact(payload,['iss','aud','sub','iat','exp','operation','session_hash','tenant','store','provider_issuer','auth_time','provider_session','provider_token','session_exp','mfa',...(inputKey&&(!optionalInput||Object.hasOwn(payload,inputKey))?[inputKey]:[])])||
    payload.aud!==audience||payload.operation!==operation||payload.provider_issuer!==mode.issuer||payload.mfa!==true||
    typeof payload.session_hash!=='string'||!/^[a-f0-9]{64}$/.test(payload.session_hash)||!Number.isSafeInteger(payload.iat)||!Number.isSafeInteger(payload.exp)||
    issuedAt>Math.floor(Date.now()/1000)||expiresAt>issuedAt+15)throw new OwnerOperationUnavailable();
   const config=mode.bind(payload.tenant,payload.store);
   const access=createOwnerSessionAccess(config,{
    ...dependencies,
-   stores: lockStore||inputKey==='delivery'||inputKey==='kredal'?dependencies.storesForUpdate:dependencies.stores,
+   stores: lockStore||(inputKey==='delivery'&&!optionalInput)||inputKey==='kredal'?dependencies.storesForUpdate:dependencies.stores,
    sessions:{async load(hash){
      if(!hash)return null;
      const session=validateStoredOwnerSession(await dependencies.sessions.loadHash(hash));

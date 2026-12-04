@@ -3,18 +3,24 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSquareSandboxLink, issueSquareCheckout, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
+import { parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean) {
+export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
-  const checkoutPath = sample === true ? "/platform/app/workspace/checkout?market=GB&" : "/platform/app/workspace/checkout?";
+  const params = new URLSearchParams();
+  if (sample || productId !== undefined) params.set("market", "GB");
+  if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
+  const checkoutPath = "/platform/app/workspace/checkout?" + (params.size ? params.toString() + "&" : "");
   if (!/^[0-9a-f-]{36}$/.test(attemptId)) redirect(checkoutPath + "squareError=1");
 
   let url: string | undefined;
   try {
-    const quote = await (sample === true ? readSquareSampleQuote : readSquareQuote)(session, session.token);
+    const quote = sample
+      ? await readSquareSampleQuote(session, session.token)
+      : await readSquareQuote(session, session.token, productId);
     if (!quote) throw new Error("UK delivery and a GBP product are required.");
     if (squareQuoteFingerprint(quote) === reviewedQuote) {
       const checkout = await createSquareSandboxLink(quote, attemptId, sample === true);

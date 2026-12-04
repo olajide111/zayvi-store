@@ -39,3 +39,8 @@ export function parseMerchantDelivery(value: unknown): MerchantDelivery | null {
   if (!settings?.revision) return null;
   return { market, settings: { ...settings, revision: settings.revision } };
 }
+
+export function parseDeliveryMarket(value: unknown): MerchantDelivery["market"] | null {
+  return typeof value === "string" && Object.hasOwn(INITIAL_MARKETS, value)
+    ? value as MerchantDelivery["market"] : null;
+}

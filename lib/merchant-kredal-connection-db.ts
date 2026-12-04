@@ -4,7 +4,7 @@ import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
 export async function readMerchantKredalSetup(client: StoreDatabaseClient, context: StoreRequestContext) {
-  const delivery = await readMerchantDelivery(client, context);
+  const delivery = await readMerchantDelivery(client, context, "NG");
   if (delivery?.market !== "NG" || !delivery.settings) return { ready: false, connection: null };
 
   const { rows } = await client.query(`

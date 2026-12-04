@@ -1,3 +1,5 @@
+import { parseMerchantCheckoutProduct } from "./merchant-first-product";
+
 export type TestCheckoutQuote = {
   product: string;
   area: string;
@@ -13,6 +15,7 @@ export type TestCheckoutPayment = {
 };
 
 export type TestCheckoutOrder = {
+  productId?: string;
   quote: TestCheckoutQuote;
   reference: string;
   connectionId: string;
@@ -63,13 +66,14 @@ function parseQuote(value: unknown): TestCheckoutQuote | null {
 
 export function parseTestCheckoutOrder(value: unknown): TestCheckoutOrder | null {
   if (!record(value)) return null;
-  const { reference, connectionId } = value;
+  const { reference, connectionId, productId } = value;
   const quote = parseQuote(value.quote);
   const payment = value.payment === null ? null : parseTestCheckoutPayment(value.payment);
   if (!quote || typeof reference !== "string" || !referencePattern.test(reference) ||
       typeof connectionId !== "string" || !/^kc_[A-Za-z0-9._:-]{1,180}$/.test(connectionId) ||
+      (productId !== undefined && !parseMerchantCheckoutProduct(productId)) ||
       (value.payment !== null && payment?.reference !== reference)) return null;
-  return { quote, reference, connectionId, payment };
+  return { quote, reference, connectionId, payment, ...(typeof productId === "string" ? { productId } : {}) };
 }
 
 export function parseTestCheckout(value: unknown): TestCheckout | null {

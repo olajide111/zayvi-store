@@ -10,7 +10,7 @@ function firstProductSlug(storeId: string) {
 
 export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
-    SELECT cp.name, cp.attributes->>'desc' AS description, tcp.listing_overrides->>'industry' AS industry,
+    SELECT cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description, tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry,
       tcp.listing_overrides->>'fulfilment' AS fulfilment, tpm.market_code AS market,
       trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
@@ -26,24 +26,23 @@ export async function readFirstMerchantProduct(client: StoreDatabaseClient, cont
   return draft;
 }
 
-export async function createFirstMerchantProduct(
-  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct,
+async function createMerchantProduct(
+  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct, slug: string,
 ) {
   const { tenantId, store, membershipId } = context;
-  const slug = firstProductSlug(store.id);
   const { rows } = await client.query(`
     INSERT INTO public.catalogue_products (slug, name, product_type, lifecycle_status, attributes)
     VALUES ($1, $2, $3, 'draft', $4::jsonb)
     ON CONFLICT (slug) DO NOTHING
     RETURNING id
-  `, [slug, product.name, product.industry, JSON.stringify({ category: product.industry, desc: product.description })]);
+  `, [slug, product.name, product.industry, JSON.stringify({ category: product.category ?? product.industry, desc: product.description })]);
 
   if (rows.length === 1) {
     const listing = await client.query(`
       INSERT INTO public.tenant_catalogue_products (tenant_id, store_id, product_id, status, listing_overrides, created_by)
       VALUES ($1, $2, $3, 'draft', $4::jsonb, $5) RETURNING id
     `, [tenantId, store.id, rows[0].id, JSON.stringify({
-      industry: product.industry, fulfilment: product.fulfilment, firstMarket: product.market,
+      industry: product.industry, category: product.category, fulfilment: product.fulfilment, firstMarket: product.market,
     }), membershipId]);
     if (listing.rows.length !== 1) throw new Error("First product listing is unavailable.");
     await client.query(`
@@ -52,8 +51,63 @@ export async function createFirstMerchantProduct(
     `, [tenantId, listing.rows[0].id, product.market, product.price, INITIAL_MARKETS[product.market].currency]);
   }
 
+}
+
+export async function createFirstMerchantProduct(
+  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct,
+) {
+  await createMerchantProduct(client, context, product, firstProductSlug(context.store.id));
   // Concurrent or lost-response retries return the original draft for this store.
   const saved = await readFirstMerchantProduct(client, context);
   if (!saved) throw new Error("First product is unavailable.");
   return saved;
+}
+
+export async function listMerchantDraftProducts(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const { rows } = await client.query(`
+    SELECT tcp.id, (cp.slug = $3) AS is_first, cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description,
+      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment,
+      tpm.market_code AS market, trim_scale(tpm.customer_price)::text AS price
+    FROM public.tenant_catalogue_products tcp
+    JOIN public.catalogue_products cp ON cp.id = tcp.product_id
+    JOIN public.tenant_product_markets tpm ON tpm.tenant_id = tcp.tenant_id
+      AND tpm.tenant_catalogue_product_id = tcp.id AND tpm.market_code = tcp.listing_overrides->>'firstMarket'
+    WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.status = 'draft'
+      AND (cp.slug = $3 OR cp.slug LIKE 'merchant-draft-%')
+    ORDER BY (cp.slug = $3) DESC, tcp.created_at DESC, tcp.id
+    LIMIT 100
+  `, [context.tenantId, context.store.id, firstProductSlug(context.store.id)]);
+  return rows.map(row => {
+    const product = parseMerchantFirstProduct(row);
+    if (!product || typeof row.id !== "string") throw new Error("Invalid catalogue draft.");
+    return { id: row.id, isFirst: row.is_first === true, ...product };
+  });
+}
+
+export async function addMerchantDraftProduct(
+  client: StoreDatabaseClient, context: StoreRequestContext, product: MerchantFirstProduct, requestId: string,
+) {
+  // The same submission always maps to the same store-scoped slug.
+  const slug = "merchant-draft-" + createHash("sha256").update(context.store.id + ":" + requestId).digest("hex");
+  await createMerchantProduct(client, context, product, slug);
+  return true;
+}
+
+export async function editMerchantDraftDescription(
+  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string,
+) {
+  const { rows } = await client.query(`
+    UPDATE public.tenant_catalogue_products tcp
+    SET listing_overrides = CASE
+      WHEN $6::text IS NULL THEN tcp.listing_overrides
+      WHEN $6::text = '' THEN tcp.listing_overrides - 'category'
+      ELSE jsonb_set(tcp.listing_overrides, '{category}', to_jsonb($6::text))
+    END || jsonb_build_object('description', $4::text),
+      updated_at = now()
+    FROM public.catalogue_products cp
+    WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.id = $3 AND tcp.status = 'draft'
+      AND tcp.product_id = cp.id AND (cp.slug = $5 OR cp.slug LIKE 'merchant-draft-%')
+    RETURNING tcp.id
+  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null]);
+  return rows.length === 1;
 }

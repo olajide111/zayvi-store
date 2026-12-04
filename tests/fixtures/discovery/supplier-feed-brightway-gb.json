@@ -1,0 +1,33 @@
+{
+  "sourceReference": "Brightway weekly export",
+  "observedAt": "2026-11-28T09:00:00Z",
+  "items": [
+    {
+      "externalProductId": "BW-77",
+      "supplierSku": "kv lunch 500 blk",
+      "name": "Kitvale insulated lunchbox 500 ml, black",
+      "brand": "Kitvale",
+      "gtin": "501-2345678900",
+      "category": "Kitchen",
+      "currency": "GBP",
+      "unitCost": 3.95,
+      "minimumOrderQuantity": 24,
+      "leadTimeDays": 4,
+      "stockStatus": "in_stock",
+      "externalStockQuantity": 300
+    },
+    {
+      "externalProductId": "BW-78",
+      "supplierSku": "OAK-CB3",
+      "name": "Bamboo Cutting Board Set, 3 pcs",
+      "brand": "Oakhurst",
+      "category": "Kitchen",
+      "currency": "GBP",
+      "unitCost": 5.80,
+      "minimumOrderQuantity": 6,
+      "leadTimeDays": 5,
+      "stockStatus": "in_stock",
+      "externalStockQuantity": 60
+    }
+  ]
+}

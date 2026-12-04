@@ -7,7 +7,7 @@ import { saveDeliverySettings } from "./actions";
 import styles from "../../../platform.module.css";
 
 export default function DeliveryForm({ delivery }: { delivery: MerchantDelivery }) {
-  const [state, submit, pending] = useActionState(saveDeliverySettings, {});
+  const [state, submit, pending] = useActionState(saveDeliverySettings.bind(null, delivery.market), {});
   const values = state.values ?? state.saved?.settings ?? delivery.settings;
   const { currency } = INITIAL_MARKETS[delivery.market];
 

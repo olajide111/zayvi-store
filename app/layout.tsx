@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { indexingAllowed, resolveSiteOrigin, robotsDirective } from "@/lib/seo/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -12,7 +13,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteOrigin = resolveSiteOrigin(process.env);
+
 export const metadata: Metadata = {
+  ...(siteOrigin ? { metadataBase: new URL(siteOrigin) } : {}),
+  // Not indexed unless this is the live production site and the owner switched indexing on.
+  robots: robotsDirective({ path: "/", indexing: indexingAllowed(process.env) }),
   title: "ZAYVI — Global Commerce",
   description:
     "A market-aware commerce platform for retailers, suppliers and shoppers.",
