@@ -21,6 +21,7 @@ import {
   type AdminFeedBatch,
   type AdminSupplier,
 } from "./from-admin-candidates";
+import { lowestUnitCost, marketContextFromSettings, type CostSettings } from "./cost-settings";
 import { rankCandidates } from "./ranking";
 import { DISCOVERY_SCORING_VERSION, scoreCandidate } from "./scoring";
 import {
@@ -119,6 +120,8 @@ export type AdminRankingInput = {
   market?: DiscoveryMarket;
   now: string;
   dataWarnings?: string[];
+  /** Owner cost settings. Without them the margin factor stays "not scored". */
+  costSettings?: CostSettings;
 };
 
 /** Pure: builds the ranking from already-fetched admin records. */
@@ -169,7 +172,17 @@ export function buildAdminDiscoveryRanking(input: AdminRankingInput): AdminRanki
     const inMarket = entries.filter((entry) => entry.market === market);
     const scored = inMarket.map((entry) => ({
       entry,
-      score: scoreCandidate({ candidate: entry.candidate, market, now: input.now, supplierEvidence }),
+      score: scoreCandidate({
+        candidate: entry.candidate,
+        market,
+        now: input.now,
+        supplierEvidence,
+        context: marketContextFromSettings(
+          input.costSettings?.[market],
+          market,
+          lowestUnitCost(entry.candidate.observations.filter((item) => item.market === market).map((item) => ({ unitCost: item.offer?.unitCost }))),
+        ),
+      }),
     }));
     const ranked = rankCandidates(scored.map(({ entry, score }) => ({ candidate: entry.candidate, score })));
     for (const row of ranked) {
@@ -244,7 +257,7 @@ function listFrom<T>(data: unknown, key: string): T[] {
  */
 export async function loadAdminDiscoveryRanking(
   port: AdminRankingReadPort,
-  options: { market?: DiscoveryMarket; now: string },
+  options: { market?: DiscoveryMarket; now: string; costSettings?: CostSettings },
 ): Promise<{ status: number; body: AdminRankingResponse | { error: string } }> {
   const [candidates, batches, suppliers] = await Promise.all([
     port.get(RANKING_SOURCE_PATHS.candidates),
@@ -269,6 +282,7 @@ export async function loadAdminDiscoveryRanking(
       suppliers: suppliers.ok ? listFrom<AdminSupplier>(suppliers.data, "suppliers") : [],
       market: options.market,
       now: options.now,
+      costSettings: options.costSettings,
       dataWarnings,
     }),
   };

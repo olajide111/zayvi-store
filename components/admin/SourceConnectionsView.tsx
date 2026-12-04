@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
+import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 
 type Market = "GB" | "NG";
 
@@ -142,6 +143,11 @@ export default function SourceConnectionsView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // The exchange rate saved in Cost settings (this browser) fills the box for the chosen market.
+  useEffect(() => {
+    const saved = loadSavedCostSettings()[market]?.usdRate;
+    setUsdRate(saved ? String(saved) : "");
+  }, [market]);
   const [check, setCheck] = useState<WarehouseCheck | null>(null);
   const [checking, setChecking] = useState(false);
 

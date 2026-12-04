@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 
+import CostSettingsPanel from "@/components/admin/CostSettingsPanel";
 import DiscoveryRankingView, { type RankingMarketFilter } from "@/components/admin/DiscoveryRankingView";
+import type { CostSettings } from "@/lib/discovery/cost-settings";
+import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { AdminRankingResponse } from "@/lib/discovery/admin-ranking";
 
 /** Read-only ranked view of discovery candidates. Approval stays on /admin/discovery. */
@@ -11,12 +14,23 @@ export default function DiscoveryRankingPage() {
   const [data, setData] = useState<AdminRankingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [settings, setSettings] = useState<CostSettings | null>(null);
+
+  // Saved settings live in this browser; read them once before the first ranking request.
+  useEffect(() => {
+    setSettings(loadSavedCostSettings());
+  }, []);
 
   useEffect(() => {
+    if (settings === null) return;
     let cancelled = false;
     const query = market === "all" ? "" : "?market=" + encodeURIComponent(market);
 
-    fetch("/api/admin/discovery/ranking" + query, { credentials: "include", cache: "no-store" })
+    const params = new URLSearchParams(query.replace(/^\?/, ""));
+    if (Object.keys(settings).length) params.set("costSettings", JSON.stringify(settings));
+    const search = params.toString();
+
+    fetch("/api/admin/discovery/ranking" + (search ? "?" + search : ""), { credentials: "include", cache: "no-store" })
       .then(async (response) => {
         if (response.status === 401) {
           window.location.href = "/admin";
@@ -39,7 +53,7 @@ export default function DiscoveryRankingPage() {
     return () => {
       cancelled = true;
     };
-  }, [market]);
+  }, [market, settings]);
 
   return (
     <DiscoveryRankingView
@@ -47,6 +61,7 @@ export default function DiscoveryRankingPage() {
       market={market}
       loading={loading}
       error={error}
+      settingsPanel={settings ? <CostSettingsPanel saved={settings} onSave={(next) => { setLoading(true); setSettings(next); }} /> : null}
       onMarketChange={(next) => {
         setLoading(true);
         setMarket(next);
