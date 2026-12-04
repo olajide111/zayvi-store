@@ -3,6 +3,7 @@
 import ThemeIcon from "./ThemeIcon";
 import type { StudioProduct } from '@/lib/theme-studio';
 import CatalogueImage from '@/components/CatalogueImage';
+import { themeProductPrice } from '@/lib/theme-catalogue';
 import s from '@/components/original.module.css';
 import palette from './original-theme.module.css';
 
@@ -18,7 +19,7 @@ type Props = {
 /** Original's product montage and category-led shopping, with the studio's safe preview bag. */
 export default function OriginalThemeHome({ products, headline, addLabel = 'Add to preview bag', onOpen, onAdd, onBrowse }: Props) {
   const categories = [...new Set(products.map(product => product.category).filter(Boolean))];
-  const price = (product: StudioProduct) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: product.currency }).format(product.price);
+  const price = themeProductPrice;
   return <div className={palette.original}>
     <section className={s.hero}>
       <div><p className={s.eyebrow}>EVERYDAY, CONSIDERED</p><h1>{headline || 'Good finds. For real life.'}</h1><p className={s.intro}>Useful pieces. A little more character. Explore the things that make your everyday feel more like you.</p><div className={s.actions}><button className={s.primary} onClick={() => onBrowse()}>{"Explore all products "}<ThemeIcon name="external"/></button><button className={s.secondary} onClick={() => document.getElementById('original-current-edit')?.scrollIntoView({ behavior: 'instant' })}>Discover the current edit</button></div></div>

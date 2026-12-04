@@ -8,7 +8,12 @@ function sign(timestamp: string) {
   const secret = process.env.ZAYVI_UPLOAD_SECRET;
   const password = process.env.ZAYVI_ADMIN_PASSWORD;
   if (!secret || !password) return null;
-  const key = createHmac("sha256", secret).update("zayvi:admin-session:v2\0").update(password).digest();
+  const hmac = createHmac("sha256", secret).update("zayvi:admin-session:v2\0").update(password);
+  // Optional: changing ZAYVI_ADMIN_SESSION_EPOCH signs every existing admin session out
+  // without changing the password. Unset/empty keeps the original key, so sessions stay valid.
+  const epoch = process.env.ZAYVI_ADMIN_SESSION_EPOCH;
+  if (epoch) hmac.update("\0epoch\0").update(epoch);
+  const key = hmac.digest();
   return createHmac("sha256", key).update(timestamp).digest("hex");
 }
 

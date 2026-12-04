@@ -6,7 +6,7 @@
  * fed real-shaped merchant data from tests/fixtures/theme-acceptance.
  * See docs/team-two/theme-acceptance.md for the plain-language version.
  *
- * Themes that do not yet pass are listed in KNOWN_FAILURES with the reason.
+ * Themes that do not yet pass are listed in KNOWN_FAILURES with the reason (empty today).
  * They are NOT skipped: each listed check must still fail, so the day a theme
  * is fixed this suite goes red until its entry is removed. That keeps CI green
  * while keeping the debt visible and honest.
@@ -18,7 +18,10 @@ import assert from 'node:assert/strict';
 import {ALL_STUDIO_THEMES,type StudioTheme} from '../lib/theme-registry';
 import ThemedShop from '../components/themes/ThemedShop';
 import {MerchantStory,MerchantSocial} from '../components/themes/ThemeMerchantContent';
-import {themeCatalogue} from '../lib/theme-catalogue';
+import {themeCatalogue,formatThemePrice} from '../lib/theme-catalogue';
+import PremiumExperience from '../components/themes/PremiumExperience';
+import AfricanShopExperience from '../components/themes/AfricanShopExperience';
+import ProductPhotoPlaceholder,{productInitials} from '../components/themes/ProductPhotoPlaceholder';
 import {
   apiPayload,rawRows,merchantContent,merchantNavigation,
   BRAND,HEADLINE,NOT_PUBLISHED_NAMES,LONG_TITLE,ESCAPE_TITLE,type FixtureMarket,type Scenario,
@@ -162,27 +165,11 @@ const CHECKS:Check[]=[
 
 // ---- Known failures (the visible debt) -------------------------------------
 // theme id -> check id -> why. Every entry is asserted to STILL fail.
-// Remove an entry as soon as its theme is fixed.
-const NO_MAIN='ThemedShop wraps the page in no <main> landmark (components/themes/ThemedShop.tsx)';
-const NO_MAIN_AFTER_HOME='only the home page has a <main> landmark; collection and product pages have none';
-const NGN_AS_CODE='the home page formats Naira prices with the en-GB locale, so they read "NGN 42,500.00" instead of "₦42,500.00"';
-const NO_SRC='a product with no photograph is drawn as an <img> with no src (a broken image) instead of the text fallback';
-const KNOWN_FAILURES:Record<string,Record<string,string>>={
- // Missing <main>: one cause shared by 29 themes.
- ...Object.fromEntries(ALL_STUDIO_THEMES.filter(t=>!['adire','accra'].includes(t.id)).map(t=>[t.id,{landmarks:NO_MAIN}])),
- adire:{landmarks:NO_MAIN_AFTER_HOME,currency:NGN_AS_CODE,'missing-image':NO_SRC,
-  'no-demo':'the home page shows merchant-facing placeholder text ("Make this space your own", "Your campaign image belongs here") to shoppers'},
- accra:{landmarks:NO_MAIN_AFTER_HOME,currency:NGN_AS_CODE,'missing-image':NO_SRC},
- original:{landmarks:NO_MAIN,currency:NGN_AS_CODE},
- maison:{landmarks:NO_MAIN,currency:'the premium feature section formats Naira prices with the en-GB locale ("NGN 42,500.00")','missing-image':NO_SRC},
- prism:{landmarks:NO_MAIN,currency:'the premium feature section formats Naira prices with the en-GB locale ("NGN 42,500.00")','missing-image':NO_SRC},
- district:{landmarks:NO_MAIN,currency:'the premium feature section formats Naira prices with the en-GB locale ("NGN 42,500.00")','missing-image':NO_SRC},
- muse:{landmarks:NO_MAIN,currency:'the premium feature section formats Naira prices with the en-GB locale ("NGN 42,500.00")','missing-image':NO_SRC,
-  'no-demo':'the home page tells shoppers "Marker positions are a design example, not merchant-authored product placements"'},
- terra:{landmarks:NO_MAIN,'missing-image':NO_SRC,
-  'no-demo':'the "Behind the collection" chapters show placeholder story text ("Add verified information in your own words before publishing") to shoppers'},
- cinema:{landmarks:NO_MAIN,'missing-image':NO_SRC},
-};
+// Remove an entry as soon as its theme is fixed; add one (with its reason) if a theme regresses
+// and cannot be fixed straight away.
+// Empty since docs/team-two/theme-fixes.md: the shared <main>, the shared price formatter,
+// the no-photo placeholder and hiding builder text fixed every theme listed here before.
+const KNOWN_FAILURES:Record<string,Record<string,string>>={};
 
 // ---- Run ---------------------------------------------------------------------
 const results=new Map<string,Map<string,string[]>>();
@@ -245,8 +232,37 @@ test('KNOWN GAP (all themes): merchant navigation cannot be passed to a theme',(
   for(const link of merchantNavigation)assert.ok(!html.includes(link.label),`"${link.label}" now appears: the gap is closed, convert this test into a real assertion`);
 });
 
-test('KNOWN GAP (all themes): the theme catalogue drops availability, so it relies on the API to hide sold-out items',()=>{
+test('the theme catalogue itself hides sold-out and draft rows, even if the API filter is bypassed',()=>{
   const unfiltered={source:'postgresql',market:'GB',currency:'GBP',total:0,products:rawRows('GB')};
-  const shown=themeCatalogue(unfiltered).map(p=>p.name);
-  assert.ok(shown.includes('Sold out leather satchel'),'themeCatalogue now filters sold-out items: convert this into a real assertion');
+  const shown=themeCatalogue(unfiltered);
+  for(const name of NOT_PUBLISHED_NAMES)assert.ok(!shown.some(p=>p.name===name),`"${name}" must not reach a theme`);
+  assert.ok(shown.length>0&&shown.every(p=>p.availability==='available'),'availability is passed through to the theme');
+});
+
+test('one shared price format: Naira as ₦ and pounds as £, without changing the amount',()=>{
+  assert.equal(formatThemePrice(42500,'NGN'),'₦42,500.00');
+  assert.equal(formatThemePrice(42,'GBP'),'£42.00');
+});
+
+test('a page that already has its own <main> can embed a theme without a second one',()=>{
+  const html=renderToStaticMarkup(<ThemedShop theme={ALL_STUDIO_THEMES[0]} brand={BRAND} headline={HEADLINE} motion="off" font="sans" view="home"
+    source="demo" palette="theme" mainLandmark={false}/>);
+  assert.equal(count(html,/<main\b/g),0);
+});
+
+test('builder text is replaced by the merchant\'s published story, or hidden when there is none',()=>{
+  const products=themeCatalogue(apiPayload('GB','full'));
+  const story={title:'Our story',body:'We are two sisters making clothes and body care in a small London studio.'};
+  const terra=renderToStaticMarkup(<PremiumExperience id="terra" products={products} demo={false} story={story} onOpen={()=>{}}/>);
+  assert.match(terra,/small London studio/);assert.doesNotMatch(terra,/before publishing|design examples?/);
+  assert.equal(renderToStaticMarkup(<PremiumExperience id="terra" products={products} demo={false} onOpen={()=>{}}/>),'');
+  const adire=renderToStaticMarkup(<AfricanShopExperience id="adire" products={products} headline="" demo={false} story={story} onOpen={()=>{}} onAdd={()=>{}} onBrowse={()=>{}}/>);
+  assert.match(adire,/small London studio/);assert.doesNotMatch(adire,/Make this space your own|belongs here/);
+});
+
+test('a product with no photo gets a labelled placeholder with initials, not an image',()=>{
+  const html=renderToStaticMarkup(<ProductPhotoPlaceholder name="Ọ̀yọ́ wrap dress"/>);
+  assert.match(html,/role="img" aria-label="Ọ̀yọ́ wrap dress: no photo available"/);
+  assert.match(html,/No photo/);assert.doesNotMatch(html,/<img/);
+  assert.equal(productInitials('Ayo & Sade tote'),'AS');
 });
