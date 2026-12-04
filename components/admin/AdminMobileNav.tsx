@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, ExternalLink, X } from "lucide-react";
+import { Ellipsis, ExternalLink, PanelBottomClose, PanelBottomOpen, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AdminSignOut from "./AdminSignOut";
 import AdminPageSearch from "./AdminPageSearch";
 import { adminGroups, adminPrimary, customerPreview, isAdminRouteActive } from "./admin-navigation";
 import {useModalDialog} from '@/hooks/useModalDialog';
+import { browserStorage, readNavCollapsed, writeNavCollapsed } from "@/lib/admin-nav-preference";
 
 const tabClass = "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[10px] font-semibold leading-tight";
 
@@ -15,11 +16,32 @@ export default function AdminMobileNav() {
   const pathname = usePathname();
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const showButton = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  const [collapsed, setCollapsed] = useState(false);
   const open = menuPath !== null && menuPath === pathname;
   const dialog=useModalDialog(open,()=>setMenuPath(null));
   const moreActive = adminGroups.some(({ items }) =>
     items.some(({ href }) => isAdminRouteActive(pathname, href)),
   );
+
+  // Restore the saved choice after load, so the server and first browser render match.
+  useEffect(() => { setCollapsed(readNavCollapsed(browserStorage())); }, []);
+
+  // After the person toggles, keep keyboard focus on the control that now exists.
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (collapsed ? showButton : hideButton).current?.focus();
+  }, [collapsed]);
+
+  function toggleCollapsed(next: boolean) {
+    moveFocus.current = true;
+    setMenuPath(null);
+    setCollapsed(next);
+    writeNavCollapsed(browserStorage(), next);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +54,22 @@ export default function AdminMobileNav() {
 
   if (!pathname || pathname === "/admin") return null;
 
+  if (collapsed) {
+    return (
+      <button
+        ref={showButton}
+        type="button"
+        aria-label="Show navigation tabs"
+        aria-controls="admin-mobile-tabs"
+        aria-expanded={false}
+        onClick={() => toggleCollapsed(false)}
+        className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-[100] grid min-h-12 min-w-12 place-items-center rounded-full border border-[#dfe6e1] bg-white text-[#16372e] shadow-lg hover:bg-[#f1f5f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215241] lg:hidden"
+      >
+        <PanelBottomOpen size={20} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+    );
+  }
+
   return (
     <>
       <div className="h-[calc(4.5rem+env(safe-area-inset-bottom))] lg:hidden" aria-hidden="true" />
@@ -43,9 +81,23 @@ export default function AdminMobileNav() {
         />
       )}
       <nav
+        id="admin-mobile-tabs"
         aria-label="Admin mobile navigation"
         className="fixed inset-x-0 bottom-0 z-[100] border-t border-[#dfe6e1] bg-white px-2 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] text-[#16372e] lg:hidden"
       >
+        {!open && (
+          <button
+            ref={hideButton}
+            type="button"
+            aria-label="Hide navigation tabs to the side"
+            aria-controls="admin-mobile-tabs"
+            aria-expanded={true}
+            onClick={() => toggleCollapsed(true)}
+            className="absolute right-2 bottom-[calc(100%+0.5rem)] grid min-h-11 min-w-11 place-items-center rounded-full border border-[#dfe6e1] bg-white text-[#52635b] shadow-md hover:bg-[#f1f5f2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#215241]"
+          >
+            <PanelBottomClose size={18} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        )}
         <div className="mx-auto grid max-w-xl grid-cols-6 gap-0.5">
           {adminPrimary.map(({ label, href, icon: Icon }) => {
             const active = isAdminRouteActive(pathname, href);
