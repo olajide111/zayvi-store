@@ -1,7 +1,7 @@
 "use client";
 
 import original from "./original.module.css";
-import { ArrowRight, Check, Search, X } from "lucide-react";
+import { ArrowRight, Check, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
 import type { StorefrontMarketSettings } from "@/lib/storefront-market";
 import type { SocialLinks } from "@/lib/social-links";
 import { contentUrl, type ContentMarket } from "@/lib/storefront-content";
@@ -241,7 +241,14 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       <section ref={gridRef} aria-labelledby="catalogue-title" className={defaultDesign ? `${shopLayout.section} ${shopLayout.homeProducts} scroll-mt-36` : "mx-auto max-w-[1280px] scroll-mt-36 px-4 pt-8 pb-16 sm:px-6"}>
         <div className={defaultDesign ? defaultStyles.catalogueHeading : "mb-6 flex flex-wrap items-center justify-between gap-3"}>
           <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? (defaultDesign ? "The current collection." : "All products") : cat}</h2>
-          {defaultDesign && !catalogueToolsOpen && <button type="button" className={`${shopLayout.textLink} ${defaultStyles.catalogueSearch}`} onClick={openSearch}>Search and sort</button>}
+          {defaultDesign && (
+            <button type="button" className={defaultStyles.storefrontAction}
+              aria-expanded={catalogueToolsOpen} aria-controls="catalogue-tools"
+              onClick={() => setCatalogueToolsOpen(current => !current)}>
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              Search and sort
+            </button>
+          )}
           {(!defaultDesign || categories.length > 2 || cat !== "All") && <div role="group" aria-label="Filter collection by category" className={defaultDesign ? defaultStyles.catalogueFilters : "flex flex-wrap gap-2"}>
             {categories.map((c) => (
               <button
@@ -267,7 +274,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
           </div>}
         </div>
 
-        <div className={defaultDesign && !catalogueToolsOpen ? "hidden" : "mb-5 flex flex-wrap items-center gap-3"}>
+        <div id="catalogue-tools" className={defaultDesign && !catalogueToolsOpen ? "hidden" : "mb-5 flex flex-wrap items-center gap-3"}>
           <label className="relative block w-full sm:max-w-md">
             <span className="sr-only">Search the catalogue</span>
             <Search aria-hidden="true" size={18} className="pointer-events-none absolute top-3.5 left-3 text-[#52635b]" />
@@ -288,7 +295,10 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         ) : catalogueError ? (
           <div style={{ textAlign: "center", padding: 60, color: "#9a3412" }}>
             <p role="status">{catalogueError}</p>
-            <button type="button" className="min-h-11 underline" onClick={() => setCatalogueRetry(value => value + 1)}>Retry catalogue</button>
+            <button type="button" className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "min-h-11 underline"}
+              onClick={() => setCatalogueRetry(value => value + 1)}>
+              {defaultDesign && <RefreshCw size={16} aria-hidden="true" />} Retry catalogue
+            </button>
           </div>
         ) : (
           <>
@@ -303,7 +313,9 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
                 <p>{terms.length ? "No products match your search." : cat !== "All" ? `No ${cat} products are available in this market yet.` : "No products are available in this market yet."}</p>
                 {(terms.length > 0 || cat !== "All") && (
                   <button type="button" onClick={() => { setCat("All"); setQuery(""); searchRef.current?.focus(); }}
-                    className="mt-2 min-h-11 font-semibold text-[#215241] underline">Clear filters</button>
+                    className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 font-semibold text-[#215241] underline"}>
+                    {defaultDesign && <X size={16} aria-hidden="true" />} Clear filters
+                  </button>
                 )}
               </div>
             )}

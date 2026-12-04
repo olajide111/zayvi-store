@@ -137,6 +137,8 @@ test('the customer Default Store uses the blue campaign and dark footer while ke
   socialLinks:{facebook:'https://www.facebook.com/zayvi'}};
  const defaultShop = renderToStaticMarkup(<Storefront {...props} defaultDesign/>);
  assert.match(defaultShop, /Less standing still/);
+ assert.match(defaultShop, /<button[^>]*class="storefrontAction"[^>]*aria-expanded="false"[^>]*aria-controls="catalogue-tools"[^>]*>.*?Search and sort<\/button>/);
+ assert.match(defaultShop, /<div id="catalogue-tools" class="hidden">/);
  assert.match(defaultShop, /<footer class="footer"/);
  assert.match(defaultShop, /Returns Policy/);
  assert.match(defaultShop, /market=NG/);

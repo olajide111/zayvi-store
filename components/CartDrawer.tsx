@@ -197,7 +197,7 @@ export default function CartDrawer({
           ) : !hasItems && currentRecovery?.failed ? (
             <div className="text-sm">
               <p role="status">Could not check for a saved Preview order.</p>
-              <button type="button" className="mt-2 min-h-11 text-[#215241] underline" onClick={retryReceipt}>Check again</button>
+              <button type="button" className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={retryReceipt}>Check again</button>
             </div>
           ) : !hasItems ? (
             <div style={{ textAlign: "center", padding: "60px 0" }}>
@@ -265,13 +265,13 @@ export default function CartDrawer({
               {pricingState === "error" && !pricingIssue && (
                 <div className="text-sm">
                   <p role="status">Cart prices could not be checked.</p>
-                  <button type="button" disabled={saving} className="mt-2 min-h-11 text-[#215241] underline" onClick={onRetryPricing}>Check prices again</button>
+                  <button type="button" disabled={saving} className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={onRetryPricing}>Check prices again</button>
                 </div>
               )}
               {quoteFailed && (
                 <div className="text-sm">
                   <p role="status">Preview delivery is unavailable. You can still save a draft without an address or delivery fee.</p>
-                  <button type="button" className="mt-2 min-h-11 text-[#215241] underline" onClick={() => setRevision((current) => current + 1)}>Check again</button>
+                  <button type="button" className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={() => setRevision((current) => current + 1)}>Check again</button>
                 </div>
               )}
               {!quote && !quoteFailed ? <p role="status" className="text-sm">Checking delivery setup…</p> : (

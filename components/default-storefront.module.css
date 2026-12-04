@@ -4,43 +4,76 @@
 }
 
 .catalogueHeading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
+  justify-content: space-between;
+  gap: 10px 16px;
   margin-bottom: 16px;
 }
 
-.catalogueSearch {
+.catalogueHeading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.storefrontAction.storefrontAction {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
-  white-space: nowrap;
+  padding: 8px 14px;
+  border: 1px solid #b4bfd5;
+  border-radius: 10px;
+  background: #fff;
+  color: #1e2639;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.storefrontAction svg { flex: 0 0 auto; }
+
+.storefrontAction:hover,
+.storefrontAction[aria-expanded="true"] {
+  border-color: #8396bd;
+  background: #eef2fb;
+  color: #223baf;
 }
 
 .catalogueFilters {
-  grid-column: 1 / -1;
   display: flex;
-  gap: 8px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
 }
 
-.catalogueFilter {
-  flex: 0 0 auto;
+.catalogueFilter.catalogueFilter {
+  min-width: 44px;
+  max-width: 100%;
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 6px clamp(9px, 2vw, 15px);
   border: 1px solid #c7cedc;
-  border-radius: 999px;
-  white-space: nowrap;
+  border-radius: 8px;
+  background: #fff;
   color: #1e2639;
   font-size: 13px;
+  line-height: 1.2;
   font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.catalogueFilter:hover {
+  background: #f4f6fa;
 }
 
 .catalogueFilter[aria-pressed="true"] {
-  background: #eef1f7;
-  border-color: #2846c8;
-  color: #223baf;
+  background: #243a80;
+  border-color: #243a80;
+  color: #fff;
 }
 
 .hero {
@@ -294,6 +327,7 @@
   color: #223baf;
 }
 
+.storefrontAction:focus-visible,
 .connectedDepartments button:focus-visible,
 .catalogueFilter:focus-visible {
   outline: 2px solid #2846c8;
@@ -302,3 +336,7 @@
 .connectedShopAll { min-height: 44px; font-size: 13px !important; font-weight: 650 !important; white-space: nowrap; }
 .connectedSearch { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .connectedSearch:hover { background: var(--soft); }
+
+@media (min-width: 800px) {
+  .connectedDepartments { flex-wrap: wrap; }
+}
