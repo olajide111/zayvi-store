@@ -2,7 +2,7 @@ import type {LucideIcon} from "lucide-react";
 import {
   Activity, Archive, BarChart3, Boxes, ClipboardList, CreditCard, FileText, Globe2,
   House, ImagePlus, Inbox, Layers3, Link2, Package, Palette, RotateCcw, ScanSearch, Settings,
-  ShieldCheck, Truck, Users, Warehouse,
+  ShieldCheck, TrendingUp, Truck, Users, Warehouse,
 } from "lucide-react";
 
 /** Add a page once here; sidebar, mobile navigation and search consume this registry. */
@@ -44,6 +44,7 @@ export const adminGroups = [
       { title: "Supplier Performance", href: "/admin/supplier-performance", icon: Activity },
       { title: "Product Discovery", href: "/admin/discovery", icon: ScanSearch },
       { title: "Discovery Ranking", href: "/admin/discovery/ranking", icon: ScanSearch },
+      { title: "Forecast and trends", href: "/admin/insights/forecast", icon: TrendingUp },
       { title: "Sourcing", href: "/admin/sourcing", icon: Boxes },
     ],
   },
