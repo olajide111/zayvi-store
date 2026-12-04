@@ -33,7 +33,7 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
         shop={(useDefaultMenu || menu.length > 0) && <nav className={styles.storeNavigation} aria-label="Store menu">
           {useDefaultMenu && <Link href={shopAllHref ?? `#${collectionId}`} onClick={() => setCategory("")}>Shop all</Link>}
           {menu.map(item => item.anchor === collectionId
-            ? <Link key={item.anchor} href={`#${item.anchor}`} onClick={() => setCategory("")}>{item.label}</Link>
+            ? <Link key={item.anchor} href={shopAllHref ?? `#${collectionId}`} onClick={() => setCategory("")}>{item.label}</Link>
             : <a key={item.anchor} href={`#${item.anchor}`}>{item.label}</a>)}
         </nav>}
         marketSelector={marketSelector}
