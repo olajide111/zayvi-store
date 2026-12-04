@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type SupplierInventorySyncRun = {
   id: string;
@@ -67,6 +68,7 @@ export default function SupplierPortalAccessPage({
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -189,7 +191,13 @@ export default function SupplierPortalAccessPage({
   }
 
   async function revoke(accountId: string) {
-    if (!window.confirm("Revoke this vendor user's portal access?")) return;
+    const confirmed = await ask.confirm({
+      title: "Revoke portal access?",
+      detail: "This vendor user is signed out and can no longer use the supplier portal.",
+      confirmLabel: "Revoke access",
+      tone: "danger",
+    });
+    if (!confirmed) return;
 
     setWorking(true);
     setError("");
@@ -296,9 +304,13 @@ export default function SupplierPortalAccessPage({
   }
 
   async function revokeApiCredential(credentialId: string) {
-    if (!window.confirm("Revoke this supplier API credential immediately?")) {
-      return;
-    }
+    const confirmed = await ask.confirm({
+      title: "Revoke this API credential?",
+      detail: "It stops working immediately. Any system using it will need a new credential.",
+      confirmLabel: "Revoke credential",
+      tone: "danger",
+    });
+    if (!confirmed) return;
 
     setWorking(true);
     setError("");
@@ -690,6 +702,7 @@ export default function SupplierPortalAccessPage({
           )}
         </div>
       </section>
+      {ask.dialog}
     </main>
   );
 }

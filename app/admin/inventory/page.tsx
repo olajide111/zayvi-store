@@ -5,6 +5,7 @@ import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeadi
 import Link from "next/link";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type InventoryItem = {
   id: string;
@@ -44,6 +45,7 @@ export default function AdminInventoryPage() {
   const [market, setMarket] = useState<"GB" | "NG">("GB");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [workingId, setWorkingId] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -78,6 +80,30 @@ export default function AdminInventoryPage() {
   useEffect(() => {
     void loadInventory();
   }, [market]);
+
+  async function askSafetyStock(item: InventoryItem) {
+    const raw = await ask.prompt({
+      title: `Safety stock for ${item.name}`,
+      detail: "Zayvi flags this product for restocking when available stock falls to this number.",
+      field: {
+        name: "safety",
+        label: "Safety stock (whole number)",
+        initial: String(item.safetyStock),
+        required: true,
+        inputMode: "numeric",
+        validate: (value) =>
+          Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? null : "Enter a whole number, zero or more.",
+      },
+      submitLabel: "Save",
+    });
+    if (raw === null) return;
+    const next = Number(raw);
+    if (!Number.isSafeInteger(next) || next < 0) {
+      setError("Safety stock must be a non-negative whole number.");
+      return;
+    }
+    void adjustStock(item, 0, next);
+  }
 
   async function adjustStock(
     item: InventoryItem,
@@ -245,19 +271,7 @@ export default function AdminInventoryPage() {
                   <button
                     type="button"
                     disabled={workingId === item.id}
-                    onClick={() => {
-                      const raw = window.prompt(
-                        `Set safety stock for ${item.name}`,
-                        String(item.safetyStock)
-                      );
-                      if (raw === null) return;
-                      const next = Number(raw);
-                      if (!Number.isSafeInteger(next) || next < 0) {
-                        setError("Safety stock must be a non-negative whole number.");
-                        return;
-                      }
-                      void adjustStock(item, 0, next);
-                    }}
+                    onClick={() => void askSafetyStock(item)}
                     className="rounded-lg border border-gray-200 px-2.5 py-2 text-[10px] font-semibold text-gray-600 disabled:opacity-40"
                   >
                     Safety
@@ -268,6 +282,7 @@ export default function AdminInventoryPage() {
           </div>
         )}
       </section>
+      {ask.dialog}
     </main>
   );
 }

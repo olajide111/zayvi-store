@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 import { parseSupplierCsv } from "@/lib/supplier-feed-csv";
 
@@ -115,6 +116,7 @@ export default function VendorPortalPage() {
   const [submittingFeed, setSubmittingFeed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
 
   async function load() {
@@ -350,27 +352,36 @@ export default function VendorPortalPage() {
     const body: Record<string, unknown> = { action };
 
     if (action === "acknowledge") {
-      const reference = window.prompt(
-        "Supplier reference (optional)",
-        po.supplierReference || ""
-      );
-      if (reference === null) return;
-
-      const note = window.prompt(
-        "Acknowledgement note (optional)",
-        po.supplierUpdateNote || ""
-      );
-      if (note === null) return;
+      const answer = await ask.form({
+        title: "Acknowledge this purchase order",
+        detail: "Let Zayvi know you have received it and will fulfil it.",
+        fields: [
+          { name: "reference", label: "Your reference", initial: po.supplierReference || "" },
+          { name: "note", label: "Note", initial: po.supplierUpdateNote || "", multiline: true },
+        ],
+        submitLabel: "Acknowledge",
+      });
+      if (answer === null) return;
+      const reference = answer.reference;
+      const note = answer.note;
 
       body.supplierReference = reference.trim() || null;
       body.note = note.trim() || null;
     }
 
     if (action === "unable_to_fulfil") {
-      const note = window.prompt(
-        "Explain why this purchase order cannot be fulfilled",
-        po.supplierUpdateNote || ""
-      );
+      const note = await ask.prompt({
+        title: "You cannot fulfil this purchase order",
+        field: {
+          name: "note",
+          label: "Explain why this purchase order cannot be fulfilled",
+          initial: po.supplierUpdateNote || "",
+          required: true,
+          multiline: true,
+        },
+        submitLabel: "Send to Zayvi",
+        tone: "danger",
+      });
       if (note === null) return;
       if (!note.trim()) {
         setError("A note is required when you cannot fulfil a purchase order.");
@@ -380,29 +391,41 @@ export default function VendorPortalPage() {
     }
 
     if (action === "shipment") {
-      const carrier = window.prompt("Carrier", po.latestCarrier || "");
-      if (carrier === null) return;
-      const trackingNumber = window.prompt(
-        "Tracking number",
-        po.latestTrackingNumber || ""
-      );
-      if (trackingNumber === null) return;
+      const answer = await ask.form({
+        title: "Record a shipment",
+        detail: "Give a carrier, a tracking number, or both.",
+        fields: [
+          {
+            name: "carrier",
+            label: "Carrier",
+            initial: po.latestCarrier || "",
+            validate: undefined,
+          },
+          {
+            name: "tracking",
+            label: "Tracking number",
+            initial: po.latestTrackingNumber || "",
+          },
+          {
+            name: "expected",
+            label: "Expected delivery date",
+            type: "date",
+            initial: po.expectedDeliveryAt ? new Date(po.expectedDeliveryAt).toISOString().slice(0, 10) : "",
+          },
+          { name: "note", label: "Shipment note", multiline: true },
+        ],
+        submitLabel: "Record shipment",
+      });
+      if (answer === null) return;
+      const carrier = answer.carrier;
+      const trackingNumber = answer.tracking;
+      const expectedDeliveryAt = answer.expected;
+      const note = answer.note;
 
       if (!carrier.trim() && !trackingNumber.trim()) {
         setError("Provide a carrier or tracking number.");
         return;
       }
-
-      const expectedDeliveryAt = window.prompt(
-        "Expected delivery date (YYYY-MM-DD, optional)",
-        po.expectedDeliveryAt
-          ? new Date(po.expectedDeliveryAt).toISOString().slice(0, 10)
-          : ""
-      );
-      if (expectedDeliveryAt === null) return;
-
-      const note = window.prompt("Shipment note (optional)", "");
-      if (note === null) return;
 
       body.carrier = carrier.trim() || null;
       body.trackingNumber = trackingNumber.trim() || null;
@@ -1017,6 +1040,7 @@ export default function VendorPortalPage() {
             : ""}
         </div>
       </section>
+      {ask.dialog}
     </main>
   );
 }

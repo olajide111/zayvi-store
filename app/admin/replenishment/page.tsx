@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type FallbackSupplier = {
   supplierId: string;
@@ -74,6 +75,7 @@ export default function AdminReplenishmentPage() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [creatingOfferId, setCreatingOfferId] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -124,10 +126,20 @@ export default function AdminReplenishmentPage() {
   async function createDraftPurchaseOrder(item: ReplenishmentItem) {
     if (!item.fallbackSupplier) return;
 
-    const raw = window.prompt(
-      `Purchase quantity for ${item.productName}`,
-      "1"
-    );
+    const raw = await ask.prompt({
+      title: `Draft purchase order for ${item.productName}`,
+      detail: "This creates a draft only. Nothing is sent to the supplier.",
+      field: {
+        name: "quantity",
+        label: "Purchase quantity",
+        initial: "1",
+        required: true,
+        inputMode: "numeric",
+        validate: (value) =>
+          Number.isSafeInteger(Number(value)) && Number(value) >= 1 ? null : "Enter a whole number, 1 or more.",
+      },
+      submitLabel: "Create draft",
+    });
     if (raw === null) return;
 
     const quantity = Number(raw);
@@ -412,6 +424,7 @@ export default function AdminReplenishmentPage() {
           </div>
         )}
       </section>
+      {ask.dialog}
     </main>
   );
 }

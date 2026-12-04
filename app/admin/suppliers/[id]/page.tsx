@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useMemo, useState } from "react";
+import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
 type VerificationEvent = {
   id: string;
@@ -91,6 +92,7 @@ export default function SupplierDetailPage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
   const [verificationEvents, setVerificationEvents] = useState<VerificationEvent[]>([]);
   const [verificationWorking, setVerificationWorking] = useState(false);
@@ -197,19 +199,29 @@ export default function SupplierDetailPage({
     let reviewNote: string | null = null;
 
     if (verificationStatus === "verified") {
-      const entered = window.prompt(
-        "Verification note (recommended)",
-        ""
-      );
+      const entered = await ask.prompt({
+        title: "Mark this supplier as verified",
+        detail: "This records who approved the supplier and why. You can send it back to review later.",
+        field: {
+          name: "note",
+          label: "Verification note",
+          placeholder: "For example: account created and checked on the supplier's website",
+          multiline: true,
+        },
+        submitLabel: "Mark verified",
+      });
       if (entered === null) return;
       reviewNote = entered.trim() || null;
     }
 
     if (verificationStatus === "rejected") {
-      const entered = window.prompt(
-        "Why is this supplier being rejected?",
-        ""
-      );
+      const entered = await ask.prompt({
+        title: "Reject this supplier",
+        detail: "The supplier stays on record but cannot be used for new products or orders.",
+        field: { name: "note", label: "Why is this supplier being rejected?", required: true, multiline: true },
+        submitLabel: "Reject supplier",
+        tone: "danger",
+      });
       if (entered === null) return;
       reviewNote = entered.trim();
 
@@ -626,6 +638,7 @@ export default function SupplierDetailPage({
           )}
         </div>
       </section>
+      {ask.dialog}
     </main>
   );
 }

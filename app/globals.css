@@ -20,6 +20,35 @@
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
+
+/*
+ * Anything a person can click shows the hand cursor, everywhere (storefront,
+ * Admin and the vendor portal). Tailwind 4 leaves buttons on the arrow, which
+ * made Admin feel unfinished. A disabled control shows "not allowed" instead,
+ * so it is clear why a click does nothing. In the base layer, so a utility
+ * class such as cursor-wait on a single element still wins.
+ */
+@layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  label:has(> input[type="radio"]:not(:disabled)),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="file"], [type="range"]):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
 body {
   background: var(--zayvi-paper);
   color: var(--zayvi-ink);
