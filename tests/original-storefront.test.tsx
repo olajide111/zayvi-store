@@ -95,3 +95,7 @@ test('basket line totals round the unit price before multiplying',()=>{
  assert.equal((html.match(/£30\.00/g)??[]).length,2);
  assert.doesNotMatch(html,/£30\.01/);
 });
+test('the Preview cart says plainly that payment is not open and a draft takes no payment',()=>{
+ const html=renderToStaticMarkup(<CartDrawer cart={[]} open onClose={noop} onQty={noop} onRemove={noop} onCreateDraftOrder={async()=>{throw new Error('unused')}} verifiedSubtotal={null} pricingState="idle" onRetryPricing={noop} marketCode="GB"/>);
+ assert.match(html,/Payment is not open yet\. Saving a draft order does not take payment\./);
+});

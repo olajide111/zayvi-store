@@ -187,6 +187,9 @@ export default function CartDrawer({
           <div style={{ fontSize: 12, color: STORE_COLOR, fontWeight: 700 }}>
             Preview {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} — Preview orders only
           </div>
+          <p style={{ margin: "4px 0 0", fontSize: 12, color: "#52635b" }}>
+            Payment is not open yet. Saving a draft order does not take payment.
+          </p>
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
