@@ -47,6 +47,7 @@ export const adminGroups = [
       { title: "Plans and billing", href: "/admin/billing", icon: CreditCard },
       { title: "Cost and profit", href: "/admin/insights/costs", icon: Calculator },
       { title: "Forecast and trends", href: "/admin/insights/forecast", icon: TrendingUp },
+      { title: "Opening-day sign-ups", href: "/admin/storefront-interest", icon: Inbox },
       { title: "Sourcing", href: "/admin/sourcing", icon: Boxes },
     ],
   },

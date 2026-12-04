@@ -23,6 +23,7 @@ import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import DefaultStoreFooter from "./pilots/DefaultStoreFooter";
 import Footer from "@/components/Footer";
+import NotifyWhenOpen from "@/components/NotifyWhenOpen";
 import DefaultStorefrontHero from "@/components/DefaultStorefrontHero";
 import DefaultStorefrontCampaign from "@/components/DefaultStorefrontCampaign";
 import defaultStyles from "./default-storefront.module.css";
@@ -321,6 +322,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         <>
           <TrustBar market={marketCode} />
           <DefaultStorefrontCampaign product={products.find(product => product.image)} onShopAll={() => browseCategory("All")} />
+          <div className="mx-auto w-full max-w-xl px-5 py-8"><NotifyWhenOpen market={marketCode} /></div>
           <DefaultStoreFooter brand="ZAYVI" home={marketPath("/", marketCode)} socialLinks={socialLinks}
             shop={[{label:"Explore the collection",action:()=>browseCategory("All")},...categories.filter(category=>category!=="All").map(category=>({label:category,action:()=>browseCategory(category)}))]}
             help={[

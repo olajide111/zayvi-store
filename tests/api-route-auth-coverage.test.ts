@@ -25,6 +25,7 @@ const AUTH_MARKERS = [
 const PUBLIC_ROUTES: Record<string, string> = {
   "app/api/admin/session/route.ts": "admin sign-in itself (rate limited and locked out in code)",
   "app/api/checkout/route.ts": "shopper checkout",
+  "app/api/storefront/interest/route.ts": "visitor leaves an email to be told when ordering opens (consent box, same-origin, honeypot, Preview only, capped per market)",
   "app/api/paypal/route.ts": "shopper payment",
   "app/api/square/route.ts": "shopper payment",
   "app/api/sandbox/v1/catalogue/products/route.ts": "developer sandbox, static example data",

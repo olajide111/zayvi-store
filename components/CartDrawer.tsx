@@ -2,6 +2,7 @@
 
 import defaultStyles from "./default-storefront.module.css";
 import { PreviewOrderReceipt } from "@/components/PreviewOrderReceipt";
+import NotifyWhenOpen from "@/components/NotifyWhenOpen";
 import { usePreviewReceipt } from "@/hooks/usePreviewReceipt";
 import {useModalDialog} from "@/hooks/useModalDialog";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -190,6 +191,9 @@ export default function CartDrawer({
           <p style={{ margin: "4px 0 0", fontSize: 12, color: "#52635b" }}>
             Payment is not open yet. Saving a draft order does not take payment.
           </p>
+        </div>
+        <div style={{ padding: "12px 24px 0" }}>
+          <NotifyWhenOpen market={marketCode} />
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
