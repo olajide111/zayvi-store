@@ -324,3 +324,10 @@
   .footerTop > .footerIdentity { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: start; }
   .footerTop nav button { min-height: 44px; font-size: 11px; }
 }
+
+/* Accessibility (Team Two, 4 Dec 2026, owner asked for Default Store improvements):
+   44px / 24px minimum targets and placeholder text that meets 4.5:1 on its grey tile. */
+.placeholder { color: #5b616d; }
+.header > a:nth-child(2) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
+.cardTitle { display: block; min-height: 24px; padding: 2px 0; }
+.departments a { min-width: 32px; justify-content: center; padding: 0 4px; }
