@@ -75,12 +75,14 @@ test('search query uses CJ parameter names and clamps paging', () => {
   assert.equal(query.get('page'), '1000');
   assert.equal(query.get('size'), '100');
   assert.equal(query.get('countryCode'), 'GB');
+  assert.equal(query.get('isWarehouse'), 'true');
   assert.equal(query.get('productFlag'), '0');
   assert.deepEqual(query.getAll('features'), ['enable_category', 'enable_description']);
   const plain = new URLSearchParams(buildSearchQuery({}));
   assert.equal(plain.has('keyWord'), false);
   assert.equal(plain.has('productFlag'), false);
   assert.equal(plain.has('countryCode'), false);
+  assert.equal(plain.has('isWarehouse'), false);
 });
 
 test('reads the product array from data.content[].productList[]', () => {
