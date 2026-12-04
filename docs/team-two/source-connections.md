@@ -52,11 +52,9 @@ Marketplace data and supplier data have terms. Before storing or reusing any of 
 - **Backend rules it relies on:** supplier must be verified and active, currency must match the supplier's market, same payload twice is detected by checksum.
 - **No new migration, Lambda or AWS change.** The page works on Preview as soon as the key and a verified supplier exist.
 
-## "Only products CJ holds in stock in the UK"
+## In-country stock (UK / Nigeria): not available through CJ's search
 
-This ticks CJ's `countryCode=GB` together with `isWarehouse=true` (CJ's "global warehouse search"). On 4 Dec 2026 the first version sent only `countryCode`, and searches for "bottle" and "travel bottle" returned 0 with the box ticked (479 without it). The `isWarehouse` flag is our best reading of CJ's docs, not confirmed against live data. If it still returns 0 for common words, untick the box, tell Team Two, and check CJ's warehouse list endpoint for the right country code.
-
-**Update, same evening:** it still returned 0, even though CJ's own My Inventory page lists a GB warehouse. Source connections now has a **Check the in-stock filter** button. It reads CJ's warehouse list and tries seven ways of asking for country stock with the same search words (no filter, `countryCode`, `isWarehouse`, `verifiedWarehouse`, a minimum stock, and a US control), then shows how many products each returns. Read-only, saves nothing, never shows the key. Use the way that returns UK products to fix the filter.
+The tick-box "Only products CJ holds in stock in the UK" was **removed on 4 Dec 2026**. The **Check the in-stock filter** button tried seven ways of asking (`countryCode`, `isWarehouse`, `verifiedWarehouse`, a minimum stock) with "bottle" and six other common words. Every UK variant returned 0 products, while no filter returned 76 and the US control returned 9. CJ lists a GB warehouse for the account but its search does not return products for it. The page now says results may ship from China; check delivery time on CJ before approving. The check button stays in case CJ changes this. Ask CJ support whether UK-warehouse products can be listed through the API.
 
 ## Not built yet
 - Demand data (eBay, Amazon, Google trends or own sales per product) so scores can be complete.
