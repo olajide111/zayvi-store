@@ -1,0 +1,61 @@
+{
+  "_note": "Made-up admin discovery records for tests. Shapes match the AWS API responses read by app/admin/discovery/page.tsx.",
+  "candidates": [
+    {
+      "id": "cand-gb-001", "externalProductId": "OL-1001", "supplierId": "sup-gb-oakleaf", "supplierName": "Oakleaf Wholesale",
+      "supplierSku": "OL-CB-30", "marketCode": "GB", "name": "Bamboo Chopping Board 30cm", "category": "Kitchen",
+      "currency": "GBP", "unitCost": 4.2, "minimumOrderQuantity": 1, "leadTimeDays": 3, "stockStatus": "in_stock",
+      "externalStockQuantity": 40, "status": "pending_review", "updatedAt": "2026-12-01T09:00:00Z", "qualityFlags": []
+    },
+    {
+      "id": "cand-gb-002", "externalProductId": "RS-77", "supplierId": "sup-gb-riverside", "supplierName": "Riverside Supply",
+      "supplierSku": null, "marketCode": "GB", "name": "Bamboo chopping board 30 cm", "category": "Kitchen",
+      "currency": "GBP", "unitCost": null, "minimumOrderQuantity": 1, "leadTimeDays": null, "stockStatus": "unknown",
+      "externalStockQuantity": null, "status": "pending_review", "updatedAt": "2026-11-10T09:00:00Z",
+      "qualityFlags": ["missing_unit_cost", "unknown_stock"]
+    },
+    {
+      "id": "cand-ng-001", "externalProductId": "LHG-55", "supplierId": "sup-ng-lagos", "supplierName": "Lagos Home Goods",
+      "supplierSku": "LHG-FAN-12", "marketCode": "NG", "name": "Rechargeable Desk Fan", "category": "Home",
+      "currency": "NGN", "unitCost": 18000, "minimumOrderQuantity": 2, "leadTimeDays": 5, "stockStatus": "in_stock",
+      "externalStockQuantity": 12, "status": "pending_review", "updatedAt": "2026-12-01T10:00:00Z", "qualityFlags": []
+    },
+    {
+      "id": "cand-gb-003", "externalProductId": "OL-2002", "supplierId": "sup-gb-oakleaf", "supplierName": "Oakleaf Wholesale",
+      "supplierSku": "OL-MUG-4", "marketCode": "GB", "name": "Ceramic Mug Set of Four", "category": "Kitchen",
+      "currency": "GBP", "unitCost": 6.5, "minimumOrderQuantity": 1, "leadTimeDays": 2, "stockStatus": "in_stock",
+      "externalStockQuantity": 20, "status": "approved", "approvedProductId": "prod-1", "updatedAt": "2026-11-28T09:00:00Z", "qualityFlags": []
+    },
+    {
+      "id": "cand-gb-004", "externalProductId": "RS-88", "supplierId": "sup-gb-riverside", "supplierName": "Riverside Supply",
+      "supplierSku": "RS-LAMP", "marketCode": "GB", "name": "Clip-on Reading Lamp", "category": "Home",
+      "currency": "GBP", "unitCost": 3.1, "minimumOrderQuantity": 1, "leadTimeDays": 6, "stockStatus": "limited",
+      "externalStockQuantity": 3, "status": "rejected", "updatedAt": "2026-11-29T09:00:00Z", "qualityFlags": []
+    },
+    {
+      "id": "cand-xx-001", "externalProductId": "X-1", "supplierId": "sup-gb-oakleaf", "supplierName": "Oakleaf Wholesale",
+      "supplierSku": "X-1", "marketCode": "US", "name": "Wrong market item", "category": "General",
+      "currency": "USD", "unitCost": 1, "minimumOrderQuantity": 1, "leadTimeDays": 1, "stockStatus": "in_stock",
+      "externalStockQuantity": 1, "status": "pending_review", "updatedAt": "2026-12-01T09:00:00Z", "qualityFlags": []
+    }
+  ],
+  "batches": [
+    {
+      "id": "batch-001", "supplierId": "sup-gb-oakleaf", "supplierName": "Oakleaf Wholesale", "marketCode": "GB",
+      "sourceType": "api", "sourceReference": "ERP nightly export", "itemCount": 2, "acceptedCount": 2, "rejectedCount": 0,
+      "status": "completed", "acceptedDetails": [{ "id": "cand-gb-001", "externalProductId": "OL-1001" }, { "id": "cand-gb-003", "externalProductId": "OL-2002" }],
+      "rejectionDetails": [], "createdAt": "2026-11-30T22:00:00Z"
+    },
+    {
+      "id": "batch-002", "supplierId": "sup-ng-lagos", "supplierName": "Lagos Home Goods", "marketCode": "NG",
+      "sourceType": "manual", "sourceReference": "Admin JSON import", "itemCount": 1, "acceptedCount": 1, "rejectedCount": 0,
+      "status": "completed", "acceptedDetails": [{ "externalProductId": "LHG-55" }],
+      "rejectionDetails": [], "createdAt": "2026-12-01T07:30:00Z"
+    }
+  ],
+  "suppliers": [
+    { "id": "sup-gb-oakleaf", "supplierCode": "OAK", "name": "Oakleaf Wholesale", "marketCode": "GB", "verificationStatus": "verified", "status": "active" },
+    { "id": "sup-gb-riverside", "supplierCode": "RIV", "name": "Riverside Supply", "marketCode": "GB", "verificationStatus": "pending", "status": "active" },
+    { "id": "sup-ng-lagos", "supplierCode": "LAG", "name": "Lagos Home Goods", "marketCode": "NG", "verificationStatus": "verified", "status": "active" }
+  ]
+}

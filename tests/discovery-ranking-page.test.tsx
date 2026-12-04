@@ -1,0 +1,91 @@
+import React from 'react';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {renderToStaticMarkup} from 'react-dom/server';
+import DiscoveryRankingView from '../components/admin/DiscoveryRankingView';
+import DiscoveryRankingPage from '../app/admin/discovery/ranking/page';
+import ProductDiscoveryPage from '../app/admin/discovery/page';
+import {NextRequest} from 'next/server';
+import {ADMIN_COOKIE, createAdminSession} from '../lib/admin-auth';
+import {GET as rankingRoute} from '../app/api/admin/discovery/ranking/route';
+import {buildAdminDiscoveryRanking, type AdminRankingResponse} from '../lib/discovery/admin-ranking';
+
+const fixture = JSON.parse(readFileSync(join(process.cwd(), 'tests/fixtures/discovery/admin-candidates.json'), 'utf8'));
+const DISCLAIMER = 'Scores are decision support only, based on the supplier data entered. They do not predict sales unless demand data is supplied.';
+const data = (): AdminRankingResponse =>
+  buildAdminDiscoveryRanking({candidates: fixture.candidates, batches: fixture.batches, suppliers: fixture.suppliers, now: '2026-12-02T12:00:00Z'});
+
+test('ranked view shows the disclaimer, confidence badges, missing data and no invented demand number', () => {
+  const html = renderToStaticMarkup(<DiscoveryRankingView data={data()} market="all" />);
+  assert.ok(html.includes(DISCLAIMER));
+  assert.match(html, /<main/);
+  assert.match(html, /<h1[^>]*>Discovery ranking<\/h1>/);
+  assert.match(html, /<th scope="col"[^>]*>Confidence<\/th>/);
+  assert.match(html, /<th scope="row"[^>]*>Bamboo Chopping Board 30cm/);
+  assert.equal((html.match(/Low confidence/g) ?? []).length, 2, 'each row has a text confidence badge, not colour only');
+  assert.equal((html.match(/No demand data/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /Demand factor \d/, 'no demand number is shown when demand data is absent');
+  assert.match(html, /No overall score/);
+  assert.match(html, /Merged group: 2 supplier records/);
+  assert.match(html, /<details[^>]*>\s*<summary[^>]*>Why this score: Bamboo Chopping Board 30cm \(GB\)/);
+  assert.match(html, /Factor breakdown/);
+  assert.match(html, /margin: landed cost and fee inputs/);
+  assert.match(html, /supplier-feed-batch:batch-001 \(ERP nightly export\)/);
+  assert.match(html, /supplier feed, internal use/);
+  assert.match(html, /Already reviewed \(not re-scored\)/);
+  assert.match(html, /Ceramic Mug Set of Four/);
+  assert.match(html, /Not ranked/);
+  assert.match(html, /<label for="ranking-market"/);
+  assert.equal((html.match(/href="\/admin\/discovery"/g) ?? []).length, 4, 'heading, notice and one review link per row point to the existing page');
+  assert.match(html, /Approve or reject on candidates page<span class="sr-only">: Rechargeable Desk Fan<\/span>/);
+  assert.doesNotMatch(html, /<button/, 'no approve, reject or publish buttons on this page');
+});
+
+test('demand figures appear only when the engine has demand data, and badges name every level', () => {
+  const result = data();
+  const [first, second] = result.items;
+  result.items = [
+    {...first, confidence: 'high', demandDataAvailable: true, factors: first.factors.map(factor => factor.factor === 'demand' ? {...factor, score: 64} : factor)},
+    {...second, confidence: 'medium'},
+  ];
+  const html = renderToStaticMarkup(<DiscoveryRankingView data={result} market="GB" />);
+  assert.match(html, /Demand factor 64 of 100/);
+  assert.match(html, /High confidence/);
+  assert.match(html, /Medium confidence/);
+  assert.equal((html.match(/No demand data/g) ?? []).length, 1);
+});
+
+test('page shell renders the disclaimer while loading, and the existing page links to the ranked view', () => {
+  const html = renderToStaticMarkup(<DiscoveryRankingPage />);
+  assert.ok(html.includes(DISCLAIMER));
+  assert.match(html, /Loading ranking/);
+  const existing = renderToStaticMarkup(<ProductDiscoveryPage />);
+  assert.match(existing, /href="\/admin\/discovery\/ranking"[^>]*>Ranked view<\/a>/);
+  assert.match(existing, /Import supplier feed/, 'existing page content is unchanged');
+});
+
+// Route auth is tested here because this runner bundles to CommonJS, where next/server resolves.
+test('ranking route returns 401 without a valid admin session and checks auth before anything else', async () => {
+  const url = 'https://zayvi.store/api/admin/discovery/ranking';
+  const none = await rankingRoute(new NextRequest(url));
+  assert.equal(none.status, 401);
+  assert.deepEqual(await none.json(), {error: 'Unauthorised'});
+  const forged = await rankingRoute(new NextRequest(url + '?market=XX', {headers: {cookie: `${ADMIN_COOKIE}=1.${'a'.repeat(64)}`}}));
+  assert.equal(forged.status, 401, 'auth is checked before the market parameter');
+
+  const saved = {secret: process.env.ZAYVI_UPLOAD_SECRET, password: process.env.ZAYVI_ADMIN_PASSWORD};
+  process.env.ZAYVI_UPLOAD_SECRET = 'test-only-secret';
+  process.env.ZAYVI_ADMIN_PASSWORD = 'test-only-password';
+  try {
+    const session = createAdminSession();
+    assert.ok(session);
+    // An invalid market is refused after auth and before any AWS call, so no network is used here.
+    const bad = await rankingRoute(new NextRequest(url + '?market=US', {headers: {cookie: `${ADMIN_COOKIE}=${session}`}}));
+    assert.equal(bad.status, 400);
+  } finally {
+    if (saved.secret === undefined) delete process.env.ZAYVI_UPLOAD_SECRET; else process.env.ZAYVI_UPLOAD_SECRET = saved.secret;
+    if (saved.password === undefined) delete process.env.ZAYVI_ADMIN_PASSWORD; else process.env.ZAYVI_ADMIN_PASSWORD = saved.password;
+  }
+});

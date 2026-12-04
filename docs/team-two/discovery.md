@@ -2,6 +2,8 @@
 
 **Status:** library and tests only. It is not connected to any live page, database, supplier or marketplace. Nothing in it can publish a product.
 
+**Update:** a read-only ranked view of the existing admin candidates now uses this library. See [discovery-hooks.md](discovery-hooks.md).
+
 ## What it is, in plain language
 
 Zayvi's goal is to find products that are likely to sell in the UK and Nigeria, rank them with evidence, and forecast demand. This package does that work as a set of checkable steps:
