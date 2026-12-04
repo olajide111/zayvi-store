@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseMerchantFirstProduct, type MerchantFirstProduct } from "@/lib/merchant-first-product";
+import { parseMerchantCategory, parseMerchantFirstProduct, type MerchantFirstProduct } from "@/lib/merchant-first-product";
 import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
@@ -70,12 +70,15 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
 
   const description = field(data, "description", 1000);
   if (description.length > 1000) return { error: "Use 1,000 characters or fewer.", description };
+  const rawCategory = data.get("category");
+  const category = rawCategory === null ? undefined : parseMerchantCategory(rawCategory);
+  if (category === null) return { error: "Enter a storefront category of up to 64 characters.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {
-    return { error: "Could not save the description. Try again.", description };
+    return { error: "Could not save the product details. Try again.", description };
   }
   revalidatePath("/platform/app/workspace/catalogue");
   revalidatePath("/platform/app/workspace/preview");

@@ -130,6 +130,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
    assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
    assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
+   assert.equal((await products.list(token))[1].category,"Everyday bags");
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:" Travel bags "}),true);
+   assert.equal((await products.list(token))[1].category,"Travel bags");
+   await assert.rejects(async()=>products.describe(token,{id:catalogue[1].id,description:"Updated",category:"a".repeat(65)}),OwnerOperationUnavailable);
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:""}),true);
+   assert.equal((await products.list(token))[1].category,undefined);
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
@@ -157,6 +163,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert(!('conflict' in fresh));
    assert.deepEqual(fresh.published,copy);
    assert.equal(fresh.draft?.about,undefined);
+   const removed=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:fresh.revision,publish:true});
+   assert(!('conflict' in removed));
+   assert.deepEqual((await content.read(token)).published,{headline:copy.headline,intro:copy.intro});
   });
   await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{

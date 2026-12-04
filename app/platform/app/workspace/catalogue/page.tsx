@@ -49,7 +49,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                   <article key={product.id} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
-                    <DescriptionForm id={product.id} description={product.description} />
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} />
                   </article>
                 );
               })}

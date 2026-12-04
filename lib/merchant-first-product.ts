@@ -17,6 +17,10 @@ export type MerchantFirstProduct = {
   description: string;
 };
 
+export function parseMerchantCategory(value: unknown): string | null {
+  return typeof value === "string" && value.length <= 64 && !/\p{Cc}/u.test(value) ? value.trim() : null;
+}
+
 export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const { name, industry, market, fulfilment, price, description, category } = value as Record<string, unknown>;
@@ -27,9 +31,8 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
       typeof fulfilment !== "string" || !Object.hasOwn(merchantFulfilmentOptions, fulfilment) ||
       typeof price !== "string" || !/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 ||
       typeof description !== "string" || description.length > 1000 || description.includes("\0")) return null;
-  const customCategory = typeof category === "string" ? category.trim() : "";
-  if ((category != null && typeof category !== "string") ||
-      (typeof category === "string" && (category.length > 64 || /\p{Cc}/u.test(category)))) return null;
+  const customCategory = parseMerchantCategory(category ?? "");
+  if (customCategory === null) return null;
   return { ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
 }
 
