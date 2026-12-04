@@ -5,32 +5,24 @@ changed on Vercel, AWS or DNS. The owner decides.
 
 ## The short version
 
-1. **The daily limit is self-inflicted.** The free (Hobby) plan allows 100
+1. **The daily limit was self-inflicted.** The free (Hobby) plan allows 100
    deployments a day. Every pushed branch builds a Preview, so a busy day of
    pull requests uses all 100 and the builds you actually need are refused.
-   This PR fixes that for free (see "What this PR changes").
+   Upgrading to Pro (done) removes the limit; see the update below.
 2. **Commercial use is a separate question.** Check Vercel's
    [fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
    (not read by Team Two) before a live, selling store runs on Hobby. Pro is
    the plan made for commercial use.
 3. **Decide the long-term host before launch.** Options are below.
 
-## What this PR changes
+## Update (4 December 2026)
 
-- Adds `vercel.json` with an "ignored build step" that runs
-  `scripts/vercel-ignore-build.sh`.
-- Builds only `main` and `zayvi-admin-dashboard`.
-- A branch can still get a Preview in two ways: put `[vercel build]` in the
-  commit message, or add the branch name to the Vercel environment variable
-  `ZAYVI_VERCEL_BUILD_BRANCHES` (comma separated).
-- To undo: delete `vercel.json`.
-
-Not confirmed: whether a skipped build still counts toward the 100 a day.
-Vercel's own guide describes skipped builds as cancelled builds, so it likely
-does not, but watch the first busy day.
-
-Needs the owner's approval because it changes how Vercel builds the project.
-Team Two has not merged it.
+The owner upgraded to Vercel Pro (6,000 deployments a day), so the daily limit
+is no longer a problem. The build-skip script from the first version of this
+note was removed again. `main` already carries a `vercel.json` with
+`git.deploymentEnabled` that controls which branches build; that file is the
+one to keep, and two competing files would conflict when the dashboard branch
+is merged into `main`.
 
 ## Options compared
 
