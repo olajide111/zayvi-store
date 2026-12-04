@@ -3,11 +3,35 @@
   color: #1e2639;
 }
 
+.catalogueHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.catalogueSearch {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.catalogueFilters {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
 .catalogueFilter {
+  flex: 0 0 auto;
   min-height: 44px;
   padding: 6px 14px;
   border: 1px solid #c7cedc;
-  border-radius: 4px;
+  border-radius: 999px;
+  white-space: nowrap;
   color: #1e2639;
   font-size: 13px;
   font-weight: 650;
@@ -243,7 +267,38 @@
 .basketConfirmation[hidden] { display: none; }
 
 .connectedNavigation { position: sticky; top: 0; z-index: 900; background: var(--paper); }
-.connectedNavigation > nav { display: flex; overflow-x: auto; justify-content: safe center; gap: 8px; }
+.connectedDepartments {
+  display: flex;
+  justify-content: safe center;
+  gap: 6px;
+  padding: 4px clamp(12px, 3vw, 24px);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid #dce1ea;
+}
+
+.connectedDepartments button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #1e2639;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.connectedDepartments button:hover,
+.connectedDepartments button[aria-pressed="true"] {
+  background: #eef1f7;
+  color: #223baf;
+}
+
+.connectedDepartments button:focus-visible,
+.catalogueFilter:focus-visible {
+  outline: 2px solid #2846c8;
+  outline-offset: 1px;
+}
 .connectedShopAll { min-height: 44px; font-size: 13px !important; font-weight: 650 !important; white-space: nowrap; }
 .connectedSearch { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .connectedSearch:hover { background: var(--soft); }

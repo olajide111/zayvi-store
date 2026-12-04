@@ -205,6 +205,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       <Header
         market={marketCode}
         categories={departments}
+        selectedCategory={cat}
         onBestSellers={defaultDesign ? () => browseCategory("All") : scrollToBest}
         cartCount={basket.cartCount}
         bagButtonRef={bagButtonRef}
@@ -238,10 +239,10 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
       </>}
 
       <section ref={gridRef} aria-labelledby="catalogue-title" className={defaultDesign ? `${shopLayout.section} ${shopLayout.homeProducts} scroll-mt-36` : "mx-auto max-w-[1280px] scroll-mt-36 px-4 pt-8 pb-16 sm:px-6"}>
-        <div className={defaultDesign ? shopLayout.sectionHeading : "mb-6 flex flex-wrap items-center justify-between gap-3"}>
+        <div className={defaultDesign ? defaultStyles.catalogueHeading : "mb-6 flex flex-wrap items-center justify-between gap-3"}>
           <h2 id="catalogue-title" className="text-2xl font-semibold tracking-tight">{cat === "All" ? (defaultDesign ? "The current collection." : "All products") : cat}</h2>
-          {defaultDesign && !catalogueToolsOpen && <button type="button" className={shopLayout.textLink} onClick={openSearch}>Search and sort</button>}
-          {(!defaultDesign || categories.length > 2 || cat !== "All") && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {defaultDesign && !catalogueToolsOpen && <button type="button" className={`${shopLayout.textLink} ${defaultStyles.catalogueSearch}`} onClick={openSearch}>Search and sort</button>}
+          {(!defaultDesign || categories.length > 2 || cat !== "All") && <div role="group" aria-label="Filter collection by category" className={defaultDesign ? defaultStyles.catalogueFilters : "flex flex-wrap gap-2"}>
             {categories.map((c) => (
               <button
                 key={c}
