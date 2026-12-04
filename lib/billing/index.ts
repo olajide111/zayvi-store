@@ -10,3 +10,4 @@ export * from "./theme-tiers";
 export * from "./entitlements";
 export * from "./revocation";
 export * from "./webhooks";
+export * from "./gate";
