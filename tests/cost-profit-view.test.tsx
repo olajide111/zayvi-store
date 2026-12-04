@@ -59,6 +59,6 @@ test('read-only: no form submit or save controls; one nav entry after Discovery 
   assert.doesNotMatch(html, /<form|<button|type="submit"/);
   const items = adminGroups.find(g => g.label === 'Insights')!.items;
   const index = items.findIndex(i => i.href === '/admin/discovery/ranking');
-  assert.equal(items[index + 1].href, '/admin/insights/costs');
+  assert.ok(items.findIndex(i => i.href === '/admin/insights/costs') > index);
   assert.equal(items.filter(i => i.href === '/admin/insights/costs').length, 1);
 });

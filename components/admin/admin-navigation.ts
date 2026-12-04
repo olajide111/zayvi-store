@@ -2,8 +2,7 @@ import type {LucideIcon} from "lucide-react";
 import {
   Activity, Archive, BarChart3, Boxes, ClipboardList, CreditCard, FileText, Globe2,
   House, ImagePlus, Inbox, Layers3, Link2, Package, Palette, RotateCcw, ScanSearch, Settings,
-  ShieldCheck, Truck, Users, Warehouse, Calculator,
-  ShieldCheck, TrendingUp, Truck, Users, Warehouse,
+  ShieldCheck, Truck, Users, Warehouse, Calculator, TrendingUp,
 } from "lucide-react";
 
 /** Add a page once here; sidebar, mobile navigation and search consume this registry. */
