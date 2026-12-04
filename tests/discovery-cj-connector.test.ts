@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSearchQuery,
+  checkCjWarehouseFilter,
+  warehouseVariants,
   cjProductToFeedItem,
   getCjAccessToken,
   parseCjSearchResponse,
@@ -148,4 +150,29 @@ test('the request check accepts good input and explains bad input', () => {
   assert.match((parseCjRequest({mode: 'import', market: 'GB', usdRate: 1}) as {error: string}).error, /verified supplier/);
   assert.match((parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1, size: 101}) as {error: string}).error, /Results per page/);
   assert.equal(parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1}).ok, true, 'preview needs no supplier');
+});
+
+test('warehouse check tries each way of asking, reports counts, and never leaks the key or token', async () => {
+  const urls: string[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    urls.push(url);
+    if (url.endsWith('/authentication/getAccessToken')) return {ok: true, status: 200, json: async () => ({result: true, data: {accessToken: 'TOKEN-SECRET'}})};
+    if (url.endsWith('/product/globalWarehouseList')) return {ok: true, status: 200, json: async () => ({result: true, data: [{areaEn: 'China Warehouse', countryCode: 'CN'}, {areaEn: 'UK Warehouse', countryCode: 'GB'}]})};
+    const query = new URL(url).searchParams;
+    if (query.get('countryCode') === 'GB' && query.get('startWarehouseInventory') === '1') {
+      return {ok: true, status: 200, json: async () => ({result: true, data: {totalRecords: 42, content: [{productList: [{nameEn: 'Bottle in UK'}]}]}})};
+    }
+    if (query.get('countryCode') === 'US') return {ok: false, status: 500, json: async () => ({result: false, message: `bad ${KEY}`})};
+    return {ok: true, status: 200, json: async () => ({result: true, data: {totalRecords: 0, content: []}})};
+  };
+  const result = await checkCjWarehouseFilter(KEY, {keyword: 'bottle', country: 'GB'}, fetchImpl, async () => {});
+  assert.deepEqual(result.warehouses, [{name: 'China Warehouse', countryCode: 'CN'}, {name: 'UK Warehouse', countryCode: 'GB'}]);
+  assert.equal(result.variants.length, warehouseVariants('GB').length);
+  const working = result.variants.find((v) => v.label.includes('at least 1 in stock'));
+  assert.equal(working?.totalRecords, 42);
+  assert.equal(working?.sample, 'Bottle in UK');
+  assert.ok(result.variants.find((v) => v.label.includes('control'))?.error, 'a failing variant is reported, not thrown');
+  assert.ok(urls.every((u) => !u.includes(KEY) && !u.includes('TOKEN-SECRET')), 'no key or token in any URL');
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(`${KEY}|TOKEN-SECRET`), 'no key or token in the result');
+  assert.ok(urls.filter((u) => u.includes('/product/listV2')).every((u) => new URL(u).searchParams.get('size') === '5'), 'small samples only');
 });
