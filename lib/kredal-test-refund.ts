@@ -11,7 +11,7 @@ export function resolveKredalReturnRefund(value: unknown, returnId: string, orde
   if (record.id !== returnId || record.orderId !== orderId || record.orderSource !== "preview" ||
     record.marketCode !== "NG" || record.currency !== "NGN" ||
     (record.status !== "approved" && record.status !== "received") ||
-    record.refundStatus !== "pending_provider" || typeof amount !== "number" ||
+    record.refundStatus !== "pending_provider" || record.providerRefundReference || typeof amount !== "number" ||
     (record.orderPaymentStatus !== "paid" && record.orderPaymentStatus !== "partially_refunded" &&
      record.orderPaymentStatus !== "refunded")) return null;
 

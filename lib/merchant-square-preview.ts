@@ -87,6 +87,17 @@ async function squareRequest(path: string, request?: RequestInit) {
   return response.json();
 }
 
+export async function readSquareSandboxRefund(reference: string) {
+  if (!/^[A-Za-z0-9_-]{1,255}$/.test(reference)) return null;
+  const { refund } = await squareRequest("/refunds/" + encodeURIComponent(reference));
+  if (refund?.id !== reference || refund.status !== "COMPLETED" || refund.unlinked === true ||
+      refund.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID || !validSquareId(refund.payment_id) ||
+      refund.amount_money?.currency !== "GBP" || !Number.isSafeInteger(refund.amount_money.amount) ||
+      refund.amount_money.amount <= 0) return null;
+
+  return { reference, paymentId: refund.payment_id, currency: "GBP", amountMinor: refund.amount_money.amount };
+}
+
 function validSquareId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,192}$/.test(value);
 }

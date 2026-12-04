@@ -177,6 +177,14 @@ function OperationsPanel({ source }: { source: Source<Operations> }) {
           </p>
         )}
       </div>
+      <nav aria-label="Order exceptions" className="flex flex-wrap gap-x-4 border-b border-[#e8ede9] px-4 sm:px-5">
+        <Link href="/admin/orders?queue=blocked" prefetch={false} className={quietLink + " min-h-11"}>
+          Blocked fulfilment <ArrowUpRight size={14} aria-hidden="true" />
+        </Link>
+        <Link href="/admin/returns?queue=refunds" prefetch={false} className={quietLink + " min-h-11"}>
+          Refunds to match <ArrowUpRight size={14} aria-hidden="true" />
+        </Link>
+      </nav>
       {source.status === "loading" && <PanelNotice>Checking the operations inbox…</PanelNotice>}
       {source.status === "unavailable" && <PanelNotice>Inbox data is unavailable. Open the inbox for details.</PanelNotice>}
       {source.status === "ready" && (
@@ -393,7 +401,7 @@ function DashboardSetup({ source }: { source: Source<{ profile: StoreSetup | nul
 
 const dashboardActions = [
   { title: "Orders", detail: "Track sales and fulfilment", href: "/admin/orders", icon: ShoppingBag },
-  { title: "Products", detail: "Manage your catalogue", href: "/admin/products", icon: Package },
+  { title: "Products", detail: "Review the product catalogue", href: "/admin/products", icon: Package },
   { title: "Payments", detail: "Review payments and refunds", href: "/admin/payments", icon: CreditCard },
   { title: "Growth", detail: "Build and track campaigns", href: "/admin/growth", icon: TrendingUp },
 ];
@@ -411,8 +419,8 @@ export default function AdminDashboard() {
   return (
     <main className="min-h-screen bg-[#f2f5f1] font-sans text-[#172a21]">
       <header className="flex min-h-14 items-center justify-between gap-2 border-b border-[#dfe6e1] bg-white px-4 sm:px-7 lg:px-8">
-        <span className="text-sm font-semibold lg:hidden">Zayvi Store</span>
-        <span className="hidden text-sm font-medium text-[#52635b] lg:inline">Workspace <span aria-hidden="true">/</span> Overview</span>
+        <span className="text-sm font-semibold lg:hidden">Zayvi operations</span>
+        <span className="hidden text-sm font-medium text-[#52635b] lg:inline">Zayvi operations <span aria-hidden="true">/</span> Overview</span>
         <div className="flex items-center gap-2.5">
           <Link href="/admin/system-readiness" prefetch={false} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#52635b] hover:text-[#215241]">
             <span className="size-1.5 rounded-full bg-[#92713f]" aria-hidden="true" /> Preview
@@ -432,14 +440,14 @@ export default function AdminDashboard() {
       <div className="mx-auto max-w-[1490px] px-4 pt-5 pb-8 sm:px-7 sm:pt-7 lg:px-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
           <div>
-            <h1 className="text-[clamp(1.75rem,4vw,2.75rem)] leading-tight font-semibold tracking-[-0.045em]">Store overview</h1>
-            <p className="mt-1 text-sm text-[#52635b]">Orders, stock and outstanding work.</p>
+            <h1 className="text-[clamp(1.75rem,4vw,2.75rem)] leading-tight font-semibold tracking-[-0.045em]">Operations overview</h1>
+            <p className="mt-1 text-sm text-[#52635b]">Review orders, stock and payment exceptions across markets.</p>
           </div>
           <Link href="/admin/operations-audit" prefetch={false} className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#dbe5dd] bg-white px-3 text-sm font-semibold text-[#215241] hover:bg-[#eaf2ec] sm:inline-flex">
             Operations audit <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <nav aria-label="Manage your store" className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <nav aria-label="Operations shortcuts" className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           {dashboardActions.map(({ title, detail, href, icon: Icon }) => (
             <Link key={href} href={href} prefetch={false} className="group flex min-h-20 min-w-0 flex-col gap-2 rounded-2xl border border-[#dfe6e1] bg-white p-3 hover:border-[#82a693] sm:flex-row sm:items-center sm:gap-3 sm:p-4">
               <Icon size={20} className="shrink-0 text-[#215241]" aria-hidden="true" />

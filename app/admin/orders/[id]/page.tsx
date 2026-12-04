@@ -314,7 +314,7 @@ export default function AdminOrderDetailPage({
   async function executionAction(
     allocation: FulfilmentAllocation,
     action: "dispatch" | "deliver",
-    details?: { carrier: string | null; trackingNumber: string | null },
+    details?: { carrier: string; trackingNumber: string },
   ) {
     setAllocationWorkingId(allocation.id);
     setError("");
@@ -365,6 +365,10 @@ export default function AdminOrderDetailPage({
     return <main className="min-h-screen bg-[#f7f8f6] p-10 text-sm text-red-700">{error || "Order not found."}</main>;
   }
 
+  const dispatchStarted = fulfilmentPlan?.allocations.some(
+    (allocation) => allocation.dispatchedAt || ["dispatched", "delivered"].includes(allocation.executionStatus)
+  );
+
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Orders" title={order.orderNumber} description={`${order.marketCode} · ${order.currency} · ${new Date(order.createdAt).toLocaleString("en-GB")}`}>
@@ -381,9 +385,9 @@ export default function AdminOrderDetailPage({
                 <div className="min-w-0">
                   <div className="font-medium">{item.productName}</div>
                   <div className="mt-1 text-xs text-[#52635b]">{item.sku || item.productId}</div>
-                  {Object.keys(item.selectedOptions || {}).length > 0 && (
+                  {Object.keys(item.selectedOptions || {}).some(key => key !== "fulfilmentPreference") && (
                     <div className="mt-2 text-xs text-gray-500">
-                      {Object.entries(item.selectedOptions).map(([key, value]) => `${key}: ${value}`).join(" · ")}
+                      {Object.entries(item.selectedOptions).filter(([key]) => key !== "fulfilmentPreference").map(([key, value]) => `${key}: ${value}`).join(" · ")}
                     </div>
                   )}
                 </div>
@@ -537,6 +541,13 @@ export default function AdminOrderDetailPage({
                 {(fulfilmentPlan.rationale.blockedItems?.length ?? 0) > 0 && (
                   <div className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-4">
                     <div className="text-xs font-semibold text-amber-800">Unresolved items</div>
+                    <p className="mt-2 text-xs leading-5 text-amber-900">
+                      Check stock for this market or review the assigned supplier offers. After making changes, return here and recalculate the plan.
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 text-xs font-semibold text-amber-900">
+                      <Link href="/admin/inventory" prefetch={false} className="inline-flex min-h-11 items-center underline">Review inventory</Link>
+                      <Link href="/admin/suppliers" prefetch={false} className="inline-flex min-h-11 items-center underline">Review suppliers</Link>
+                    </div>
                     <div className="mt-2 space-y-1">
                       {fulfilmentPlan.rationale.blockedItems?.map((item) => (
                         <div key={item.orderItemId} className="text-[11px] leading-4 text-amber-700">
@@ -573,7 +584,7 @@ export default function AdminOrderDetailPage({
                     </>
                   )}
 
-                  {["draft", "approved"].includes(fulfilmentPlan.status) && (
+                  {!dispatchStarted && ["draft", "approved"].includes(fulfilmentPlan.status) && (
                     <button
                       type="button"
                       disabled={planWorking}
@@ -584,6 +595,12 @@ export default function AdminOrderDetailPage({
                     </button>
                   )}
                 </div>
+
+                {dispatchStarted && fulfilmentPlan.status === "approved" && (
+                  <p className="mt-3 text-xs text-[#52635b]">
+                    Dispatch has started. Use the <Link href={`/admin/returns?order_id=${encodeURIComponent(order.id)}`} className="underline">returns workflow</Link> for shipped items that need to come back.
+                  </p>
+                )}
 
                 {fulfilmentPlan.status === "draft" && order.fulfilmentSafety.blocked && (
                   <p className="mt-3 text-[11px] leading-4 text-amber-700">

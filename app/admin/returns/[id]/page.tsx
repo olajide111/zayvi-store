@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { resolveKredalReturnRefund } from "@/lib/kredal-test-refund";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { use, useEffect, useState } from "react";
@@ -37,6 +38,7 @@ type ReturnDetail = {
   reviewNote?: string | null;
   inspectionNote?: string | null;
   refundStatus: string;
+  providerRefundReference?: string | null;
   requestedRefundAmount: number;
   currency: string;
   requestedAt: string;
@@ -83,6 +85,7 @@ export default function ReturnDetailPage({
   const { id } = use(params);
   const [data, setData] = useState<ReturnDetail | null>(null);
   const [inspection, setInspection] = useState<Record<string, InspectionState>>({});
+  const [refundReference, setRefundReference] = useState("");
   const [inspectionNote, setInspectionNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
@@ -166,6 +169,11 @@ export default function ReturnDetailPage({
       if (!window.confirm("Cancel this return request?")) return;
     }
 
+    if (action === "reconcile_refund") {
+      body.providerRefundReference = refundReference.trim();
+      body.provider = data.marketCode === "GB" ? "square" : "kredal";
+    }
+
     if (action === "receive") {
       body.inspectionNote = inspectionNote.trim() || null;
       body.items = data.items.map((item) => ({
@@ -201,7 +209,7 @@ export default function ReturnDetailPage({
 
       setNotice(
         action === "reconcile_refund"
-          ? "Refund state reconciled from provider-controlled payment status."
+          ? "Provider refund matched to this return."
           : action === "receive"
             ? "Return received and inspected. Approved restock quantities were added to owned inventory."
             : `Return ${action.replaceAll("_", " ")} completed.`
@@ -216,7 +224,7 @@ export default function ReturnDetailPage({
 
   async function requestTestRefund() {
     if (!data || working) return;
-    if (!window.confirm(`Request a Kredal test refund of ${money(data.requestedRefundAmount, data.currency)} for ${data.returnNumber}?`)) return;
+    if (!window.confirm(`Request a Kredal test refund of ${money(data.requestedRefundAmount, data.currency)} for ${data.returnNumber}? If Kredal already issued the refund, match its reference instead.`)) return;
 
     setWorking("refund");
     setError("");
@@ -257,15 +265,17 @@ export default function ReturnDetailPage({
     );
   }
 
+  const squareSandbox = data.marketCode === "GB" && data.orderSource === "preview";
   const canComplete =
     data.status === "received" &&
     (data.requestedRefundAmount === 0 ||
-      ["partially_refunded", "refunded"].includes(data.refundStatus));
+      (data.refundStatus === "refunded" && Boolean(data.providerRefundReference)));
 
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Returns" title={data.returnNumber} description={`${data.orderNumber} · ${data.customerName}`}>
-        <Link href="/admin/returns" prefetch={false} className={adminAction}>All returns</Link>
+        <Link href={`/admin/returns?order_id=${encodeURIComponent(data.orderId)}`} prefetch={false} className={adminAction}>Returns for this order</Link>
+        <Link href={`/admin/orders/${encodeURIComponent(data.orderId)}#order-payment-evidence`} prefetch={false} className={adminAction}>Order payment evidence</Link>
         <span className={"rounded-full px-3 py-1 text-xs font-semibold " + statusClass(data.status)}>{data.status.replaceAll("_", " ")}</span>
         <span className={"rounded-full px-3 py-1 text-xs font-semibold " + statusClass(data.refundStatus)}>Refund: {data.refundStatus.replaceAll("_", " ")}</span>
       </AdminPageHeading>
@@ -470,26 +480,27 @@ export default function ReturnDetailPage({
             </button>
           )}
 
-          {["approved", "received"].includes(data.status) &&
-            data.refundStatus === "pending_provider" && (
-              <button
-                type="button"
-                disabled={Boolean(working)}
-                onClick={() => void act("reconcile_refund")}
-                className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40"
-              >
-                Reconcile provider refund
-              </button>
-            )}
+          {resolveKredalReturnRefund(data, data.id, data.orderId) && (
+            <button type="button" disabled={Boolean(working)} onClick={() => void requestTestRefund()}
+              className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
+              {working === "refund" ? "Requesting test refund…" : "Request Kredal test refund"}
+            </button>
+          )}
 
-          {data.orderSource === "preview" && data.marketCode === "NG" && data.currency === "NGN" &&
-            ["approved", "received"].includes(data.status) && data.refundStatus === "pending_provider" &&
-            ["paid", "partially_refunded", "refunded"].includes(data.orderPaymentStatus) && data.requestedRefundAmount > 0 && (
-              <button type="button" disabled={Boolean(working)}
-                onClick={() => void requestTestRefund()}
-                className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40">
-                {working === "refund" ? "Requesting refund…" : "Request Kredal test refund"}
-              </button>
+          {["approved", "received"].includes(data.status) &&
+            data.requestedRefundAmount > 0 && !data.providerRefundReference && (data.marketCode === "NG" || squareSandbox) && (
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs font-semibold">
+                  {squareSandbox ? "Square Sandbox refund reference" : "Kredal refund reference"}
+                  <input value={refundReference} onChange={(event) => setRefundReference(event.target.value)}
+                    maxLength={255} className="min-h-11 rounded-lg border border-gray-200 px-3 text-sm" />
+                </label>
+                <button type="button" disabled={Boolean(working) || !refundReference.trim()}
+                  onClick={() => void act("reconcile_refund")}
+                  className="min-h-11 rounded-lg border border-gray-200 px-4 text-xs font-semibold disabled:opacity-40">
+                  Match provider refund
+                </button>
+              </div>
             )}
 
           {canComplete && (
@@ -516,9 +527,13 @@ export default function ReturnDetailPage({
         </div>
 
         <div className="mt-5 rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-5 text-amber-800">
-          Refund execution still happens through the payment provider workflow.
-          This page only reconciles a refund after the order payment status has changed
-          to partially refunded or refunded.
+          {data.providerRefundReference
+            ? <>Matched provider refund <span className="break-all font-semibold">{data.providerRefundReference}</span>.</>
+            : data.marketCode === "NG"
+              ? "For a refund already issued through Kredal, verify the payment and enter the completed refund reference. The amount must match this return."
+              : squareSandbox
+                ? "For a refund already issued in Square Sandbox, enter its reference. The original payment and exact amount must match this return."
+                : "Review the UK payment provider evidence from the order."}
         </div>
       </section>
     </main>

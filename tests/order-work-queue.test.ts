@@ -16,3 +16,13 @@ test('own-production categories have theme recommendations',()=>{
  assert.equal(themeFitsIndustry({industries:['Art']},'Handmade & own production'),true);
  assert.equal(themeFitsIndustry({industries:['Trade']},'Manufacturing & own brand'),true);
 });
+
+test('a paid order with an incomplete plan goes to the blocked queue', () => {
+  const order = { paymentStatus: 'paid', fulfilmentStatus: 'unfulfilled', orderStatus: 'confirmed', fulfilmentNeedsAttention: true };
+  assert.equal(orderQueue(order), 'blocked');
+  assert.equal(orderNextAction(order).title, 'Resolve fulfilment');
+  assert.equal(orderQueue({ ...order, fulfilmentNeedsAttention: false }), 'review');
+  assert.equal(orderQueue({ ...order, paymentStatus: 'pending' }), 'payment');
+  assert.equal(orderQueue({ ...order, paymentStatus: 'refunded' }), 'closed');
+  assert.equal(orderQueue({ ...order, orderStatus: 'cancelled' }), 'closed');
+});

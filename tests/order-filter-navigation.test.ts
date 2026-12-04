@@ -16,3 +16,11 @@ test('sales follow-up links decode into an actionable order view',()=>{
  const query=new URLSearchParams('queue=review&payment=paid&fulfilment=unfulfilled');
  const filters=readOrderRouteFilters(query);assert.equal(filters.queue,'review');assert.equal(filters.payment,'paid');assert.equal(filters.fulfilment,'unfulfilled');
 });
+
+test('fulfilment blockers support shareable currency filters', () => {
+  const href = orderFiltersHref({ queue: 'blocked', currency: 'NGN' });
+  assert.equal(href, '/admin/orders?queue=blocked&currency=NGN');
+  assert.deepEqual(readOrderRouteFilters(new URL(href, 'https://preview.zayvi.store').searchParams), {
+    ...EMPTY_ORDER_FILTERS, queue: 'blocked', currency: 'NGN',
+  });
+});

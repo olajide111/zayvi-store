@@ -162,5 +162,8 @@ test("Kredal refund retries reuse one return ID and separate equal-value refunds
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, orderId: second }, first, orderId), null);
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, orderSource: "storefront" }, first, orderId), null);
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, refundStatus: "refunded" }, first, orderId), null);
+  assert.equal(resolveKredalReturnRefund({
+    ...record, id: first, providerRefundReference: "refund_already_matched",
+  }, first, orderId), null);
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, requestedRefundAmount: 13.451 }, first, orderId), null);
 });

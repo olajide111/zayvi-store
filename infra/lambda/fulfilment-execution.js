@@ -32,6 +32,12 @@ async function applyFulfilmentExecution(tx, tenantId, orderId, allocationId, inp
     throw error;
   }
 
+  if (order.order_status === "cancelled" || order.fulfilment_status === "cancelled") {
+    const error = new Error("Cancelled orders cannot be fulfilled.");
+    error.statusCode = 409;
+    throw error;
+  }
+
   const allocationResult = await tx.query(
     `
       SELECT
@@ -75,12 +81,6 @@ async function applyFulfilmentExecution(tx, tenantId, orderId, allocationId, inp
   }
 
   const allocation = allocationResult.rows[0];
-
-  if (storeId && (order.order_status === "cancelled" || order.fulfilment_status === "cancelled")) {
-    const error = new Error("Cancelled orders cannot be fulfilled.");
-    error.statusCode = 409;
-    throw error;
-  }
 
   if (storeId && ((action === "deliver" && allocation.execution_status === "delivered") ||
     (action === "dispatch" && ["dispatched", "delivered"].includes(allocation.execution_status) &&

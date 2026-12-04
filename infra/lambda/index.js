@@ -878,6 +878,14 @@ async function listOrders() {
             o.payment_status,
             o.fulfilment_status,
             o.order_status,
+            EXISTS (
+              SELECT 1
+              FROM commerce_fulfilment_plans p
+              WHERE p.tenant_id = o.tenant_id
+                AND p.order_id = o.id
+                AND p.status = 'draft'
+                AND p.rationale->'complete' = 'false'::jsonb
+            ) AS fulfilment_needs_attention,
             o.created_at
           FROM commerce_orders o
           WHERE o.tenant_id = $1
@@ -897,6 +905,7 @@ async function listOrders() {
         paymentStatus: row.payment_status,
         fulfilmentStatus: row.fulfilment_status,
         orderStatus: row.order_status,
+        fulfilmentNeedsAttention: row.fulfilment_needs_attention,
         createdAt: row.created_at
       }));
     });
@@ -1173,6 +1182,7 @@ async function createOrder(input) {
             cp.name,
             tcp.id AS tenant_product_id,
             tcp.merchant_sku,
+            tcp.listing_overrides->>'fulfilment' AS fulfilment_preference,
             tcp.status AS tenant_status,
             cp.lifecycle_status,
             cp.attributes,
@@ -1389,7 +1399,10 @@ async function createOrder(input) {
             JSON.stringify(
               {
                 ...(line.selectedColor ? { color: line.selectedColor } : {}),
-                ...(line.selectedSize ? { size: line.selectedSize } : {})
+                ...(line.selectedSize ? { size: line.selectedSize } : {}),
+                ...(["own_stock", "supplier_fulfilled", "hybrid"].includes(line.product.fulfilment_preference)
+                  ? { fulfilmentPreference: line.product.fulfilment_preference }
+                  : {})
               }
             )
           ]
@@ -2144,7 +2157,22 @@ function createReturnNumber() {
   return `RT-${stamp}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-async function listReturns() {
+const returnNeedsRefundMatch = `
+  r.status IN ('approved', 'received') AND r.requested_refund_amount > 0
+  AND NOT EXISTS (
+    SELECT 1 FROM commerce_operations_audit_events audit
+    WHERE audit.tenant_id = r.tenant_id AND audit.entity_id = r.id
+      AND audit.entity_type = 'return' AND audit.action = 'return.refund_reconciled'
+      AND audit.metadata ? 'providerRefundReference'
+  )
+`;
+
+async function listReturns(orderId = null, refundQueue = false) {
+  if (orderId !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId)) {
+    const error = new Error("A valid order id is required.");
+    error.statusCode = 400;
+    throw error;
+  }
   const client = await getPool().connect();
 
   try {
@@ -2164,6 +2192,7 @@ async function listReturns() {
             r.review_note,
             r.inspection_note,
             r.refund_status,
+            (${returnNeedsRefundMatch}) AS needs_refund_match,
             r.requested_refund_amount,
             r.currency_code,
             r.requested_at,
@@ -2183,11 +2212,13 @@ async function listReturns() {
             ON ri.tenant_id = r.tenant_id
            AND ri.return_id = r.id
           WHERE r.tenant_id = $1
+            AND ($2::uuid IS NULL OR r.order_id = $2::uuid)
+            AND (NOT $3::boolean OR (${returnNeedsRefundMatch}))
           GROUP BY r.id, o.id
-          ORDER BY r.created_at DESC
+          ORDER BY CASE WHEN $3::boolean THEN r.updated_at END ASC, r.created_at DESC, r.id
           LIMIT 250
         `,
-        [tenantId]
+        [tenantId, orderId, refundQueue]
       );
 
       return result.rows.map((row) => ({
@@ -2203,6 +2234,7 @@ async function listReturns() {
         reviewNote: row.review_note,
         inspectionNote: row.inspection_note,
         refundStatus: row.refund_status,
+        needsRefundMatch: row.needs_refund_match,
         requestedRefundAmount: Number(row.requested_refund_amount || 0),
         currency: row.currency_code,
         quantityRequested: Number(row.quantity_requested || 0),
@@ -2242,7 +2274,15 @@ async function getReturn(returnId) {
             o.market_code,
             o.payment_status,
             o.fulfilment_status,
-            o.source
+            o.source,
+            (
+              SELECT audit.metadata->>'providerRefundReference'
+              FROM commerce_operations_audit_events audit
+              WHERE audit.tenant_id = r.tenant_id AND audit.entity_id = r.id
+                AND audit.entity_type = 'return' AND audit.action = 'return.refund_reconciled'
+                AND audit.metadata ? 'providerRefundReference'
+              ORDER BY audit.created_at DESC LIMIT 1
+            ) AS provider_refund_reference
           FROM commerce_returns r
           JOIN commerce_orders o
             ON o.tenant_id = r.tenant_id
@@ -2305,6 +2345,7 @@ async function getReturn(returnId) {
         reviewNote: row.review_note,
         inspectionNote: row.inspection_note,
         refundStatus: row.refund_status,
+        providerRefundReference: row.provider_refund_reference,
         requestedRefundAmount: Number(row.requested_refund_amount || 0),
         currency: row.currency_code,
         requestedAt: row.requested_at,
@@ -2550,6 +2591,22 @@ async function createReturn(input) {
   }
 }
 
+function matchKredalReturnRefund(attempt, reference, currency, amountMinor) {
+  const payment = attempt.provider_payload;
+  if (currency !== "NGN" || payment?.currency !== currency ||
+      ![payment.id, payment.reference].includes(attempt.provider_reference) ||
+      !Array.isArray(payment.refunds)) {
+    return false;
+  }
+
+  const refunds = payment.refunds.filter((refund) => refund?.id === reference);
+  return refunds.length === 1 &&
+    ["succeeded", "completed"].includes(String(refunds[0].status || "").toLowerCase()) &&
+    (refunds[0].currency == null || refunds[0].currency === currency) &&
+    Number.isSafeInteger(refunds[0].amount_minor) &&
+    refunds[0].amount_minor === amountMinor;
+}
+
 async function updateReturn(returnId, input) {
   const action = String(input?.action || "").trim();
   const reviewNote = String(input?.reviewNote || "").trim().slice(0, 1000) || null;
@@ -2581,7 +2638,8 @@ async function updateReturn(returnId, input) {
             r.*,
             o.market_code,
             o.payment_status,
-            o.store_id
+            o.store_id,
+            o.source
           FROM commerce_returns r
           JOIN commerce_orders o
             ON o.tenant_id = r.tenant_id
@@ -2965,15 +3023,55 @@ async function updateReturn(returnId, input) {
           throw error;
         }
 
-        let nextRefundStatus = null;
-        if (current.payment_status === "refunded") {
-          nextRefundStatus = "refunded";
-        } else if (current.payment_status === "partially_refunded") {
-          nextRefundStatus = "partially_refunded";
-        } else {
-          const error = new Error(
-            "Provider payment status does not yet show a refund."
-          );
+        const reference = typeof input?.providerRefundReference === "string" ? input.providerRefundReference.trim() : "";
+        const amountMinor = Math.round(Number(current.requested_refund_amount) * 100);
+        if (!reference || reference.length > 255 || !Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+          const error = new Error("Enter a provider refund reference for this return’s requested amount.");
+          error.statusCode = 400;
+          throw error;
+        }
+
+        // The order row is already locked above, serialising claims across its returns.
+        const prior = await tx.query(
+          `
+            SELECT entity_id, metadata->>'providerRefundReference' AS reference
+            FROM commerce_operations_audit_events
+            WHERE tenant_id = $1 AND entity_type = 'return'
+              AND action = 'return.refund_reconciled'
+              AND metadata->>'orderId' = $2
+              AND metadata ? 'providerRefundReference'
+              AND (entity_id = $3 OR metadata->>'providerRefundReference' = $4)
+          `,
+          [tenantId, current.order_id, returnId, reference]
+        );
+        if (prior.rows.length > 0) {
+          if (prior.rows.every((row) => row.entity_id === returnId && row.reference === reference)) return;
+          const error = new Error("A refund reference can only be matched to one return.");
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const square = input?.verifiedSquareRefund;
+        const provider = square ? "square" : "kredal";
+        const attempts = await tx.query(
+          `
+            SELECT provider_reference, provider_payload
+            FROM commerce_payment_attempts
+            WHERE tenant_id = $1 AND order_id = $2 AND currency_code = $3
+              AND provider = $4 AND status = ANY($5::text[])
+          `,
+          [tenantId, current.order_id, current.currency_code, provider,
+            square ? ["captured", "refunded", "partially_refunded"] : ["refunded", "partially_refunded"]]
+        );
+        const matches = attempts.rows.filter((attempt) => square
+          ? current.market_code === "GB" && current.source === "preview" && current.currency_code === "GBP" &&
+            attempt.provider_payload?.mode === "sandbox" && square.reference === reference &&
+            Boolean(attempt.provider_reference) && square.paymentId === attempt.provider_reference &&
+            square.currency === "GBP" && square.amountMinor === amountMinor
+          : matchKredalReturnRefund(attempt, reference, current.currency_code, amountMinor)
+        );
+        if (matches.length !== 1) {
+          const error = new Error("No unique completed refund in the payment ledger matches this reference, currency and amount.");
           error.statusCode = 409;
           throw error;
         }
@@ -2981,21 +3079,19 @@ async function updateReturn(returnId, input) {
         await tx.query(
           `
             UPDATE commerce_returns
-            SET refund_status = $1, updated_at = now()
-            WHERE tenant_id = $2 AND id = $3
+            SET refund_status = 'refunded', updated_at = now()
+            WHERE tenant_id = $1 AND id = $2
           `,
-          [nextRefundStatus, tenantId, returnId]
+          [tenantId, returnId]
         );
 
-        await auditReturn(
-          "refund_reconciled",
-          "Return refund reconciled from provider-controlled payment state.",
-          {
-            providerPaymentStatus: current.payment_status,
-            previousRefundStatus: current.refund_status,
-            nextRefundStatus
-          }
-        );
+        await auditReturn("refund_reconciled", "Matched the completed provider refund to this return.", {
+          provider,
+          providerPaymentReference: matches[0].provider_reference,
+          providerRefundReference: reference,
+          amountMinor,
+          currency: current.currency_code
+        });
         return;
       }
 
@@ -3006,15 +3102,21 @@ async function updateReturn(returnId, input) {
           throw error;
         }
 
-        if (
-          Number(current.requested_refund_amount) > 0 &&
-          !["partially_refunded","refunded"].includes(current.refund_status)
-        ) {
-          const error = new Error(
-            "Refund must be reconciled from provider-controlled payment state before completion."
+        if (Number(current.requested_refund_amount) > 0) {
+          const evidence = await tx.query(
+            `
+              SELECT 1 FROM commerce_operations_audit_events
+              WHERE tenant_id = $1 AND entity_id = $2 AND entity_type = 'return'
+                AND action = 'return.refund_reconciled' AND metadata ? 'providerRefundReference'
+              LIMIT 1
+            `,
+            [tenantId, returnId]
           );
-          error.statusCode = 409;
-          throw error;
+          if (current.refund_status !== "refunded" || evidence.rowCount === 0) {
+            const error = new Error("Match a completed provider refund to this return before completing it.");
+            error.statusCode = 409;
+            throw error;
+          }
         }
 
         await tx.query(
@@ -3145,22 +3247,21 @@ async function getOperationsInbox() {
               r.return_number,
               r.status,
               r.refund_status,
+              (${returnNeedsRefundMatch}) AS needs_refund_match,
               r.requested_refund_amount,
               r.currency_code,
               r.updated_at,
               o.id AS order_id,
               o.order_number,
               o.customer_name,
+              o.market_code,
               o.payment_status
             FROM commerce_returns r
             JOIN commerce_orders o
               ON o.tenant_id = r.tenant_id
              AND o.id = r.order_id
             WHERE r.tenant_id = $1
-              AND (
-                r.status IN ('requested','approved','received')
-                OR r.refund_status = 'pending_provider'
-              )
+              AND r.status IN ('requested','approved','received')
             ORDER BY r.updated_at ASC
             LIMIT 100
           `,
@@ -3254,9 +3355,8 @@ async function getOperationsInbox() {
           title = `Approve or reject return ${row.return_number}`;
         } else if (row.status === "approved") {
           title = `Receive and inspect return ${row.return_number}`;
-        } else if (row.refund_status === "pending_provider") {
-          title = `Refund pending for ${row.return_number}`;
-          detail = `${detail} · provider state: ${row.payment_status}`;
+        } else if (row.needs_refund_match) {
+          title = `Match refund for ${row.return_number}`;
           severity = "action";
         } else if (row.status === "received") {
           title = `Complete return ${row.return_number}`;
@@ -3268,7 +3368,7 @@ async function getOperationsInbox() {
           severity,
           title,
           detail,
-          marketCode: null,
+          marketCode: row.market_code,
           entityId: row.id,
           href: `/admin/returns/${row.id}`,
           createdAt: row.updated_at,
@@ -3277,6 +3377,7 @@ async function getOperationsInbox() {
             orderNumber: row.order_number,
             status: row.status,
             refundStatus: row.refund_status,
+            needsRefundMatch: row.needs_refund_match,
             refundAmount: Number(row.requested_refund_amount || 0),
             currency: row.currency_code
           }
@@ -3357,7 +3458,7 @@ async function getOperationsInbox() {
         }
 
         if (item.type === "return") {
-          if (item.metadata.refundStatus === "pending_provider") {
+          if (item.metadata.needsRefundMatch && item.metadata.status === "received") {
             policyKey = "return_refund";
           } else if (item.metadata.status === "requested") {
             policyKey = "return_requested";
@@ -4576,6 +4677,25 @@ async function getFulfilmentPlan(orderId) {
   }
 }
 
+async function requireUndispatchedPlan(tx, tenantId, planId) {
+  const shipment = await tx.query(
+    `
+      SELECT 1
+      FROM commerce_fulfilment_allocations
+      WHERE tenant_id = $1 AND fulfilment_plan_id = $2
+        AND (dispatched_at IS NOT NULL OR execution_status IN ('dispatched', 'delivered'))
+      LIMIT 1
+    `,
+    [tenantId, planId]
+  );
+
+  if (shipment.rowCount > 0) {
+    const error = new Error("This plan has shipped items. Keep the shipment record and handle the issue through the order’s returns workflow.");
+    error.statusCode = 409;
+    throw error;
+  }
+}
+
 async function generateFulfilmentPlan(orderId) {
   if (!/^[0-9a-f-]{36}$/i.test(String(orderId || ""))) {
     const error = new Error("A valid order id is required.");
@@ -4593,7 +4713,7 @@ async function generateFulfilmentPlan(orderId) {
             fulfilment_status, source
           FROM commerce_orders
           WHERE tenant_id = $1 AND id = $2
-          LIMIT 1
+          FOR UPDATE
         `,
         [tenantId, orderId]
       );
@@ -4611,13 +4731,14 @@ async function generateFulfilmentPlan(orderId) {
         [tenantId, orderId]
       );
 
-      if (existing.rowCount > 0 && existing.rows[0].status === "approved") {
-        const error = new Error("Approved fulfilment plans cannot be regenerated.");
+      if (existing.rowCount > 0 && ["approved", "completed"].includes(existing.rows[0].status)) {
+        const error = new Error("Approved or completed fulfilment plans cannot be regenerated.");
         error.statusCode = 409;
         throw error;
       }
 
       if (existing.rowCount > 0) {
+        await requireUndispatchedPlan(tx, tenantId, existing.rows[0].id);
         await tx.query(
           "DELETE FROM commerce_fulfilment_allocations WHERE tenant_id = $1 AND fulfilment_plan_id = $2",
           [tenantId, existing.rows[0].id]
@@ -4636,13 +4757,16 @@ async function generateFulfilmentPlan(orderId) {
             oi.product_name,
             oi.quantity,
             oi.unit_price,
-            oi.currency_code
+            oi.currency_code,
+            COALESCE(oi.selected_options->>'fulfilmentPreference', tcp.listing_overrides->>'fulfilment') AS fulfilment_preference
           FROM commerce_order_items oi
+          LEFT JOIN tenant_catalogue_products tcp ON tcp.tenant_id = oi.tenant_id
+            AND tcp.id = oi.tenant_catalogue_product_id AND tcp.store_id = $3
           WHERE oi.tenant_id = $1
             AND oi.order_id = $2
           ORDER BY oi.created_at ASC
         `,
-        [tenantId, orderId]
+        [tenantId, orderId, order.store_id]
       );
 
       if (items.rowCount === 0) {
@@ -4680,7 +4804,8 @@ async function generateFulfilmentPlan(orderId) {
       const blockedItems = [];
 
       for (const item of items.rows) {
-        const own = await tx.query(
+        const preference = item.fulfilment_preference;
+        const own = preference === "supplier_fulfilled" ? null : await tx.query(
           `
             SELECT
               il.id,
@@ -4698,20 +4823,22 @@ async function generateFulfilmentPlan(orderId) {
               AND loc.location_type = 'own_stock'
               AND loc.status = 'active'
               AND il.tenant_catalogue_product_id = $4
-            ORDER BY il.updated_at DESC
+              AND il.on_hand - il.reserved - il.safety_stock >= $5
+            ORDER BY il.updated_at DESC, il.id
             LIMIT 1
           `,
           [
             tenantId,
             order.store_id,
             order.market_code,
-            item.tenant_catalogue_product_id
+            item.tenant_catalogue_product_id,
+            Number(item.quantity)
           ]
         );
 
         let selected = null;
 
-        if (own.rowCount > 0) {
+        if (own && own.rowCount > 0) {
           const row = own.rows[0];
           const available =
             Number(row.on_hand) -
@@ -4734,7 +4861,7 @@ async function generateFulfilmentPlan(orderId) {
           }
         }
 
-        if (!selected) {
+        if (!selected && preference !== "own_stock") {
           const supplier = await tx.query(
             `
               SELECT
@@ -4753,6 +4880,7 @@ async function generateFulfilmentPlan(orderId) {
               WHERE so.tenant_id = $1
                 AND so.tenant_catalogue_product_id = $2
                 AND so.status = 'active'
+                AND ($7::text IS NULL OR so.fulfilment_model = 'supplier_fulfilled')
                 AND s.status = 'active'
                 AND s.market_code = $3
                 AND s.verification_status = 'verified'
@@ -4777,7 +4905,8 @@ async function generateFulfilmentPlan(orderId) {
               order.market_code,
               item.currency_code,
               Number(item.unit_price),
-              Number(item.quantity)
+              Number(item.quantity),
+              ["supplier_fulfilled", "hybrid"].includes(preference) ? preference : null
             ]
           );
 
@@ -4820,8 +4949,11 @@ async function generateFulfilmentPlan(orderId) {
           blockedItems.push({
             orderItemId: item.id,
             productName: item.product_name,
-            reason:
-              "No owned stock or verified supplier offer currently satisfies quantity, stock and positive-margin requirements."
+            reason: preference === "own_stock"
+              ? "Own stock only. No active location in this market has enough available stock."
+              : preference === "supplier_fulfilled"
+                ? "Supplier fulfilment only. No verified local supplier can meet the quantity and margin checks."
+                : "No owned stock or verified supplier offer currently satisfies quantity, stock and positive-margin requirements."
           });
           continue;
         }
@@ -4858,7 +4990,7 @@ async function generateFulfilmentPlan(orderId) {
             item.currency_code,
             selected.leadTimeDays,
             selected.score,
-            JSON.stringify(selected.rationale)
+            JSON.stringify({ ...selected.rationale, fulfilmentPreference: preference })
           ]
         );
       }
@@ -5060,6 +5192,12 @@ async function cancelFulfilmentPlan(orderId) {
   const client = await getPool().connect();
   try {
     return await withTenant(client, async (tx, tenantId) => {
+      // Serialise with approval, regeneration and execution on the same order.
+      await tx.query(
+        "SELECT id FROM commerce_orders WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+        [tenantId, orderId]
+      );
+
       const planResult = await tx.query(
         `
           SELECT id, status
@@ -5083,6 +5221,8 @@ async function cancelFulfilmentPlan(orderId) {
         error.statusCode = 409;
         throw error;
       }
+
+      await requireUndispatchedPlan(tx, tenantId, plan.id);
 
       if (plan.status === "approved") {
         const allocations = await tx.query(
@@ -5176,12 +5316,17 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
   }
 
   const action = String(input?.action || "").trim();
-  const carrier = String(input?.carrier || "").trim().slice(0, 120) || null;
-  const trackingNumber =
-    String(input?.trackingNumber || "").trim().slice(0, 180) || null;
+  const carrier = typeof input?.carrier === "string" ? input.carrier.trim().slice(0, 120) : "";
+  const trackingNumber = typeof input?.trackingNumber === "string" ? input.trackingNumber.trim().slice(0, 180) : "";
 
   if (!["dispatch", "deliver"].includes(action)) {
     const error = new Error("Fulfilment action must be dispatch or deliver.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (action === "dispatch" && (!carrier || !trackingNumber)) {
+    const error = new Error("Enter a carrier and tracking number, or an own-delivery handover reference.");
     error.statusCode = 400;
     throw error;
   }
@@ -5190,7 +5335,11 @@ async function updateFulfilmentExecution(orderId, allocationId, input) {
 
   try {
     return await withTenant(client, async (tx, tenantId) => {
-      return applyFulfilmentExecution(tx, tenantId, orderId, allocationId, { action, carrier, trackingNumber });
+      return applyFulfilmentExecution(tx, tenantId, orderId, allocationId, {
+        action,
+        carrier: action === "dispatch" ? carrier : null,
+        trackingNumber: action === "dispatch" ? trackingNumber : null,
+      });
     });
   } finally {
     client.release();
@@ -11902,7 +12051,10 @@ exports.handler = async (event, context) => {
 
   if (method === "GET" && routePath.endsWith("/returns")) {
     try {
-      const returns = await listReturns();
+      const returns = await listReturns(
+        event?.queryStringParameters?.order_id ?? null,
+        event?.queryStringParameters?.queue === "refunds"
+      );
       return response(200, {
         source: "postgresql",
         total: returns.length,

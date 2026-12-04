@@ -14,6 +14,7 @@ export default function AdminShippingPage() {
     <main className="min-h-screen">
       <AdminPageHeading section="Store" title="Shipping" description="Choose how to hand off orders and record delivery by market.">
         <Link href="/admin/orders" prefetch={false} className={adminAction}>Order fulfilment</Link>
+        <Link href="/admin/orders?queue=blocked" prefetch={false} className={adminAction}>Blocked orders</Link>
         <Link href="/admin/returns" prefetch={false} className={adminAction}>Returns</Link>
       </AdminPageHeading>
       <section className="mx-auto max-w-[1500px] space-y-6 px-4 py-5 sm:px-7 lg:px-8">
@@ -38,6 +39,18 @@ export default function AdminShippingPage() {
         </section>
         <section aria-labelledby="manual-fulfilment">
           <h2 id="manual-fulfilment" className="mb-3 text-base font-semibold">Fulfil an order</h2>
+          <dl className="mb-3 grid gap-3 sm:grid-cols-3">
+            {[
+              ["Own stock", "Use available inventory from a location in the order’s country. Choose your own driver or book a local carrier after packing."],
+              ["Supplier fulfilment", "Use a verified supplier in the order’s country. Confirm availability and dispatch with that supplier."],
+              ["Hybrid", "Use local owned stock first. If a line cannot be filled from stock, check a verified local supplier."],
+            ].map(([title, detail]) => (
+              <div key={title} className="rounded-xl border border-[#dfe6e1] bg-white p-4">
+                <dt className="text-sm font-semibold">{title}</dt>
+                <dd className="mt-1 text-sm text-[#52635b]">{detail}</dd>
+              </div>
+            ))}
+          </dl>
           <ol className="list-decimal space-y-2 rounded-xl border border-[#dfe6e1] bg-white py-4 pr-4 pl-9 text-sm text-[#52635b]">
             <li>Open an eligible paid order, review the recommended stock source and approve the fulfilment plan.</li>
             <li>Pack owned stock and book the courier yourself, or have the supplier confirm dispatch.</li>
