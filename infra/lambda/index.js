@@ -14,6 +14,7 @@ const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = requir
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
 const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
+const { reserveOrVerifyKredalRefund } = require("./kredal-refund-cap");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
 const { galleryFields, storefrontGallery } = require('./product-gallery');
@@ -12228,6 +12229,24 @@ exports.handler = async (event, context) => {
     } catch (error) {
       return response(error?.statusCode || 500, {
         error: error?.statusCode ? error.message : "square_sandbox_record_failed"
+      });
+    } finally {
+      client?.release();
+    }
+  }
+
+  if (method === "POST" && routePath === "/payment-attempts/kredal/refund-reservation") {
+    let client;
+    try {
+      const input = parseBody(event);
+      client = await getPool().connect();
+      const result = await withTenant(client, (tx, tenantId) =>
+        reserveOrVerifyKredalRefund(tx, tenantId, input, recordOperationsAudit)
+      );
+      return response(200, result);
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode && error.statusCode < 500 ? error.message : "kredal_refund_reservation_failed"
       });
     } finally {
       client?.release();
