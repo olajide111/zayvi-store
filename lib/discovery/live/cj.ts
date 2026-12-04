@@ -270,7 +270,10 @@ export type WarehouseCheckResult = {
   variants: WarehouseVariant[];
 };
 
-export function warehouseVariants(country: string): Array<{ label: string; extra: Record<string, string> }> {
+/** Other, unrelated common words, so one unlucky search word cannot make UK stock look missing. */
+export const BREADTH_WORDS = ["shirt", "phone case", "led light", "dog", "bag", "kitchen"];
+
+export function warehouseVariants(country: string): Array<{ label: string; extra: Record<string, string>; keyword?: string }> {
   return [
     { label: "No country filter (the search that works)", extra: {} },
     { label: `countryCode=${country}`, extra: { countryCode: country } },
@@ -279,6 +282,7 @@ export function warehouseVariants(country: string): Array<{ label: string; extra
     { label: `countryCode=${country} and verifiedWarehouse=1`, extra: { countryCode: country, verifiedWarehouse: "1" } },
     { label: `countryCode=${country} and at least 1 in stock`, extra: { countryCode: country, startWarehouseInventory: "1" } },
     { label: "countryCode=US (a control: CJ is known to list US warehouses)", extra: { countryCode: "US" } },
+    ...BREADTH_WORDS.map((word) => ({ label: `countryCode=${country} with the word "${word}"`, extra: { countryCode: country }, keyword: word })),
   ];
 }
 
@@ -312,7 +316,7 @@ export async function checkCjWarehouseFilter(
   const variants: WarehouseVariant[] = [];
   for (const variant of warehouseVariants(country)) {
     await wait();
-    const query = new URLSearchParams(buildSearchQuery({ keyword: params.keyword, page: 1, size: 5 }));
+    const query = new URLSearchParams(buildSearchQuery({ keyword: variant.keyword ?? params.keyword, page: 1, size: 5 }));
     for (const [key, value] of Object.entries(variant.extra)) query.set(key, value);
     try {
       const body = await callCj(fetchImpl, `${CJ_API_BASE}/product/listV2?${query.toString()}`, { method: "GET", headers });

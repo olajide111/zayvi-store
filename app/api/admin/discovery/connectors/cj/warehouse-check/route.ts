@@ -6,7 +6,7 @@ import { CjError, checkCjWarehouseFilter, type FetchLike } from "@/lib/discovery
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // About ten one-second-spaced calls to CJ.
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 function noStore(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
