@@ -65,3 +65,27 @@ CJ's search returns `listedNum`: how many times sellers have listed a product on
 - Scheduled re-imports to keep stock fresh, and a stock-freshness warning.
 - Product feed export for Facebook, Instagram, TikTok and Google, and any live selling-channel connection.
 - Order forwarding to CJ (placing the supplier order when a customer buys).
+
+## Scheduled CJ re-import (off until the owner switches it on)
+
+`GET /api/cron/cj-reimport` is called once a day by Vercel Cron (`vercel.json`, 05:17 UTC). Vercel only runs crons on the **production** deployment, so nothing runs until this reaches `main`.
+
+It does nothing until all three are set on the production environment:
+
+| Name | What it is |
+| --- | --- |
+| `CRON_SECRET` | A long random value. Vercel sends it as `Authorization: Bearer …`. Without it the route answers 503. |
+| `ZAYVI_CJ_API_KEY` | The CJ key already used by the admin screen. |
+| `ZAYVI_CJ_SCHEDULE` | One JSON value with the search (see below). |
+
+```json
+{"keyword":"water bottle","market":"GB","usdRate":0.79,"rateDate":"2026-12-05",
+ "supplierId":"<verified supplier uuid>","size":20,"pages":2,"stockedInMarket":true,"apply":false}
+```
+
+- **Looks first.** `apply` defaults to false: the run asks CJ and reports counts only (`found`, `importable`, `skipped`). Set `"apply": true` only after you have seen sensible counts.
+- **Review queue only.** With `apply` true it sends products to the same review queue as the admin screen. Nothing is published, nothing is ordered from CJ, no money moves. The queue updates a product by its CJ id, so repeat runs do not duplicate, and a product you already approved stays approved.
+- **Rate guard.** The exchange rate is typed by hand, so `rateDate` is required and the run refuses a rate older than 14 days. Update `usdRate` and `rateDate` together.
+- **Small and cheap.** At most 3 pages of up to 100 products per run, once a day (fits Vercel's free plan).
+- **Safe output.** The response carries counts only. The CJ key and the secret are never returned or logged. A wrong or missing secret gets 401 and never reaches CJ.
+- **Team One / owner:** set the three values in Vercel Production; Team Two does not read or set environment values. Cost settings stay in the browser and are not used here.
