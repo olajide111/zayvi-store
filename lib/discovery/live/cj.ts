@@ -208,7 +208,7 @@ export function buildSearchQuery(params: CjSearchParams): string {
   return query.toString();
 }
 
-async function callCj(
+export async function callCj(
   fetchImpl: FetchLike,
   url: string,
   init: { method: string; headers: Record<string, string>; body?: string },

@@ -2,6 +2,7 @@
 
 import type { DeliveryAddress } from "@/lib/delivery";
 import CjOrderPanel from "@/components/admin/CjOrderPanel";
+import CjTrackingPanel, { type TrackingSuggestion } from "@/components/admin/CjTrackingPanel";
 import DispatchForm from "@/components/admin/DispatchForm";
 
 import Link from "next/link";
@@ -163,6 +164,7 @@ export default function AdminOrderDetailPage({
   const [planLoading, setPlanLoading] = useState(true);
   const [planWorking, setPlanWorking] = useState(false);
   const [allocationWorkingId, setAllocationWorkingId] = useState("");
+  const [trackingSuggestion, setTrackingSuggestion] = useState<TrackingSuggestion | null>(null);
 
   async function loadOrder() {
     setLoading(true);
@@ -430,6 +432,10 @@ export default function AdminOrderDetailPage({
             />
           )}
 
+          {fulfilmentPlan && fulfilmentPlan.allocations.some((a) => a.sourceType === "supplier" && a.executionStatus === "pending") && (
+            <CjTrackingPanel orderNumber={order.orderNumber} onUse={setTrackingSuggestion} />
+          )}
+
           <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -522,6 +528,8 @@ export default function AdminOrderDetailPage({
                         <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
                           {allocation.executionStatus === "pending" && (
                             <DispatchForm
+                              key={trackingSuggestion ? `${trackingSuggestion.carrier}|${trackingSuggestion.trackingNumber}` : "empty"}
+                              initial={allocation.sourceType === "supplier" ? trackingSuggestion : null}
                               marketCode={order.marketCode}
                               disabled={Boolean(allocationWorkingId)}
                               onDispatch={(details) => void executionAction(allocation, "dispatch", details)}
