@@ -6,6 +6,7 @@ import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/
 import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
 import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
 import { photoSource, PHOTO_SOURCE_LABEL } from "@/lib/discovery/supplier-photo";
+import { isUsablePermissionNote, loadPermissionNote } from "@/lib/discovery/photo-permission";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -132,6 +133,14 @@ export default function AdminProductsPage() {
     setForm(emptyForm);
   }
 
+  /** Where a changed photo came from. The catalogue needs this to show a photo on a supplier product. */
+  function photoEvidence(): string {
+    const note = loadPermissionNote();
+    return isUsablePermissionNote(note)
+      ? note
+      : "Photo set by an admin in Products (own photo or a copy held by Zayvi)";
+  }
+
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -149,6 +158,7 @@ export default function AdminProductsPage() {
           ...(editing ? { id: editing.id } : {}),
           ...fields,
           ...(data?.productGalleryVersion===1?{images}:{}),
+          ...(editing && form.image.trim() !== (editing.image || "") ? { imageEvidence: photoEvidence() } : {}),
           price: Number(form.price),
         }),
       });
@@ -174,7 +184,7 @@ export default function AdminProductsPage() {
           const body = await check.json();
           const saved = (body?.products as Product[] | undefined)?.find((item) => item.id === savedId);
           if (saved && saved.image !== wantedImage) {
-            setImageWarning("The product was saved, but the catalogue did not keep this image link. The catalogue service may only accept photos uploaded in Product images. Upload the photo there and paste its link instead.");
+            setImageWarning("The product was saved, but the shop is not showing this photo yet. Products that came from a supplier only show the exact photo approved with a permission note, so a changed photo stays hidden until the catalogue update from Team One is live. Your link was not lost.");
           }
         } catch {
           /* the check is only a courtesy */
