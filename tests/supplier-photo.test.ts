@@ -47,3 +47,13 @@ test('photo source is worked out from the link, with nothing stored', () => {
   assert.equal(photoSource('https://example.com/pic.jpg'), 'other');
   assert.equal(photoSource('not a url'), 'other');
 });
+
+import {parseSupplierImageUrl} from '../lib/discovery/supplier-image-source';
+test('only CJ-hosted https photos can be copied into Zayvi storage', () => {
+  assert.ok(parseSupplierImageUrl('https://oss-cf.cjdropshipping.com/product/a.jpg'));
+  assert.ok(parseSupplierImageUrl('https://cc-west-usa.oss-accelerate.aliyuncs.com/a.jpg'));
+  for (const bad of ['http://oss-cf.cjdropshipping.com/a.jpg', 'https://evil.com/a.jpg', 'https://cjdropshipping.com.evil.com/a.jpg',
+    'https://169.254.169.254/latest', 'https://user:pw@oss-cf.cjdropshipping.com/a.jpg', 'https://oss-cf.cjdropshipping.com:8443/a.jpg', 42, '']) {
+    assert.equal(parseSupplierImageUrl(bad), null, String(bad));
+  }
+});
