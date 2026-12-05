@@ -1,6 +1,7 @@
 import ProfitSummary from "@/components/admin/ProfitSummary";
 import type { DialogField, FormRequest } from "@/components/admin/useAdminDialog";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
+import { CompetitorLine } from "@/components/admin/CompetitorLine";
 import { priceBreakdown, priceForMargin, priceForProfit, pricingInputsFor } from "@/lib/discovery/pricing";
 
 /**
@@ -19,7 +20,7 @@ export function buildApproveForm(input: {
   const { currency, unitCost, settings } = input;
   const inputs = settings && unitCost !== null && unitCost > 0 ? pricingInputsFor(settings, unitCost, currency) : null;
   const decimals = currency === "NGN" ? 0 : 2;
-  const num = (value: string) => (value.trim() === "" ? NaN : Number(value));
+  const num = (value: string | undefined) => ((value ?? "").trim() === "" ? NaN : Number(value));
   const fmt = (value: number, places: number) => String(Number(value.toFixed(places)));
 
   // Start from your planned multiple of the supplier cost (Cost settings), else the old 1.5x.
@@ -55,12 +56,23 @@ export function buildApproveForm(input: {
       ]
     : [];
 
+  // Optional: what a similar product sells for elsewhere, to see where this price sits.
+  const competitorField: DialogField = {
+    name: "competitor",
+    label: `Optional: price of a similar product elsewhere (${currency})`,
+    initial: "",
+    inputMode: "decimal",
+    hint: "Look on Amazon, eBay or TikTok. Not saved; it only shows how your price compares.",
+    validate: (value) => (value.trim() === "" || (Number.isFinite(Number(value)) && Number(value) > 0) ? null : "Enter a price above zero, like 8.99."),
+  };
+
   return {
     title: `Approve ${input.name}`,
     detail: "Set your customer price. The product is added to the catalogue in pending review. It is not published.",
     fields: [
       priceField,
       ...helperFields,
+      competitorField,
       {
         name: "note",
         label: "Approval note",
@@ -89,18 +101,25 @@ export function buildApproveForm(input: {
       inputs && settings
         ? (values) => {
             const price = num(values.price);
+            const vatText = settings.vatPercent ? `, VAT ${settings.vatPercent}%` : "";
             return (
-              <ProfitSummary
-                breakdown={Number.isFinite(price) && price >= 0 ? priceBreakdown(inputs, price) : null}
-                currency={currency}
-                settingsLine={`Uses your Cost settings: shipping ${settings.shippingPerOrder}, packing ${settings.fulfilmentPerOrder}, payment fee ${settings.paymentFeePercent}% + ${settings.paymentFixedFee}.`}
-              />
+              <>
+                <ProfitSummary
+                  breakdown={Number.isFinite(price) && price >= 0 ? priceBreakdown(inputs, price) : null}
+                  currency={currency}
+                  settingsLine={`Uses your Cost settings: shipping ${settings.shippingPerOrder}, packing ${settings.fulfilmentPerOrder}, payment fee ${settings.paymentFeePercent}% + ${settings.paymentFixedFee}${vatText}.`}
+                />
+                <CompetitorLine price={price} competitor={num(values.competitor)} inputs={inputs} currency={currency} />
+              </>
             );
           }
-        : () => (
-            <p className="mt-4 text-sm text-[#52635b]">
-              Save Cost settings for this market on the Discovery ranking page to see exactly what you keep from each sale here.
-            </p>
+        : (values) => (
+            <>
+              <p className="mt-4 text-sm text-[#52635b]">
+                Save Cost settings for this market on the Discovery ranking page to see exactly what you keep from each sale here.
+              </p>
+              <CompetitorLine price={num(values.price)} competitor={num(values.competitor)} inputs={null} currency={currency} />
+            </>
           ),
     submitLabel: "Approve",
   };

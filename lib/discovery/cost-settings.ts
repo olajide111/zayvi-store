@@ -26,6 +26,11 @@ export type MarketCostSettings = {
   paymentFixedFee: number;
   /** Saved exchange rate: market currency per 1 US dollar. null = not saved. */
   usdRate: number | null;
+  /**
+   * VAT or sales tax included in the customer's price, as a percentage (for example 20).
+   * Left 0 until the owner's accountant confirms it. Used only by the approve pop-up.
+   */
+  vatPercent?: number;
 };
 
 export type CostSettings = Partial<Record<DiscoveryMarket, MarketCostSettings>>;
@@ -78,6 +83,7 @@ export function parseCostSettings(input: unknown): ParsedCostSettings {
     const paymentFeePercent = numberIn(row.paymentFeePercent, `${market} payment fee percent`, 0, 30, errors);
     const paymentFixedFee = numberIn(row.paymentFixedFee, `${market} payment flat fee`, 0, 100_000, errors);
     const usdRate = numberIn(row.usdRate, `${market} exchange rate`, 0.000001, 1_000_000, errors, false);
+    const vatPercent = numberIn(row.vatPercent, `${market} VAT rate`, 0, 40, errors, false);
     if (errors.length > before) continue;
     settings[market] = {
       priceMultiplier: priceMultiplier as number,
@@ -86,6 +92,7 @@ export function parseCostSettings(input: unknown): ParsedCostSettings {
       paymentFeePercent: paymentFeePercent as number,
       paymentFixedFee: paymentFixedFee as number,
       usdRate,
+      vatPercent: vatPercent ?? 0,
     };
   }
   return errors.length ? { ok: false, error: errors.join(" ") } : { ok: true, settings };

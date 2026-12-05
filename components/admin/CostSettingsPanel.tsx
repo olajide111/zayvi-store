@@ -10,7 +10,7 @@ const MARKETS = [
   { code: "NG" as const, name: "Nigeria", symbol: "₦", rateHint: "naira per US dollar, for example 1500" },
 ];
 
-type Draft = Record<"GB" | "NG", Record<"priceMultiplier" | "shippingPerOrder" | "fulfilmentPerOrder" | "paymentFeePercent" | "paymentFixedFee" | "usdRate", string>>;
+type Draft = Record<"GB" | "NG", Record<"priceMultiplier" | "shippingPerOrder" | "fulfilmentPerOrder" | "paymentFeePercent" | "paymentFixedFee" | "usdRate" | "vatPercent", string>>;
 
 function toDraft(settings: CostSettings): Draft {
   const make = (code: "GB" | "NG") => {
@@ -22,6 +22,7 @@ function toDraft(settings: CostSettings): Draft {
       paymentFeePercent: row ? String(row.paymentFeePercent) : "",
       paymentFixedFee: row ? String(row.paymentFixedFee) : "",
       usdRate: row?.usdRate ? String(row.usdRate) : "",
+      vatPercent: row?.vatPercent ? String(row.vatPercent) : "",
     };
   };
   return { GB: make("GB"), NG: make("NG") };
@@ -50,7 +51,7 @@ export default function CostSettingsPanel({ saved, onSave }: { saved: CostSettin
     for (const market of MARKETS) {
       const row = draft[market.code];
       if (Object.values(row).every((value) => value.trim() === "")) continue; // untouched market stays unset
-      candidate[market.code] = { ...row, usdRate: row.usdRate.trim() === "" ? null : row.usdRate };
+      candidate[market.code] = { ...row, usdRate: row.usdRate.trim() === "" ? null : row.usdRate, vatPercent: row.vatPercent.trim() === "" ? 0 : row.vatPercent };
     }
     const parsed = parseCostSettings(candidate);
     if (!parsed.ok) {
@@ -82,6 +83,7 @@ export default function CostSettingsPanel({ saved, onSave }: { saved: CostSettin
                 ["paymentFeePercent", "Payment fee (%)", "from your provider's pricing page"],
                 ["paymentFixedFee", `Payment flat fee per order (${market.symbol})`, "from your provider's pricing page"],
                 ["usdRate", "Exchange rate saved for CJ searches", market.rateHint],
+                ["vatPercent", "VAT or sales tax in your price (%)", "leave empty until your accountant confirms it"],
               ] as const).map(([key, label, hint]) => (
                 <div key={key}>
                   <label htmlFor={`cost-${market.code}-${key}`} className="block text-sm font-semibold">{label}</label>
