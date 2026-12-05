@@ -178,3 +178,34 @@ test('competitor price: shows how far above or below it you are and what matchin
   const plain = renderToStaticMarkup(<>{form(false).summary!({price: '12', competitor: '10'})}</>);
   assert.match(plain, /20% higher than/);
 });
+
+import ProductProfitPanel from '../components/admin/ProductProfitPanel';
+
+test('product edit panel: shows what you keep and the competitor comparison from the typed supplier cost; needs saved settings', () => {
+  const html = renderToStaticMarkup(<ProductProfitPanel productId="p1" price="11.92" onPrice={() => {}} settings={settings} initialCost="2.53" initialCompetitor="9" />);
+  assert.match(html, /What you keep per sale \(UK\)/);
+  assert.match(html, /You keep per sale/);
+  assert.match(html, /£6\.0\d \(50\.\d%\)/);
+  assert.match(html, /32% higher than|33% higher than/);
+  const noCost = renderToStaticMarkup(<ProductProfitPanel productId="p1" price="11.92" onPrice={() => {}} settings={settings} />);
+  assert.match(noCost, /Enter what the supplier charges you/);
+  assert.match(noCost, /disabled/);
+  assert.match(renderToStaticMarkup(<ProductProfitPanel productId="p1" price="11.92" onPrice={() => {}} settings={undefined} />), /Save Cost settings for the UK/);
+});
+
+test('product edit form shows the £ sign on the price and the panel; the saved catalogue fields are unchanged', () => {
+  const src = read('app/admin/products/page.tsx');
+  assert.match(src, /Price \(GBP\)/);
+  assert.match(src, />£<\/span>/);
+  assert.match(src, /<ProductProfitPanel/);
+  assert.match(src, /price: Number\(form\.price\)/);
+  assert.ok(!/supplierCost|unitCost/.test(src.split('body: JSON.stringify')[1]?.split('}),')[0] ?? ''), 'the supplier cost is never sent to the catalogue API');
+});
+
+test('product edit: opening the form scrolls to it and closing returns to the product that was being edited', () => {
+  const src = read('app/admin/products/page.tsx');
+  assert.match(src, /formRef\.current\?\.scrollIntoView/);
+  assert.match(src, /product-row-/);
+  assert.match(src, /returnToId\.current = editing\.id/);
+  assert.match(src, /prefers-reduced-motion/);
+});

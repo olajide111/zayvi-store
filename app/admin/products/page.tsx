@@ -3,7 +3,10 @@
 import Link from "next/link";
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 
-import { useEffect, useMemo, useState } from "react";
+import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
+import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
+import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Product = {
   id: string;
@@ -55,6 +58,10 @@ const emptyForm: ProductForm = {
 
 export default function AdminProductsPage() {
   const [data, setData] = useState<ProductsResponse | null>(null);
+  const [costSettings, setCostSettings] = useState<MarketCostSettings | undefined>(undefined);
+  useEffect(() => {
+    setCostSettings(loadSavedCostSettings().GB);
+  }, []);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
@@ -116,6 +123,7 @@ export default function AdminProductsPage() {
   }
 
   function closeForm() {
+    if (editing) returnToId.current = editing.id;
     setCreating(false);
     setEditing(null);
     setForm(emptyForm);
@@ -184,6 +192,24 @@ export default function AdminProductsPage() {
 
   const formOpen = creating || Boolean(editing);
 
+  // Clicking Edit on a product far down the list opens the form at the top, so bring the form into
+  // view; when it closes, take the owner back to the product they were editing.
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const returnToId = useRef<string | null>(null);
+  useEffect(() => {
+    const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = calm ? "auto" : "smooth";
+    if (formOpen) {
+      formRef.current?.scrollIntoView({ behavior, block: "start" });
+      return;
+    }
+    if (!loading && returnToId.current) {
+      const row = document.getElementById("product-row-" + returnToId.current);
+      returnToId.current = null;
+      row?.scrollIntoView({ behavior, block: "center" });
+    }
+  }, [formOpen, loading, editing]);
+
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Catalogue" title="Products & catalogue" description="Manage products, prices and publication status.">
@@ -196,8 +222,9 @@ export default function AdminProductsPage() {
       <section className="mx-auto max-w-[1500px] px-4 py-5 sm:px-7 lg:px-8">
         {formOpen && (
           <form
+            ref={formRef}
             onSubmit={saveProduct}
-            className="mt-6 rounded-2xl border border-gray-200 bg-white p-5"
+            className="mt-6 scroll-mt-24 rounded-2xl border border-gray-200 bg-white p-5"
           >
             <div className="mb-4">
               <h2 className="text-sm font-semibold">
@@ -235,18 +262,24 @@ export default function AdminProductsPage() {
                 <option>Recovery</option>
                 <option>Daily</option>
               </select>
-              <input
-                required
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.price}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, price: event.target.value }))
-                }
-                placeholder="Price in GBP"
-                className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
-              />
+              <label className="grid gap-1 text-sm font-medium">
+                Price (GBP)
+                <span className="relative block">
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base font-semibold text-[#52635b]">£</span>
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.price}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, price: event.target.value }))
+                    }
+                    placeholder="0.00"
+                    className="w-full rounded-xl border border-gray-200 py-3 pl-9 pr-4 text-sm font-normal outline-none focus:border-[#78927d]"
+                  />
+                </span>
+              </label>
               <input
                 value={form.image}
                 onChange={(event) =>
@@ -254,6 +287,12 @@ export default function AdminProductsPage() {
                 }
                 placeholder="Image URL"
                 className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
+              />
+              <ProductProfitPanel
+                productId={editing ? editing.id : null}
+                price={form.price}
+                onPrice={(value) => setForm((current) => ({ ...current, price: value }))}
+                settings={costSettings}
               />
               <label className="md:col-span-2 grid gap-2 text-sm">Additional product images
                 <textarea value={form.gallery} disabled={saving||data?.productGalleryVersion!==1} onChange={event=>setForm(current=>({...current,gallery:event.target.value}))} rows={4} placeholder="One HTTPS image URL per line" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm disabled:bg-gray-100"/>
@@ -380,7 +419,8 @@ export default function AdminProductsPage() {
             {visibleProducts.map((product) => (
               <div
                 key={product.id}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 border-b border-gray-100 px-3 py-3.5 sm:gap-4 sm:px-5 last:border-b-0 xl:grid-cols-[minmax(0,1fr)_110px_95px_125px_68px]"
+                id={"product-row-" + product.id}
+                className="grid scroll-mt-24 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 border-b border-gray-100 px-3 py-3.5 sm:gap-4 sm:px-5 last:border-b-0 xl:grid-cols-[minmax(0,1fr)_110px_95px_125px_68px]"
               >
                 <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
                   <img

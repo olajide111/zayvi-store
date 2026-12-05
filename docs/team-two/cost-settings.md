@@ -46,3 +46,8 @@ The candidate list has a search box (name, category, SKU) and an order menu (sup
 - **Optional competitor price** box in the approve pop-up: type what a similar product sells for elsewhere. It shows how far above or below it your price is and what you would keep if you matched it. It is not saved.
 - The Product discovery search box now sits on its own row so it is no longer squeezed.
 - Research on UK, Nigeria and USA tax and structure is in the Claude Doc "ZAYVI: UK, Nigeria and USA tax and business structure".
+
+## Products edit form: £ sign, profit panel and scrolling (added 5 Dec 2026)
+- The price box now shows a **£** and the label "Price (GBP)".
+- Under it, **What you keep per sale (UK)**: type what the supplier charges you per item (remembered in this browser for that product, never sent to the catalogue) and you see the same line-by-line breakdown as in the approve pop-up, using your saved UK Cost settings. You can also type the profit or margin you want and the price above is filled in, or type a similar product's price elsewhere to see how far above or below it you are. Only the price you save with the form is stored.
+- Clicking **Edit** on a product lower down the list now scrolls to the form, and closing or saving returns you to that product.
