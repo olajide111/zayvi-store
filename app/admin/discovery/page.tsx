@@ -4,7 +4,9 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { useEffect, useMemo, useState } from "react";
+import { buildApproveForm } from "@/components/admin/approve-form";
 import { useAdminDialog } from "@/components/admin/useAdminDialog";
+import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 
 type Supplier = {
   id: string;
@@ -426,40 +428,15 @@ export default function ProductDiscoveryPage() {
       if (!confirmed) return;
       confirmDuplicateReview = true;
     }
-    const defaultPrice =
-      candidate.unitCost === null
-        ? ""
-        : String(
-            Number(
-              (candidate.unitCost * 1.5).toFixed(
-                candidate.currency === "NGN" ? 0 : 2
-              )
-            )
-          );
-
-    const answer = await ask.form({
-      title: `Approve ${candidate.name}`,
-      detail: "Set your customer price. The product is added to the catalogue in pending review. It is not published.",
-      fields: [
-        {
-          name: "price",
-          label: `Customer price (${candidate.currency})`,
-          initial: defaultPrice,
-          required: true,
-          inputMode: "decimal",
-          validate: (value) =>
-            Number.isFinite(Number(value)) && Number(value) >= 0 ? null : "Enter a price of zero or more, like 12.50.",
-        },
-        {
-          name: "note",
-          label: "Approval note",
-          required: Boolean(candidate.potentialDuplicate),
-          multiline: true,
-          hint: candidate.potentialDuplicate ? "Required because this looks like a duplicate." : undefined,
-        },
-      ],
-      submitLabel: "Approve",
-    });
+    const answer = await ask.form(
+      buildApproveForm({
+        name: candidate.name,
+        currency: candidate.currency,
+        unitCost: candidate.unitCost,
+        settings: loadSavedCostSettings()[candidate.marketCode],
+        isPossibleDuplicate: Boolean(candidate.potentialDuplicate),
+      }),
+    );
     if (answer === null) return;
     const rawPrice = answer.price;
 
