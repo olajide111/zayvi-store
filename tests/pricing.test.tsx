@@ -117,3 +117,18 @@ test('approve pop-up is wired in from the page and the dialog supports live fiel
   assert.match(dialog, /request\.derive\?\.\(/);
   assert.match(dialog, /request\.summary \? request\.summary\(values\)/);
 });
+
+test('Product discovery has a search box that filters candidates by name, category or SKU', () => {
+  const src = readFileSync(join(process.cwd(), 'app/admin/discovery/page.tsx'), 'utf8');
+  assert.match(src, /type="search"/);
+  assert.match(src, /words\.every\(\(word\) => text\.includes\(word\)\)/);
+  assert.match(src, /shown\.map\(\(candidate\)/);
+});
+
+test('Product discovery can order candidates by cost or name; the ranking list has a search box', () => {
+  const page = readFileSync(join(process.cwd(), 'app/admin/discovery/page.tsx'), 'utf8');
+  assert.match(page, /Supplier cost, lowest first/);
+  assert.match(page, /Name, A to Z/);
+  const view = readFileSync(join(process.cwd(), 'components/admin/DiscoveryRankingView.tsx'), 'utf8');
+  assert.match(view, /id="ranking-search"/);
+});

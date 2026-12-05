@@ -138,3 +138,12 @@ test('margin column shows profit per sale, flags losses, and sorts highest margi
   assert.match(html, /Not calculated\. Save cost settings for this market\./);
   assert.match(html, /<label for="ranking-sort"/);
 });
+
+test('ranking view shows a Search interest column from saved Google Trends data and says it is not sales', () => {
+  const html = renderToStaticMarkup(
+    <DiscoveryRankingView data={data()} market="all" searchInterest={[{term: 'bamboo', points: [10,10,10,10,30,30,30,30].map((value, i) => ({date: `2026-01-0${i + 1}`, value}))}]} />,
+  );
+  assert.match(html, /Search interest/);
+  assert.match(html, /Rising/);
+  assert.match(html, /not sales/);
+});

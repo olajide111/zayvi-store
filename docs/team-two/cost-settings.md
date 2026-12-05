@@ -33,3 +33,9 @@ To share one set of settings across devices and people, a small table (one row p
 - `lib/discovery/cost-settings-storage.ts`: safe browser save and load.
 - `components/admin/CostSettingsPanel.tsx`; wired in `app/admin/discovery/ranking/page.tsx`; `buildAdminDiscoveryRanking` takes `costSettings`.
 - The ranking route stays GET-only (a test guards this). Tests: `tests/cost-settings.test.ts`, `tests/discovery-ranking-page.test.tsx`.
+
+## Search interest from Google Trends (added 5 Dec 2026)
+On the Discovery Ranking page, "Search interest (Google Trends, free)" lets you paste the CSV that Google Trends gives you for a product word (Interest over time, past 12 months). The ranking then shows **Rising, Steady or Falling** beside each matching product (last 4 weeks against the 4 before). It is kept in this browser only, needs no key or account, and costs nothing. It measures searches, **not sales**, so it does not change the score and the overall score stays withheld until real sales data exists.
+
+## Search box on Product discovery (added 5 Dec 2026)
+The candidate list has a search box (name, category, SKU) and an order menu (supplier cost lowest or highest first, name A to Z). The Discovery Ranking list has a product-name search box too.
