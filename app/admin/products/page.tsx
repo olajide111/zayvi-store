@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 
 import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
+import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -288,6 +289,13 @@ export default function AdminProductsPage() {
                 placeholder="Image URL"
                 className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
               />
+              <div className="md:col-span-2">
+                <SupplierPhotoPanel
+                  productName={editing ? editing.name : form.name}
+                  current={form.image}
+                  onUse={(url) => setForm((current) => ({ ...current, image: url }))}
+                />
+              </div>
               <ProductProfitPanel
                 productId={editing ? editing.id : null}
                 price={form.price}
