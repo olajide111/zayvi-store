@@ -1,6 +1,7 @@
 "use client";
 
 import type { DeliveryAddress } from "@/lib/delivery";
+import CjOrderPanel from "@/components/admin/CjOrderPanel";
 import DispatchForm from "@/components/admin/DispatchForm";
 
 import Link from "next/link";
@@ -411,6 +412,22 @@ export default function AdminOrderDetailPage({
                   order.deliveryAddress.countryCode === "NG" ? "Nigeria" : "United Kingdom"].filter(Boolean).map((line, index) => <div key={index}>{line}</div>)}
               </address>
             </section>
+          )}
+
+          {fulfilmentPlan && fulfilmentPlan.allocations.some((a) => a.sourceType === "supplier" && a.executionStatus === "pending") && (
+            <CjOrderPanel
+              base={{
+                orderNumber: order.orderNumber,
+                customerName: order.customerName,
+                email: order.customerEmail,
+                paymentStatus: order.paymentStatus,
+                marketCode: order.marketCode,
+                address: order.deliveryAddress,
+                lines: fulfilmentPlan.allocations
+                  .filter((a) => a.sourceType === "supplier" && a.executionStatus === "pending")
+                  .map((a) => ({ productName: a.productName, supplierSku: a.supplierSku, quantity: a.quantity })),
+              }}
+            />
           )}
 
           <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5">

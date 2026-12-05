@@ -7,6 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import { buildApproveForm } from "@/components/admin/approve-form";
 import { useAdminDialog } from "@/components/admin/useAdminDialog";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
+import PhotoPermissionPanel from "@/components/admin/PhotoPermissionPanel";
+import { isUsablePermissionNote } from "@/lib/discovery/photo-permission";
 
 type Supplier = {
   id: string;
@@ -232,6 +234,7 @@ export default function ProductDiscoveryPage() {
   const [ingesting, setIngesting] = useState(false);
   const [workingId, setWorkingId] = useState("");
   const [imageEvidence, setImageEvidence] = useState<Record<string, string>>({});
+  const [permissionNote, setPermissionNote] = useState("");
   const [error, setError] = useState("");
   const ask = useAdminDialog();
   const [notice, setNotice] = useState("");
@@ -738,6 +741,7 @@ export default function ProductDiscoveryPage() {
           </div>
 
           <div>
+            <div className="mb-4"><PhotoPermissionPanel onChange={setPermissionNote} /></div>
             <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4">
               <div>
                 <div className="text-sm font-semibold">Discovery candidates</div>
@@ -937,6 +941,16 @@ export default function ProductDiscoveryPage() {
                             </label>
                           )}
                           <div className="flex flex-wrap gap-2">
+                            {candidate.imageUrl && isUsablePermissionNote(permissionNote) && (
+                              <button
+                                type="button"
+                                disabled={workingId === candidate.id}
+                                onClick={() => void approve(candidate, permissionNote)}
+                                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                              >
+                                Approve with supplier photo
+                              </button>
+                            )}
                             {candidate.imageUrl && (
                               <button
                                 type="button"
