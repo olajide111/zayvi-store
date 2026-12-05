@@ -19,6 +19,30 @@ export default function SupplierPhotoPanel({
 }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "done" | "failed">("loading");
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState("");
+
+  async function useCopy(url: string) {
+    setCopying(true);
+    setCopyError("");
+    try {
+      const response = await fetch("/api/admin/product-images/from-supplier", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || typeof payload?.url !== "string") {
+        throw new Error(payload?.error || "Could not copy the supplier photo.");
+      }
+      onUse(payload.url);
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : "Could not copy the supplier photo.");
+    } finally {
+      setCopying(false);
+    }
+  }
 
   useEffect(() => {
     let live = true;
@@ -53,7 +77,8 @@ export default function SupplierPhotoPanel({
       </div>
     );
   }
-  const using = current.trim() === photo;
+  const using = photoSource(current, photo) === "supplier";
+  const hasCopy = photoSource(current, photo) === "own";
   return (
     <div>
     {source}
@@ -62,16 +87,19 @@ export default function SupplierPhotoPanel({
       <img src={photo} alt="Original supplier photo" className="h-16 w-16 rounded-lg object-cover" />
       <div className="min-w-[12rem] flex-1 text-xs text-[#52635b]">
         <div className="font-semibold text-[#215241]">Original supplier photo</div>
-        {using ? "This photo is in the image box." : "Put it in the image box, or switch back to it after editing."}
+        {using
+          ? "The catalogue will not keep this link. Click the button to copy it into Zayvi storage."
+          : "Copies the photo into Zayvi storage and puts the new link in the image box. The original stays here."}
+        {copyError && <div className="font-semibold text-red-700" role="alert">{copyError}</div>}
         <div>Only use it if you hold the supplier&apos;s written permission.</div>
       </div>
       <button
         type="button"
-        disabled={using}
-        onClick={() => onUse(photo)}
+        disabled={copying}
+        onClick={() => void useCopy(photo)}
         className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
       >
-        {current.trim() ? "Use original supplier photo" : "Use supplier photo"}
+        {copying ? "Copying…" : hasCopy || using ? "Copy supplier photo again" : "Use supplier photo"}
       </button>
     </div>
     </div>
