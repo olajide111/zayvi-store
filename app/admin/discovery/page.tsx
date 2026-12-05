@@ -226,6 +226,8 @@ export default function ProductDiscoveryPage() {
   const [supplierId, setSupplierId] = useState("");
   const [feedText, setFeedText] = useState(sampleFeed);
   const [status, setStatus] = useState("pending_review");
+  const [search, setSearch] = useState("");
+  const [order, setOrder] = useState<"newest" | "cost_low" | "cost_high" | "name">("newest");
   const [loading, setLoading] = useState(true);
   const [ingesting, setIngesting] = useState(false);
   const [workingId, setWorkingId] = useState("");
@@ -546,6 +548,24 @@ export default function ProductDiscoveryPage() {
     }
   }
 
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const matched = words.length
+    ? candidates.filter((c) => {
+        const text = [c.name, c.category, c.supplierSku, c.externalProductId, c.supplierName].join(" ").toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+    : candidates;
+  const shown =
+    order === "newest"
+      ? matched
+      : [...matched].sort((a, b) =>
+          order === "name"
+            ? a.name.localeCompare(b.name)
+            : order === "cost_low"
+              ? (a.unitCost ?? Infinity) - (b.unitCost ?? Infinity)
+              : (b.unitCost ?? -Infinity) - (a.unitCost ?? -Infinity),
+        );
+
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Insights" title="Product discovery" description="Import and review supplier products before adding them to the catalogue.">
@@ -722,9 +742,28 @@ export default function ProductDiscoveryPage() {
               <div>
                 <div className="text-sm font-semibold">Discovery candidates</div>
                 <div className="mt-1 text-xs text-[#52635b]">
-                  {candidates.length} item(s) in this view
+                  {words.length ? `${shown.length} of ${candidates.length} item(s) match "${search.trim()}"` : `${candidates.length} item(s) in this view`}
                 </div>
               </div>
+              <input
+                type="search"
+                aria-label="Search candidates by name, category or SKU"
+                placeholder="Search name, category or SKU"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="min-h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-4 py-2 text-base sm:max-w-xs"
+              />
+              <select
+                aria-label="Order candidates"
+                value={order}
+                onChange={(event) => setOrder(event.target.value as typeof order)}
+                className="min-h-11 rounded-xl border border-gray-200 bg-white px-4 py-2 text-base sm:text-xs"
+              >
+                <option value="newest">Order: as imported</option>
+                <option value="cost_low">Supplier cost, lowest first</option>
+                <option value="cost_high">Supplier cost, highest first</option>
+                <option value="name">Name, A to Z</option>
+              </select>
               <select
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
@@ -753,17 +792,16 @@ export default function ProductDiscoveryPage() {
               <div className="py-16 text-center text-sm text-gray-400">
                 Loading discovery candidates...
               </div>
-            ) : candidates.length === 0 ? (
+            ) : shown.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-12 text-center">
                 <h2 className="text-base font-semibold">No candidates here</h2>
                 <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-gray-500">
-                  Import a feed from a verified supplier or switch the review
-                  status filter.
+                  {words.length ? "Nothing matches that search. Clear it or switch the review status filter." : "Import a feed from a verified supplier or switch the review status filter."}
                 </p>
               </div>
             ) : (
               <div className="mt-4 space-y-4">
-                {candidates.map((candidate) => {
+                {shown.map((candidate) => {
                   return (
                     <section
                       key={candidate.id}

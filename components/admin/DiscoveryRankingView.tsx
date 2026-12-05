@@ -1,8 +1,10 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 import type { AdminRankingResponse, RankedItem } from "@/lib/discovery/admin-ranking";
+import { DIRECTION_TEXT } from "@/components/admin/SearchInterestPanel";
+import { interestForProduct, summariseInterest, type SearchInterest } from "@/lib/discovery/search-interest";
 
 export type RankingMarketFilter = "all" | "GB" | "NG";
 export type RankingSort = "rank" | "margin";
@@ -29,6 +31,19 @@ function marginCell(item: RankedItem) {
       <span className="block text-xs text-[#52635b]">
         Cost {symbol}{estimate.supplierCost.toFixed(2)}, planned price {symbol}{estimate.plannedPrice.toFixed(2)}
       </span>
+    </>
+  );
+}
+
+function interestCell(item: RankedItem, saved: SearchInterest[]) {
+  const match = interestForProduct(item.title, saved);
+  if (!match) return <span className="text-[#52635b]">Not added</span>;
+  const summary = summariseInterest(match.points);
+  const change = summary.changePercent === null ? "" : ` (${summary.changePercent > 0 ? "+" : ""}${Math.round(summary.changePercent)}% vs the 4 weeks before)`;
+  return (
+    <>
+      <span className="block font-semibold">{DIRECTION_TEXT[summary.direction]}{change}</span>
+      <span className="block text-xs text-[#52635b]">Searches for "{match.term}", not sales</span>
     </>
   );
 }
@@ -178,6 +193,7 @@ export default function DiscoveryRankingView({
   loading = false,
   error = "",
   settingsPanel,
+  searchInterest = [],
   sort = "rank",
   onSortChange,
 }: {
@@ -188,10 +204,14 @@ export default function DiscoveryRankingView({
   error?: string;
   /** Optional cost settings form, shown above the ranked list. */
   settingsPanel?: ReactNode;
+  /** Saved Google Trends files; matched to products by word. Not a sales figure. */
+  searchInterest?: SearchInterest[];
   sort?: RankingSort;
   onSortChange?: (sort: RankingSort) => void;
 }) {
-  const items = sortRankedItems(data?.items ?? [], sort);
+  const [search, setSearch] = useState("");
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const items = sortRankedItems(data?.items ?? [], sort).filter((item) => words.every((word) => item.title.toLowerCase().includes(word)));
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading
@@ -228,6 +248,10 @@ export default function DiscoveryRankingView({
               </p>
             </div>
             <div className="flex flex-wrap gap-4">
+            <div>
+              <label htmlFor="ranking-search" className="block text-xs font-medium text-[#52635b]">Search</label>
+              <input id="ranking-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product name" className="mt-1 min-h-11 rounded-xl border border-gray-300 bg-white px-3 text-base sm:text-sm" />
+            </div>
             <div>
               <label htmlFor="ranking-sort" className="block text-xs font-medium text-[#52635b]">
                 Order by
@@ -294,6 +318,7 @@ export default function DiscoveryRankingView({
                     <th scope="col" className="py-2 pr-3">Estimated margin (best case)</th>
                     <th scope="col" className="py-2 pr-3">Score (0–100)</th>
                     <th scope="col" className="py-2 pr-3">Confidence</th>
+                    <th scope="col" className="py-2 pr-3">Search interest</th>
                     <th scope="col" className="py-2 pr-3">Demand</th>
                     <th scope="col" className="py-2 pr-3">Duplicates</th>
                     <th scope="col" className="py-2">Human review</th>
@@ -319,6 +344,7 @@ export default function DiscoveryRankingView({
                         )}
                       </td>
                       <td className="py-3 pr-3"><ConfidenceBadge level={item.confidence} /></td>
+                      <td className="py-3 pr-3">{interestCell(item, searchInterest)}</td>
                       <td className="py-3 pr-3">{demandCell(item)}</td>
                       <td className="py-3 pr-3">
                         {duplicateCell(item).map((line) => (
@@ -338,7 +364,7 @@ export default function DiscoveryRankingView({
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={9} className="pb-3">
+                      <td colSpan={10} className="pb-3">
                         <WhyThisScore item={item} />
                       </td>
                     </tr>
