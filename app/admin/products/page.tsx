@@ -68,6 +68,7 @@ export default function AdminProductsPage() {
   const [category, setCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [imageWarning, setImageWarning] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
@@ -161,9 +162,24 @@ export default function AdminProductsPage() {
         );
       }
 
+      const wantedImage = form.image.trim();
+      const savedId = editing ? editing.id : null;
       closeForm();
       setLoading(true);
       await loadCatalogue();
+      setImageWarning("");
+      if (savedId && wantedImage) {
+        try {
+          const check = await fetch("/api/admin/products", { credentials: "include", cache: "no-store" });
+          const body = await check.json();
+          const saved = (body?.products as Product[] | undefined)?.find((item) => item.id === savedId);
+          if (saved && saved.image !== wantedImage) {
+            setImageWarning("The product was saved, but the catalogue did not keep this image link. The catalogue service may only accept photos uploaded in Product images. Upload the photo there and paste its link instead.");
+          }
+        } catch {
+          /* the check is only a courtesy */
+        }
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -282,29 +298,27 @@ export default function AdminProductsPage() {
                   />
                 </span>
               </label>
-              <div className="grid gap-2">
-                <input
-                  value={form.image}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, image: event.target.value }))
-                  }
-                  placeholder="Image URL"
-                  className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
-                />
-                {/^https:\/\//i.test(form.image.trim()) && (
-                  <div className="flex items-center gap-3 text-xs text-[#52635b]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      key={form.image.trim()}
-                      src={form.image.trim()}
-                      alt="Preview of the image link"
-                      className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
-                      onError={(event) => { event.currentTarget.style.display = "none"; }}
-                    />
-                    <span>Preview. Click Save at the bottom to keep it.</span>
-                  </div>
-                )}
-              </div>
+              <input
+                value={form.image}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, image: event.target.value }))
+                }
+                placeholder="Image URL"
+                className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
+              />
+              {/^https:\/\//i.test(form.image.trim()) && (
+                <div className="flex items-center gap-3 text-xs text-[#52635b] md:col-span-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    key={form.image.trim()}
+                    src={form.image.trim()}
+                    alt="Preview of the image link"
+                    className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
+                    onError={(event) => { event.currentTarget.style.display = "none"; }}
+                  />
+                  <span>Preview. Click Save at the bottom to keep it.</span>
+                </div>
+              )}
               <div className="md:col-span-2">
                 <SupplierPhotoPanel
                   productName={editing ? editing.name : form.name}
@@ -422,6 +436,10 @@ export default function AdminProductsPage() {
           <div className="py-16 text-center text-sm text-gray-400">
             Loading catalogue...
           </div>
+        )}
+
+        {imageWarning && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800" role="alert">{imageWarning}</div>
         )}
 
         {error && (
