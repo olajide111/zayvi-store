@@ -56,6 +56,9 @@ Marketplace data and supplier data have terms. Before storing or reusing any of 
 
 The tick-box "Only products CJ holds in stock in the UK" was **removed on 4 Dec 2026**. The **Check the in-stock filter** button tried seven ways of asking (`countryCode`, `isWarehouse`, `verifiedWarehouse`, a minimum stock) with "bottle" and six other common words. Every UK variant returned 0 products, while no filter returned 76 and the US control returned 9. CJ lists a GB warehouse for the account but its search does not return products for it. The page now says results may ship from China; check delivery time on CJ before approving. The check button stays in case CJ changes this. Ask CJ support whether UK-warehouse products can be listed through the API.
 
+## "Listed by sellers" (popularity hint, not sales)
+CJ's search returns `listedNum`: how many times sellers have listed a product on CJ. The preview now shows it as **Listed by sellers**, and a tick-box **Show the products other sellers list most first** asks CJ to sort that way (`orderBy=1`). A high number means many sellers already chose it; it does **not** say how many were sold, and CJ gives no sales figure through this search. It is shown in the preview only: it is not added to the record sent to the review queue (the backend record has no field for it) and it does not feed the ranking score, which only accepts real sales rank or stated weekly units. Feeding it into the score would need a backend field and a clearly labelled "listing count" factor; ask Ola before building that.
+
 ## Not built yet
 - Demand data (eBay, Amazon, Google trends or own sales per product) so scores can be complete.
 - Per-market cost settings (shipping, payment fee rate, saved exchange rate) feeding the ranking margin.

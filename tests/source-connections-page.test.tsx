@@ -91,4 +91,5 @@ test('the warehouse check route needs an admin login and a key, and reads only',
   assert.ok(source.indexOf('hasAdminSession') < source.indexOf('process.env.ZAYVI_CJ_API_KEY'));
   assert.doesNotMatch(source, /supplier-feed|callZayviAwsApi|approve|publish/i);
   assert.match(renderToStaticMarkup(<SourceConnectionsPage />), /Check the in-stock filter/);
+  assert.match(renderToStaticMarkup(<SourceConnectionsPage />), /Show the products other sellers list most first/);
 });

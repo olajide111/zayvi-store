@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import { CjError, cjProductToFeedItem, searchCjProducts, type FeedItem, type FetchLike } from "@/lib/discovery/live/cj";
+import { CjError, cjListedCount, cjProductToFeedItem, searchCjProducts, type FeedItem, type FetchLike } from "@/lib/discovery/live/cj";
 import { parseCjRequest } from "@/lib/discovery/live/cj-request";
 
 export const runtime = "nodejs";
@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
         size: input.size,
         countryCode: input.stockedInMarket ? input.market : undefined,
         trendingOnly: input.trendingOnly,
+        mostListedFirst: input.mostListedFirst,
       },
       fetch as unknown as FetchLike,
     );
@@ -63,6 +64,10 @@ export async function POST(request: NextRequest) {
   }
 
   const rateNote = `1 USD = ${input.usdRate} ${currency}, typed by an admin on ${new Date().toISOString().slice(0, 10)}`;
+  const listedById = new Map<string, number | null>();
+  for (const product of result.products) {
+    if (typeof product.id === "string" || typeof product.id === "number") listedById.set(String(product.id).trim(), cjListedCount(product));
+  }
   const items: FeedItem[] = [];
   const skipped: Array<{ name: string; problems: string[] }> = [];
   for (const product of result.products) {
@@ -89,6 +94,7 @@ export async function POST(request: NextRequest) {
         stockStatus: item.stockStatus,
         externalStockQuantity: item.externalStockQuantity,
         leadTimeDays: item.leadTimeDays,
+        listedCount: listedById.get(item.externalProductId) ?? null,
       })),
       skipped,
     });

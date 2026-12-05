@@ -9,6 +9,7 @@ export type CjRequest = {
   usdRate: number;
   supplierId: string | null;
   trendingOnly: boolean;
+  mostListedFirst: boolean;
   stockedInMarket: boolean;
 };
 
@@ -64,6 +65,7 @@ export function parseCjRequest(body: unknown): CjRequestResult {
       usdRate,
       supplierId,
       trendingOnly: input.trendingOnly === true,
+      mostListedFirst: input.mostListedFirst === true,
       stockedInMarket: input.stockedInMarket === true,
     },
   };
