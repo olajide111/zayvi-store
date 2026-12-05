@@ -226,7 +226,11 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           )}
 
           <div style={{ marginTop: 20, fontSize: 13, color: "#888" }}>
-            Availability status: {product.availabilityStatus.replaceAll("_", " ")}.
+            {product.availabilityStatus === "available" ? (
+              <span style={{ display: "inline-block", background: "#dcfce7", color: "#166534", borderRadius: 999, padding: "4px 12px", fontWeight: 700 }}>In stock</span>
+            ) : (
+              <>Availability: {product.availabilityStatus.replaceAll("_", " ")}.</>
+            )}
           </div>
         </div>
       </div>
