@@ -13,3 +13,30 @@ export function supplierPhotoFor(productName: string, candidates: unknown): stri
   }
   return null;
 }
+
+export type PhotoSource = "none" | "supplier" | "own" | "other";
+export const PHOTO_SOURCE_LABEL: Record<PhotoSource, string> = {
+  none: "No photo",
+  supplier: "Supplier photo",
+  own: "Own photo",
+  other: "Other link",
+};
+
+/**
+ * Works out where a product photo came from, with nothing stored. An exact match to the approved
+ * supplier photo (or a known supplier image host) is "supplier"; a Zayvi upload (products/<file>) is "own".
+ */
+export function photoSource(imageUrl: string | null | undefined, supplierUrl?: string | null): PhotoSource {
+  const url = (imageUrl || "").trim();
+  if (!url) return "none";
+  if (supplierUrl && url === supplierUrl) return "supplier";
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "other";
+  }
+  if (/(cjdropshipping|cjdrop|aliyuncs|alicdn)\./i.test(parsed.hostname)) return "supplier";
+  if (/^\/products\/[^/]+\.(jpe?g|png|webp|avif)$/i.test(parsed.pathname)) return "own";
+  return "other";
+}

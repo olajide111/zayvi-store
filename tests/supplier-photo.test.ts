@@ -36,3 +36,14 @@ test('one-click approve sends the saved note as the image evidence, and stays hi
   assert.match(page, /approve\(candidate, permissionNote\)/);
   assert.match(page, /Approve with supplier photo/);
 });
+
+import {photoSource} from '../lib/discovery/supplier-photo';
+test('photo source is worked out from the link, with nothing stored', () => {
+  const cj = 'https://cc-west-usa.oss-accelerate.aliyuncs.com/a.jpg';
+  assert.equal(photoSource('', cj), 'none');
+  assert.equal(photoSource(cj, cj), 'supplier');
+  assert.equal(photoSource('https://cdn.example.com/x.jpg', 'https://cdn.example.com/x.jpg'), 'supplier');
+  assert.equal(photoSource('https://d123.cloudfront.net/products/0b1c-22.webp'), 'own');
+  assert.equal(photoSource('https://example.com/pic.jpg'), 'other');
+  assert.equal(photoSource('not a url'), 'other');
+});
