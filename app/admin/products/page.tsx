@@ -232,6 +232,7 @@ export default function AdminProductsPage() {
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Catalogue" title="Products & catalogue" description="Manage products, prices and publication status.">
         <Link href="/admin/product-images" prefetch={false} className={adminAction}>Product images</Link>
+              <a href="/api/admin/product-feed?market=GB" download className={adminAction}>Download product feed (UK)</a>
         <button type="button" onClick={formOpen ? closeForm : openCreate} className={adminPrimaryAction}>
           {formOpen ? "Close form" : "Add product"}
         </button>
