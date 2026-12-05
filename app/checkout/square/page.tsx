@@ -1,6 +1,7 @@
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { cookies, headers } from "next/headers";
-import Link from "next/link";
+import CheckoutResultShell from "@/components/CheckoutResultShell";
+import ClearBasketOnPaid from "@/components/ClearBasketOnPaid";
 import { squareCheckoutCookie, verifySquareCheckout } from "@/lib/merchant-square-preview";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 
@@ -36,11 +37,10 @@ export default async function SquareCheckoutResult({ searchParams }: {
       }).catch(() => "provider_error")
     : "unavailable";
   return (
-    <main className="mx-auto max-w-xl px-6 py-12">
-      <h1 className="text-3xl font-semibold">UK test checkout</h1>
-      <p role="status" className="mt-4">{resultText[result] ?? "Zayvi could not verify this Square test payment."}</p>
-      <p className="mt-3">Preview only. No real money moves and nothing will be shipped.</p>
-      <Link className="mt-6 inline-block underline" href="/?market=GB">Continue shopping</Link>
-    </main>
+    <CheckoutResultShell market="GB" heading="UK test checkout" paid={result === "paid"}>
+      <ClearBasketOnPaid market="GB" paid={result === "paid"} />
+      <p role="status" className="font-semibold text-[#111]">{resultText[result] ?? "Zayvi could not verify this Square test payment."}</p>
+      <p>Preview only. No real money moves and nothing will be shipped.</p>
+    </CheckoutResultShell>
   );
 }
