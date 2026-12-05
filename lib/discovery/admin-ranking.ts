@@ -21,6 +21,7 @@ import {
   type AdminFeedBatch,
   type AdminSupplier,
 } from "./from-admin-candidates";
+import { calculateMarketEconomics } from "../commerce-intelligence";
 import { lowestUnitCost, marketContextFromSettings, type CostSettings } from "./cost-settings";
 import { rankCandidates } from "./ranking";
 import { DISCOVERY_SCORING_VERSION, scoreCandidate } from "./scoring";
@@ -73,6 +74,15 @@ export type DuplicateGroup = {
   possibleDuplicates: Array<{ otherCandidateId: string; otherTitle: string; similarity: number; note: string }>;
 };
 
+/** Best-case margin from the owner's cost settings. Not a forecast of sales. */
+export type MarginEstimate = {
+  currency: string;
+  supplierCost: number;
+  plannedPrice: number;
+  profitPerSale: number;
+  marginPercent: number;
+};
+
 export type RankedItem = {
   rank: number;
   market: DiscoveryMarket;
@@ -88,6 +98,8 @@ export type RankedItem = {
   /** False when no demand signal (sales rank or stated units) exists. Never estimated. */
   demandDataAvailable: boolean;
   explanation: string[];
+  /** Null when no cost settings are saved for the market or the supplier cost is unknown. */
+  marginEstimate: MarginEstimate | null;
   duplicateGroup: DuplicateGroup;
   /** Admin candidate ids still pending review in this group. */
   pendingAdminCandidateIds: string[];
@@ -123,6 +135,22 @@ export type AdminRankingInput = {
   /** Owner cost settings. Without them the margin factor stays "not scored". */
   costSettings?: CostSettings;
 };
+
+function marginEstimateFor(context: ReturnType<typeof marketContextFromSettings>): MarginEstimate | null {
+  if (!context?.economics) return null;
+  try {
+    const result = calculateMarketEconomics(context.economics.currency as "GBP" | "NGN", context.economics.inputs);
+    return {
+      currency: result.currency,
+      supplierCost: context.economics.inputs.supplierUnitCost,
+      plannedPrice: result.customerPrice,
+      profitPerSale: result.contribution,
+      marginPercent: result.contributionMarginPercent,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /** Pure: builds the ranking from already-fetched admin records. */
 export function buildAdminDiscoveryRanking(input: AdminRankingInput): AdminRankingResponse {
@@ -167,6 +195,13 @@ export function buildAdminDiscoveryRanking(input: AdminRankingInput): AdminRanki
     }
   }
 
+  const contextFor = (entry: (typeof entries)[number], market: DiscoveryMarket) =>
+    marketContextFromSettings(
+      input.costSettings?.[market],
+      market,
+      lowestUnitCost(entry.candidate.observations.filter((item) => item.market === market).map((item) => ({ unitCost: item.offer?.unitCost }))),
+    );
+
   const items: RankedItem[] = [];
   for (const market of markets) {
     const inMarket = entries.filter((entry) => entry.market === market);
@@ -177,11 +212,7 @@ export function buildAdminDiscoveryRanking(input: AdminRankingInput): AdminRanki
         market,
         now: input.now,
         supplierEvidence,
-        context: marketContextFromSettings(
-          input.costSettings?.[market],
-          market,
-          lowestUnitCost(entry.candidate.observations.filter((item) => item.market === market).map((item) => ({ unitCost: item.offer?.unitCost }))),
-        ),
+        context: contextFor(entry, market),
       }),
     }));
     const ranked = rankCandidates(scored.map(({ entry, score }) => ({ candidate: entry.candidate, score })));
@@ -210,6 +241,7 @@ export function buildAdminDiscoveryRanking(input: AdminRankingInput): AdminRanki
         missingData: row.missingData,
         demandDataAvailable: factors.some((factor) => factor.factor === "demand" && factor.score !== null),
         explanation: row.explanation,
+        marginEstimate: marginEstimateFor(contextFor(entry, market)),
         duplicateGroup: entry.group,
         pendingAdminCandidateIds: entry.pending,
         reviewHref: EXISTING_REVIEW_HREF,

@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
 import CostSettingsPanel from '../components/admin/CostSettingsPanel';
-import DiscoveryRankingView from '../components/admin/DiscoveryRankingView';
+import DiscoveryRankingView, {sortRankedItems} from '../components/admin/DiscoveryRankingView';
 import DiscoveryRankingPage from '../app/admin/discovery/ranking/page';
 import ProductDiscoveryPage from '../app/admin/discovery/page';
 import {NextRequest} from 'next/server';
@@ -118,4 +118,23 @@ test('cost settings panel renders both markets with labelled fields and says whe
   for (const id of ['cost-GB-priceMultiplier', 'cost-NG-paymentFeePercent', 'cost-GB-usdRate']) assert.ok(html.includes(`for="${id}"`) && html.includes(`id="${id}"`), id);
   assert.match(html, /stay in this browser; nothing is saved on the server/);
   assert.match(html, /VAT, customs duty, marketing and returns are not included/);
+});
+
+test('margin column shows profit per sale, flags losses, and sorts highest margin first with unknowns last', () => {
+  const base = data();
+  const make = (id: string, percent: number | null, profit = 1) => ({
+    ...base.items[0],
+    candidateId: id,
+    title: `Item ${id}`,
+    marginEstimate: percent === null ? null : {currency: 'GBP', supplierCost: 2, plannedPrice: 5, profitPerSale: profit, marginPercent: percent},
+  });
+  const items = [make('a', 10), make('b', null), make('c', 40, 2.5), make('d', -5, -0.4)];
+  assert.deepEqual(sortRankedItems(items, 'margin').map((item) => item.candidateId), ['c', 'a', 'd', 'b']);
+  assert.deepEqual(sortRankedItems(items, 'rank').map((item) => item.candidateId), ['a', 'b', 'c', 'd'], 'default keeps the engine order');
+  const html = renderToStaticMarkup(<DiscoveryRankingView data={{...base, items}} market="all" sort="margin" />);
+  assert.match(html, /<th scope="col"[^>]*>Estimated margin \(best case\)<\/th>/);
+  assert.match(html, /£2\.50 per sale \(40%\)/);
+  assert.match(html, /-£0\.40 per sale \(-5%\)[^<]*loses money/);
+  assert.match(html, /Not calculated\. Save cost settings for this market\./);
+  assert.match(html, /<label for="ranking-sort"/);
 });

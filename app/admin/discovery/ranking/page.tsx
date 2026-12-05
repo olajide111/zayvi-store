@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import CostSettingsPanel from "@/components/admin/CostSettingsPanel";
-import DiscoveryRankingView, { type RankingMarketFilter } from "@/components/admin/DiscoveryRankingView";
+import DiscoveryRankingView, { type RankingMarketFilter, type RankingSort } from "@/components/admin/DiscoveryRankingView";
 import type { CostSettings } from "@/lib/discovery/cost-settings";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { AdminRankingResponse } from "@/lib/discovery/admin-ranking";
@@ -14,6 +14,7 @@ export default function DiscoveryRankingPage() {
   const [data, setData] = useState<AdminRankingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [sort, setSort] = useState<RankingSort>("rank");
   const [settings, setSettings] = useState<CostSettings | null>(null);
 
   // Saved settings live in this browser; read them once before the first ranking request.
@@ -61,6 +62,8 @@ export default function DiscoveryRankingPage() {
       market={market}
       loading={loading}
       error={error}
+      sort={sort}
+      onSortChange={setSort}
       settingsPanel={settings ? <CostSettingsPanel saved={settings} onSave={(next) => { setLoading(true); setSettings(next); }} /> : null}
       onMarketChange={(next) => {
         setLoading(true);

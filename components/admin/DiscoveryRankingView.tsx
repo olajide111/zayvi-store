@@ -5,6 +5,33 @@ import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeadi
 import type { AdminRankingResponse, RankedItem } from "@/lib/discovery/admin-ranking";
 
 export type RankingMarketFilter = "all" | "GB" | "NG";
+export type RankingSort = "rank" | "margin";
+
+const CURRENCY_SYMBOL: Record<string, string> = { GBP: "£", NGN: "₦" };
+
+/** Highest estimated margin first; products with no estimate go last. Ties keep the engine order. */
+export function sortRankedItems(items: RankedItem[], sort: RankingSort): RankedItem[] {
+  if (sort !== "margin") return items;
+  return [...items].sort((a, b) => (b.marginEstimate?.marginPercent ?? -Infinity) - (a.marginEstimate?.marginPercent ?? -Infinity));
+}
+
+function marginCell(item: RankedItem) {
+  const estimate = item.marginEstimate;
+  if (!estimate) return <span className="text-[#52635b]">Not calculated. Save cost settings for this market.</span>;
+  const symbol = CURRENCY_SYMBOL[estimate.currency] ?? "";
+  const loses = estimate.profitPerSale <= 0;
+  return (
+    <>
+      <span className={`block font-semibold ${loses ? "text-red-800" : ""}`}>
+        {estimate.profitPerSale < 0 ? "-" : ""}{symbol}{Math.abs(estimate.profitPerSale).toFixed(2)} per sale ({estimate.marginPercent}%)
+        {loses ? " — loses money" : ""}
+      </span>
+      <span className="block text-xs text-[#52635b]">
+        Cost {symbol}{estimate.supplierCost.toFixed(2)}, planned price {symbol}{estimate.plannedPrice.toFixed(2)}
+      </span>
+    </>
+  );
+}
 
 export const RANKING_PAGE_DISCLAIMER =
   "Scores are decision support only, based on the supplier data entered. They do not predict sales unless demand data is supplied.";
@@ -151,6 +178,8 @@ export default function DiscoveryRankingView({
   loading = false,
   error = "",
   settingsPanel,
+  sort = "rank",
+  onSortChange,
 }: {
   data: AdminRankingResponse | null;
   market: RankingMarketFilter;
@@ -159,8 +188,10 @@ export default function DiscoveryRankingView({
   error?: string;
   /** Optional cost settings form, shown above the ranked list. */
   settingsPanel?: ReactNode;
+  sort?: RankingSort;
+  onSortChange?: (sort: RankingSort) => void;
 }) {
-  const items = data?.items ?? [];
+  const items = sortRankedItems(data?.items ?? [], sort);
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading
@@ -196,6 +227,21 @@ export default function DiscoveryRankingView({
                 {loading ? "Loading ranking…" : `${items.length} product(s) awaiting review in this view`}
               </p>
             </div>
+            <div className="flex flex-wrap gap-4">
+            <div>
+              <label htmlFor="ranking-sort" className="block text-xs font-medium text-[#52635b]">
+                Order by
+              </label>
+              <select
+                id="ranking-sort"
+                value={sort}
+                onChange={(event) => onSortChange?.(event.target.value as RankingSort)}
+                className={`mt-1 min-h-11 rounded-xl border border-gray-300 bg-white px-3 text-sm ${focusRing}`}
+              >
+                <option value="rank">Engine rank (needs demand data)</option>
+                <option value="margin">Estimated margin, highest first</option>
+              </select>
+            </div>
             <div>
               <label htmlFor="ranking-market" className="block text-xs font-medium text-[#52635b]">
                 Market
@@ -210,6 +256,7 @@ export default function DiscoveryRankingView({
                 <option value="GB">United Kingdom (GB)</option>
                 <option value="NG">Nigeria (NG)</option>
               </select>
+            </div>
             </div>
           </div>
 
@@ -235,7 +282,7 @@ export default function DiscoveryRankingView({
 
           {items.length > 0 && (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[980px] border-collapse text-left text-sm">
                 <caption className="sr-only">
                   Discovery candidates ranked for human review. Scores are decision support only.
                 </caption>
@@ -244,6 +291,7 @@ export default function DiscoveryRankingView({
                     <th scope="col" className="py-2 pr-3">Rank</th>
                     <th scope="col" className="py-2 pr-3">Product</th>
                     <th scope="col" className="py-2 pr-3">Market</th>
+                    <th scope="col" className="py-2 pr-3">Estimated margin (best case)</th>
                     <th scope="col" className="py-2 pr-3">Score (0–100)</th>
                     <th scope="col" className="py-2 pr-3">Confidence</th>
                     <th scope="col" className="py-2 pr-3">Demand</th>
@@ -262,6 +310,7 @@ export default function DiscoveryRankingView({
                         </span>
                       </th>
                       <td className="py-3 pr-3">{MARKET_NAMES[item.market] ?? item.market} ({item.market})</td>
+                      <td className="py-3 pr-3">{marginCell(item)}</td>
                       <td className="py-3 pr-3">
                         {item.score === null ? (
                           <span className="font-medium">No overall score</span>
@@ -289,7 +338,7 @@ export default function DiscoveryRankingView({
                       </td>
                     </tr>
                     <tr>
-                      <td colSpan={8} className="pb-3">
+                      <td colSpan={9} className="pb-3">
                         <WhyThisScore item={item} />
                       </td>
                     </tr>

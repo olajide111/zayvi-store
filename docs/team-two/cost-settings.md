@@ -13,6 +13,9 @@ Until now every product on the Discovery ranking page showed "margin not scored"
 
 Press **Save and recalculate**. The ranking is recalculated and each product with a supplier cost gets a margin score.
 
+## Estimated margin column (added 5 Dec 2026)
+The ranking table has an **Estimated margin (best case)** column: profit per sale in pounds or naira and the percentage, with the supplier cost and planned price underneath. A product that would lose money is shown in red with "loses money". **Order by → Estimated margin, highest first** sorts the list on it (products with no estimate go last). It works even while the overall score is withheld for lack of demand data. "Engine rank" stays the default.
+
 ## What it does not include
 VAT, customs duty, import tax, marketing and returns are **not** in the margin, so it is a best case. The owner decides VAT and duty treatment; add them here once decided.
 

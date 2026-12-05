@@ -54,3 +54,18 @@ test('same input gives the same ranking, and settings change only the margin', (
   const run = () => buildAdminDiscoveryRanking({candidates: fixture.candidates, batches: fixture.batches, suppliers: fixture.suppliers, now: NOW, costSettings: settings});
   assert.deepEqual(run(), run());
 });
+
+test('each ranked item carries a margin estimate that matches the settings, and none without them', () => {
+  const none = buildAdminDiscoveryRanking({candidates: fixture.candidates, batches: fixture.batches, suppliers: fixture.suppliers, now: NOW});
+  assert.ok(none.items.every((item) => item.marginEstimate === null));
+  const withSettings = buildAdminDiscoveryRanking({candidates: fixture.candidates, batches: fixture.batches, suppliers: fixture.suppliers, now: NOW, costSettings: settings});
+  const estimates = withSettings.items.map((item) => item.marginEstimate).filter((estimate) => estimate !== null);
+  assert.ok(estimates.length > 0);
+  for (const estimate of estimates) {
+    assert.equal(estimate.currency, 'GBP');
+    assert.equal(estimate.plannedPrice, Math.round(estimate.supplierCost * gb.priceMultiplier * 100) / 100);
+    const expected = estimate.plannedPrice - estimate.supplierCost - gb.shippingPerOrder - gb.fulfilmentPerOrder - (estimate.plannedPrice * gb.paymentFeePercent) / 100 - gb.paymentFixedFee;
+    assert.ok(Math.abs(estimate.profitPerSale - expected) < 0.011, `profit ${estimate.profitPerSale} vs ${expected}`);
+  }
+  assert.ok(withSettings.items.filter((item) => item.market === 'NG').every((item) => item.marginEstimate === null));
+});
