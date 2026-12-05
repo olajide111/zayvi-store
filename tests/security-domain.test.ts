@@ -339,3 +339,34 @@ test("vendor session accepts valid signed state and rejects tampering and expiry
     }
   }
 });
+
+// Group audit, 5 Dec 2026: the admin sign-in limits wrong passwords per address.
+import { LoginThrottle, clientKey } from "../lib/login-throttle";
+
+test("admin sign-in: five wrong passwords lock the address for the window", () => {
+  let now = 1_000_000;
+  const t = new LoginThrottle(5, 60_000, () => now);
+  for (let i = 0; i < 4; i++) t.fail("1.2.3.4");
+  assert.equal(t.retryAfterMs("1.2.3.4"), 0, "four wrong tries: may still try");
+  t.fail("1.2.3.4");
+  assert.equal(t.retryAfterMs("1.2.3.4"), 60_000, "the fifth locks it");
+  assert.equal(t.retryAfterMs("5.6.7.8"), 0, "another address is not affected");
+  now += 60_001;
+  assert.equal(t.retryAfterMs("1.2.3.4"), 0, "free again after the window");
+});
+
+test("admin sign-in: a right password clears the count; old failures expire", () => {
+  let now = 0;
+  const t = new LoginThrottle(3, 1_000, () => now);
+  t.fail("a"); t.fail("a"); t.succeed("a"); t.fail("a"); t.fail("a");
+  assert.equal(t.retryAfterMs("a"), 0, "the count started again after the right password");
+  now += 1_001; t.fail("a");
+  assert.equal(t.retryAfterMs("a"), 0, "failures older than the window don't count");
+});
+
+test("admin sign-in: the address is the first x-forwarded-for entry", () => {
+  const h = (m: Record<string, string>) => ({ get: (n: string) => m[n] ?? null });
+  assert.equal(clientKey(h({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" })), "9.9.9.9");
+  assert.equal(clientKey(h({ "x-real-ip": "8.8.8.8" })), "8.8.8.8");
+  assert.equal(clientKey(h({})), "unknown");
+});
