@@ -282,14 +282,29 @@ export default function AdminProductsPage() {
                   />
                 </span>
               </label>
-              <input
-                value={form.image}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, image: event.target.value }))
-                }
-                placeholder="Image URL"
-                className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
-              />
+              <div className="grid gap-2">
+                <input
+                  value={form.image}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, image: event.target.value }))
+                  }
+                  placeholder="Image URL"
+                  className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
+                />
+                {/^https:\/\//i.test(form.image.trim()) && (
+                  <div className="flex items-center gap-3 text-xs text-[#52635b]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      key={form.image.trim()}
+                      src={form.image.trim()}
+                      alt="Preview of the image link"
+                      className="h-16 w-16 rounded-lg border border-gray-200 object-cover"
+                      onError={(event) => { event.currentTarget.style.display = "none"; }}
+                    />
+                    <span>Preview. Click Save at the bottom to keep it.</span>
+                  </div>
+                )}
+              </div>
               <div className="md:col-span-2">
                 <SupplierPhotoPanel
                   productName={editing ? editing.name : form.name}
