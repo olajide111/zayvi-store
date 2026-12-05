@@ -16,6 +16,9 @@ Press **Save and recalculate**. The ranking is recalculated and each product wit
 ## Estimated margin column (added 5 Dec 2026)
 The ranking table has an **Estimated margin (best case)** column: profit per sale in pounds or naira and the percentage, with the supplier cost and planned price underneath. A product that would lose money is shown in red with "loses money". **Order by → Estimated margin, highest first** sorts the list on it (products with no estimate go last). It works even while the overall score is withheld for lack of demand data. "Engine rank" stays the default.
 
+## Approve pop-up shows what you keep (added 5 Dec 2026)
+When you approve a product on the Product Discovery page, the pop-up now lists the price you charge, supplier cost, shipping, packing and payment fee, and **what you keep per sale (£ and %)**. It uses the Cost settings saved in this browser for that product's market. You can start from any of three boxes and the other two follow: **customer price**, **profit I want to keep per sale**, or **margin I want**. A price that loses money is flagged in red, and the lowest price that does not lose money is shown. The starting price is your planned multiple of the supplier cost. Without saved settings the pop-up is the plain price box and says where to save them. Approving still only adds the product to the catalogue in pending review.
+
 ## What it does not include
 VAT, customs duty, import tax, marketing and returns are **not** in the margin, so it is a best case. The owner decides VAT and duty treatment; add them here once decided.
 

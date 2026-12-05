@@ -43,6 +43,13 @@ export type FormRequest = {
   submitLabel?: string;
   cancelLabel?: string;
   tone?: "default" | "danger";
+  /**
+   * Called when the person edits a field. Return values for OTHER fields to keep them in step
+   * (for example price, profit and margin). Return null to change nothing.
+   */
+  derive?: (changed: string, values: Record<string, string>) => Record<string, string> | null;
+  /** Live content shown under the fields, re-rendered as the values change. */
+  summary?: (values: Record<string, string>) => ReactNode;
 };
 
 export type ConfirmRequest = {
@@ -128,7 +135,11 @@ function DialogBody({ pending, close, baseId }: { pending: Pending; close: (valu
           className: fieldClass,
           onChange: (event: { target: { value: string } }) => {
             const next = event.target.value;
-            setValues((current) => ({ ...current, [field.name]: next }));
+            setValues((current) => {
+              const merged = { ...current, [field.name]: next };
+              const extra = request.derive?.(field.name, merged);
+              return extra ? { ...merged, ...extra, [field.name]: next } : merged;
+            });
           },
         };
         return (
@@ -165,6 +176,7 @@ function DialogBody({ pending, close, baseId }: { pending: Pending; close: (valu
           </div>
         );
       })}
+      {request.summary ? request.summary(values) : null}
       <div className="mt-6 flex flex-wrap gap-2 sm:justify-end">
         <button ref={cancel} type="button" className={cancelButton} onClick={() => close(null)}>
           {request.cancelLabel ?? "Cancel"}

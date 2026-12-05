@@ -1,0 +1,89 @@
+/**
+ * Price and profit arithmetic for the approve step. Pure, so it can be tested.
+ *
+ * What the owner keeps from one sale at a given price:
+ *   profit = price - supplier cost - shipping - packing - payment fee
+ *   payment fee = price x fee% + flat fee
+ * VAT, customs duty, import tax, marketing and returns are NOT included, so this is a
+ * best case. The three questions it answers, any of which the owner can start from:
+ *   "I charge X: what do I keep?"  "I want to keep Y: what do I charge?"  "I want Z%: what do I charge?"
+ */
+import type { MarketCostSettings } from "./cost-settings";
+
+export type PricingInputs = {
+  cost: number;
+  shipping: number;
+  packing: number;
+  feePercent: number;
+  fixedFee: number;
+  /** Decimal places a price is rounded to: 2 for pounds, 0 for naira. */
+  decimals: number;
+};
+
+export type PriceBreakdown = {
+  price: number;
+  cost: number;
+  shipping: number;
+  packing: number;
+  paymentFee: number;
+  profit: number;
+  /** Profit as a percentage of the price. */
+  marginPercent: number;
+  /** Lowest price that does not lose money, or null when fees alone eat the whole price. */
+  breakEven: number | null;
+};
+
+export function pricingInputsFor(settings: MarketCostSettings, cost: number, currency: string): PricingInputs {
+  return {
+    cost,
+    shipping: settings.shippingPerOrder,
+    packing: settings.fulfilmentPerOrder,
+    feePercent: settings.paymentFeePercent,
+    fixedFee: settings.paymentFixedFee,
+    decimals: currency === "NGN" ? 0 : 2,
+  };
+}
+
+const roundTo = (value: number, decimals: number) => {
+  const factor = 10 ** decimals;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+};
+/** Rounds UP, so a target profit or margin is met rather than missed by a fraction of a penny. */
+const ceilTo = (value: number, decimals: number) => {
+  const factor = 10 ** decimals;
+  return Math.ceil(value * factor - 1e-9) / factor;
+};
+
+function fixedCosts(inputs: PricingInputs) {
+  return inputs.cost + inputs.shipping + inputs.packing + inputs.fixedFee;
+}
+
+export function priceBreakdown(inputs: PricingInputs, price: number): PriceBreakdown {
+  const paymentFee = (price * inputs.feePercent) / 100 + inputs.fixedFee;
+  const profit = price - inputs.cost - inputs.shipping - inputs.packing - paymentFee;
+  const keep = 1 - inputs.feePercent / 100;
+  return {
+    price: roundTo(price, 2),
+    cost: roundTo(inputs.cost, 2),
+    shipping: roundTo(inputs.shipping, 2),
+    packing: roundTo(inputs.packing, 2),
+    paymentFee: roundTo(paymentFee, 2),
+    profit: roundTo(profit, 2),
+    marginPercent: price > 0 ? roundTo((profit / price) * 100, 1) : 0,
+    breakEven: keep > 0 ? ceilTo(fixedCosts(inputs) / keep, inputs.decimals) : null,
+  };
+}
+
+/** The price that leaves exactly this profit per sale (rounded up). Null if it cannot be reached. */
+export function priceForProfit(inputs: PricingInputs, profit: number): number | null {
+  const keep = 1 - inputs.feePercent / 100;
+  if (!Number.isFinite(profit) || keep <= 0) return null;
+  return ceilTo((profit + fixedCosts(inputs)) / keep, inputs.decimals);
+}
+
+/** The price that gives this margin (profit as % of price), rounded up. Null if it cannot be reached. */
+export function priceForMargin(inputs: PricingInputs, marginPercent: number): number | null {
+  const keep = 1 - inputs.feePercent / 100 - marginPercent / 100;
+  if (!Number.isFinite(marginPercent) || marginPercent < 0 || keep <= 0) return null;
+  return ceilTo(fixedCosts(inputs) / keep, inputs.decimals);
+}
