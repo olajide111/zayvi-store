@@ -4,13 +4,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 import ProductImageUpload from "@/components/admin/ProductImageUpload";
-import { ADMIN_COOKIE, isAdminSessionCookieValid } from "@/lib/admin-auth";
+import { canUseCommerceAdmin } from "@/lib/admin-auth";
 
 export const metadata: Metadata = { title: "Product images | Zayvi Store" };
 
 export default async function ProductImagesPage() {
   const cookieStore = await cookies();
-  if (!isAdminSessionCookieValid(cookieStore.get(ADMIN_COOKIE)?.value)) redirect("/admin?next=product-images");
+  if (!canUseCommerceAdmin(cookieStore)) redirect("/admin?next=product-images");
 
   return (
     <main className="min-h-screen">

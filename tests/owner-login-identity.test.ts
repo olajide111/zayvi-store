@@ -388,7 +388,7 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
   assert.equal(returningSignIns, 0);
 
   const signedIn = await handlers.signIn.callback(new Request(returningCallback, { headers: { cookie: signInCookie } }));
-  assert.equal(signedIn.headers.get("location"), origin + "/platform/app/onboarding");
+  assert.equal(signedIn.headers.get("location"), origin + "/platform/app/workspace");
   assert.equal(exchangeRedirect, origin + MERCHANT_SIGN_IN_CALLBACK);
   assert.equal(returningSignIns, 1);
   const setCookies = signedIn.headers.getSetCookie();

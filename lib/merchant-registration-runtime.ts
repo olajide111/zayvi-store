@@ -1,3 +1,5 @@
+import { createRemoteStaffSourcing, type StaffSourcingRequest } from "./admin-sourcing-rpc";
+import { createRemoteMerchantSourcing, type MerchantSourcingRequest } from "./owner-store-summary-rpc";
 import { createRemoteMerchantCheckoutConfirmation, type MerchantCheckoutConfirmationRequest } from "./merchant-test-checkout-confirmation";
 import { createMerchantSessionTokenStore, type MerchantSessionTokenRequest } from "./merchant-session-token-store";
 import { timingSafeEqual } from "node:crypto";
@@ -18,7 +20,7 @@ import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } fro
 import { createRemoteMerchantOrders, createRemoteMerchantShipment, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
+export type MerchantPrivateRequest = StaffSourcingRequest | MerchantSourcingRequest | MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
 type MerchantRuntimeConfig = Omit<OwnerRuntimeConfig, "binding"> & { useBrandedMerchantLogin?: boolean };
 
 type Dependencies = {
@@ -48,11 +50,18 @@ export function createPreviewMerchantRegistrationRuntime(
   firstProduct: ReturnType<typeof createRemoteMerchantFirstProduct>;
   readStore(token: string | undefined): Promise<OwnerStoreSummary>;
   finishReturningSignIn: ReturnType<typeof createRemoteMerchantLoginCompletion>;
+  sourcing: ReturnType<typeof createRemoteMerchantSourcing>;
+  staffSourcing: ReturnType<typeof createRemoteStaffSourcing>;
   signIn: ReturnType<typeof createMerchantSignInHandlers>;
 } {
   const context = { ...input.context, allowedPaths: [...input.context.allowedPaths] };
   const { origin, useBrandedMerchantLogin } = input;
-  const signInContext = { ...context, key: "merchant-returning-sign-in" };
+  const workspacePath = "/platform/app/workspace";
+  const signInContext = {
+    key: "merchant-returning-sign-in",
+    defaultPath: workspacePath,
+    allowedPaths: [workspacePath, ...context.allowedPaths],
+  };
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return {
       ...createMerchantRegistrationHandlers({ origin, context, enabled: false }),
@@ -73,6 +82,11 @@ export function createPreviewMerchantRegistrationRuntime(
         async read() { throw new OwnerOperationUnavailable(); },
         async save() { throw new OwnerOperationUnavailable(); },
       },
+      sourcing: {
+        async read() { throw new OwnerOperationUnavailable(); },
+        async write() { throw new OwnerOperationUnavailable(); },
+      },
+      async staffSourcing() { throw new OwnerOperationUnavailable(); },
       content: {
         async read() { throw new OwnerOperationUnavailable(); },
         async save() { throw new OwnerOperationUnavailable(); },
@@ -137,6 +151,7 @@ export function createPreviewMerchantRegistrationRuntime(
   const content = createRemoteMerchantContent(summaryConfig, registrationProof, storeAccess);
   const delivery = createRemoteMerchantDelivery(summaryConfig, registrationProof, storeAccess);
   const firstProduct = createRemoteMerchantFirstProduct(summaryConfig, registrationProof, storeAccess);
+  const sourcing = createRemoteMerchantSourcing(summaryConfig, registrationProof, storeAccess);
   const httpDependencies = {
     limit, sessions,
     async authorise(token: string) { await readStore(token); },
@@ -148,6 +163,8 @@ export function createPreviewMerchantRegistrationRuntime(
     readOrders,
     updateShipment,
     firstProduct,
+    sourcing,
+    staffSourcing: createRemoteStaffSourcing(registrationProof, invoke),
     content,
     delivery,
     kredal,

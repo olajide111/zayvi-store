@@ -59,7 +59,7 @@ function money(value: number, currency: string) {
   return new Intl.NumberFormat(currency === "NGN" ? "en-NG" : "en-GB", {
     style: "currency",
     currency,
-    maximumFractionDigits: currency === "NGN" ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(Number(value || 0));
 }
 
@@ -227,6 +227,39 @@ export default function ReturnDetailPage({
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update return.");
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function requestTestRefund() {
+    if (!data || working) return;
+    const confirmed = await ask.confirm({
+      title: "Request a Kredal test refund?",
+      detail: `${money(data.requestedRefundAmount, data.currency)} for ${data.returnNumber}`,
+      confirmLabel: "Request test refund",
+      cancelLabel: "Go back",
+    });
+    if (!confirmed) return;
+
+    setWorking("refund");
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/kredal/test-payment/refund", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orderId: data.orderId, returnId: data.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Unable to request the test refund.");
+      await load();
+      setNotice(payload.idempotentReplay
+        ? "Kredal replayed the existing refund request for this return."
+        : "Kredal received the test refund request. Check provider reconciliation before completing the return.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to request the test refund.");
     } finally {
       setWorking("");
     }
@@ -470,6 +503,16 @@ export default function ReturnDetailPage({
                 className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40"
               >
                 Reconcile provider refund
+              </button>
+            )}
+
+          {data.orderSource === "preview" && data.marketCode === "NG" && data.currency === "NGN" &&
+            ["approved", "received"].includes(data.status) && data.refundStatus === "pending_provider" &&
+            ["paid", "partially_refunded", "refunded"].includes(data.orderPaymentStatus) && data.requestedRefundAmount > 0 && (
+              <button type="button" disabled={Boolean(working)}
+                onClick={() => void requestTestRefund()}
+                className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40">
+                {working === "refund" ? "Requesting refund…" : "Request Kredal test refund"}
               </button>
             )}
 

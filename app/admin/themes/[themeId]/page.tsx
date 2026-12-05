@@ -1,13 +1,13 @@
 import {callZayviAwsApi} from '@/lib/aws-api';
 import {resolveStudioInitial} from '@/lib/theme-studio-initial';
 import {cookies} from 'next/headers';
-import {ADMIN_COOKIE,isAdminSessionCookieValid} from '@/lib/admin-auth';
+import {canUseCommerceAdmin} from '@/lib/admin-auth';
 import {notFound} from 'next/navigation';
 import ThemeStudio from '@/components/themes/ThemeStudio';
 import {ALL_STUDIO_THEMES as THEME_DESIGNS} from '@/lib/theme-registry';
-export default async function Page({params,searchParams}:{params:Promise<{themeId:string}>;searchParams:Promise<{from?:string}>}){const [{themeId},query]=await Promise.all([params,searchParams]);const theme=THEME_DESIGNS.find(t=>t.id===themeId);if(!theme)notFound();const session=(await cookies()).get(ADMIN_COOKIE)?.value;
+export default async function Page({params,searchParams}:{params:Promise<{themeId:string}>;searchParams:Promise<{from?:string}>}){const [{themeId},query]=await Promise.all([params,searchParams]);const theme=THEME_DESIGNS.find(t=>t.id===themeId);if(!theme)notFound();const cookieStore=await cookies();
  let platformAdmin=false;
- try{platformAdmin=isAdminSessionCookieValid(session);}catch{platformAdmin=false;}
+ try{platformAdmin=canUseCommerceAdmin(cookieStore);}catch{platformAdmin=false;}
  let initialBaseVersion:number|undefined;
  let initial:ReturnType<typeof resolveStudioInitial>={source:'Theme defaults or browser draft'};
  if(platformAdmin){
