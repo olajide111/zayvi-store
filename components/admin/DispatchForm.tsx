@@ -8,16 +8,19 @@ type DispatchDetails = { carrier: string | null; trackingNumber: string | null }
 
 const control = "min-h-11 w-full min-w-0 rounded-lg border border-[#9eafa3] bg-white px-3 text-sm";
 
-export default function DispatchForm({ marketCode, disabled, onDispatch }: {
+export default function DispatchForm({ marketCode, disabled, onDispatch, initial }: {
   marketCode: string;
   disabled: boolean;
   onDispatch: (details: DispatchDetails) => void;
+  /** Values to start with (for example from a CJ lookup). Give the form a new key to apply new values. */
+  initial?: DispatchDetails | null;
 }) {
   const id = useId();
-  const [carrier, setCarrier] = useState("");
-  const [other, setOther] = useState("");
-  const [tracking, setTracking] = useState("");
   const options = fulfilmentCarriers[marketCode] ?? [];
+  const known = (name: string | null | undefined) => Boolean(name) && (options.includes(name as string) || name === ownDelivery);
+  const [carrier, setCarrier] = useState(() => (known(initial?.carrier) ? (initial?.carrier as string) : initial?.carrier ? "other" : ""));
+  const [other, setOther] = useState(() => (initial?.carrier && !known(initial.carrier) ? initial.carrier : ""));
+  const [tracking, setTracking] = useState(() => initial?.trackingNumber ?? "");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
