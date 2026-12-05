@@ -39,6 +39,7 @@ export type CjProduct = {
   oneCategoryName?: unknown;
   twoCategoryName?: unknown;
   threeCategoryName?: unknown;
+  listedNum?: unknown;
   warehouseInventoryNum?: unknown;
   totalVerifiedInventory?: unknown;
   deliveryCycle?: unknown;
@@ -55,6 +56,8 @@ export type CjSearchParams = {
   countryCode?: string;
   /** CJ's own "trending" flag (productFlag 0). */
   trendingOnly?: boolean;
+  /** CJ orderBy=1: products listed by the most sellers first. */
+  mostListedFirst?: boolean;
 };
 
 export type CjSearchResult = { products: CjProduct[]; totalRecords: number };
@@ -163,6 +166,15 @@ export function cjProductToFeedItem(
   };
 }
 
+/**
+ * How many times sellers have listed this product on CJ's platform ("listedNum").
+ * A popularity hint only: it is NOT a sales figure and must never be shown or scored as one.
+ */
+export function cjListedCount(product: CjProduct): number | null {
+  const value = typeof product.listedNum === "number" ? product.listedNum : typeof product.listedNum === "string" && /^\d+$/.test(product.listedNum.trim()) ? Number(product.listedNum) : null;
+  return value !== null && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
 export function buildSearchQuery(params: CjSearchParams): string {
   const query = new URLSearchParams();
   const keyword = (params.keyword ?? "").trim().slice(0, 200);
@@ -179,6 +191,7 @@ export function buildSearchQuery(params: CjSearchParams): string {
     query.set("isWarehouse", "true");
   }
   if (params.trendingOnly) query.set("productFlag", "0");
+  if (params.mostListedFirst) query.set("orderBy", "1");
   query.append("features", "enable_category");
   query.append("features", "enable_description");
   return query.toString();

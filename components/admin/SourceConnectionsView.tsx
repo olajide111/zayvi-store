@@ -26,6 +26,7 @@ type PreviewItem = {
   stockStatus: string;
   externalStockQuantity: number | null;
   leadTimeDays: number | null;
+  listedCount: number | null;
 };
 
 type WarehouseCheck = {
@@ -139,6 +140,7 @@ export default function SourceConnectionsView() {
   const [keyword, setKeyword] = useState("");
   const [usdRate, setUsdRate] = useState("");
   const [trendingOnly, setTrendingOnly] = useState(false);
+  const [mostListedFirst, setMostListedFirst] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -219,7 +221,7 @@ export default function SourceConnectionsView() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, keyword, market, usdRate: Number(usdRate), supplierId, stockedInMarket: false, trendingOnly, page: 1, size: 20 }),
+        body: JSON.stringify({ mode, keyword, market, usdRate: Number(usdRate), supplierId, stockedInMarket: false, trendingOnly, mostListedFirst, page: 1, size: 20 }),
       });
       if (response.status === 401) {
         window.location.href = "/admin";
@@ -308,6 +310,7 @@ export default function SourceConnectionsView() {
             </div>
             <div className="flex flex-col gap-2 sm:col-span-2">
               <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={trendingOnly} onChange={(event) => { setTrendingOnly(event.target.checked); setPreview(null); }} /> Only products CJ marks as trending</label>
+              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={mostListedFirst} onChange={(event) => { setMostListedFirst(event.target.checked); setPreview(null); }} /> Show the products other sellers list most first</label>
               <p className="text-sm text-[#52635b]">CJ cannot filter by {market === "NG" ? "Nigerian" : "UK"} stock through its search (tested 4 Dec 2026), so results may ship from China. Check delivery time on CJ before you approve a product.</p>
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
@@ -360,13 +363,14 @@ export default function SourceConnectionsView() {
           {preview && preview.items.length > 0 && (
             <div className="mt-4 overflow-x-auto">
               <p className="text-xs text-[#52635b]">{preview.rateNote}. CJ lists {preview.totalRecords} matching product(s); this page shows up to 20.</p>
-              <table className="mt-2 w-full min-w-[640px] border-collapse text-left text-sm">
+              <table className="mt-2 w-full min-w-[720px] border-collapse text-left text-sm">
                 <caption className="sr-only">Products found on CJ Dropshipping</caption>
                 <thead>
                   <tr className="border-b border-[#dbe5dd] text-xs text-[#52635b]">
                     <th scope="col" className="py-2 pr-3 font-semibold">Product</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">CJ price (USD)</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">Cost in {preview.currency}</th>
+                    <th scope="col" className="py-2 pr-3 font-semibold">Listed by sellers</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">Stock</th>
                     <th scope="col" className="py-2 font-semibold">Delivery</th>
                   </tr>
@@ -377,6 +381,7 @@ export default function SourceConnectionsView() {
                       <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{item.name}<span className="block text-xs font-normal text-[#52635b]">{item.category}</span></th>
                       <td className="py-2 pr-3">{item.originalUnitCost === null ? "No price" : `USD ${item.originalUnitCost.toFixed(2)}`}</td>
                       <td className="py-2 pr-3">{money(item.unitCost, item.currency)}</td>
+                      <td className="py-2 pr-3">{item.listedCount === null ? "Not stated" : item.listedCount.toLocaleString("en-GB")}</td>
                       <td className="py-2 pr-3">{stockText(item)}</td>
                       <td className="py-2">{item.leadTimeDays === null ? "Not stated" : `${item.leadTimeDays} days`}</td>
                     </tr>
@@ -384,6 +389,7 @@ export default function SourceConnectionsView() {
                 </tbody>
               </table>
               {preview.skipped.length > 0 && <p className="mt-2 text-xs text-[#52635b]">{preview.skipped.length} product(s) were left out because CJ did not send a name, id or price.</p>}
+              <p className="mt-2 text-xs text-[#52635b]">&quot;Listed by sellers&quot; is how many times sellers have listed the product on CJ. It hints at popularity but is not a sales figure.</p>
               <p className="mt-2 text-xs text-[#52635b]">The cost excludes shipping, tax and fees. Add those on Cost and profit before deciding a customer price.</p>
             </div>
           )}

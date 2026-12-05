@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSearchQuery,
+  cjListedCount,
   BREADTH_WORDS,
   checkCjWarehouseFilter,
   warehouseVariants,
@@ -178,4 +179,16 @@ test('warehouse check tries each way of asking, reports counts, and never leaks 
   const words = urls.filter((u) => u.includes('/product/listV2')).map((u) => new URL(u).searchParams.get('keyWord'));
   for (const word of BREADTH_WORDS) assert.ok(words.includes(word), `the UK filter is also tried with "${word}"`);
   assert.ok(urls.filter((u) => u.includes('/product/listV2')).every((u) => new URL(u).searchParams.get('size') === '5'), 'small samples only');
+});
+
+test('listing count is a popularity hint read safely, and the most-listed sort is only sent when asked', () => {
+  assert.equal(cjListedCount({listedNum: 392}), 392);
+  assert.equal(cjListedCount({listedNum: '57'}), 57);
+  for (const bad of [undefined, null, -1, 1.5, 'many', '1.5', NaN]) assert.equal(cjListedCount({listedNum: bad}), null, String(bad));
+  assert.equal(new URLSearchParams(buildSearchQuery({keyword: 'bottle', mostListedFirst: true})).get('orderBy'), '1');
+  assert.equal(new URLSearchParams(buildSearchQuery({keyword: 'bottle'})).has('orderBy'), false);
+  assert.equal(parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1, mostListedFirst: true}).ok && (parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1, mostListedFirst: true}) as {value: {mostListedFirst: boolean}}).value.mostListedFirst, true);
+  assert.equal((parseCjRequest({mode: 'preview', market: 'GB', usdRate: 1}) as {value: {mostListedFirst: boolean}}).value.mostListedFirst, false);
+  const mapped = cjProductToFeedItem({id: '1', nameEn: 'Bottle', sellPrice: 2, listedNum: 99}, {currency: 'GBP', usdRate: 0.8, rateNote: 'x'});
+  assert.ok(mapped.item && !('listedCount' in mapped.item) && !('listedNum' in mapped.item), 'the count is never added to the record sent to the review queue');
 });
