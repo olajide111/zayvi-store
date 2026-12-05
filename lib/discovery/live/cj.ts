@@ -108,7 +108,18 @@ function highest(value: unknown): number | null {
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
-  const plain = value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  // Strip tags, then turn the common entities back into characters (CJ sends "Leak&amp;Anti-scald").
+  // &amp; is decoded last so "&amp;lt;" cannot turn into "<".
+  const plain = value
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
   return plain ? plain.slice(0, max) : null;
 }
 
