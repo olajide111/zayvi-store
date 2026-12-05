@@ -7,6 +7,7 @@ import ProductGallery from "@/components/ProductGallery";
 import CartDrawer from "@/components/CartDrawer";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { marketPath } from "@/lib/storefront-market";
+import { formatDescription } from "@/lib/storefront-description";
 import type { ContentMarket } from "@/lib/storefront-content";
 import type {
   StorefrontProduct,
@@ -118,9 +119,42 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           <p style={{ fontSize: 12, color: "#777", marginBottom: 20 }}>
             Preview price · Delivery is calculated in your basket
           </p>
-          <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7, marginBottom: 24 }}>
-            {product.longDesc || product.desc}
-          </p>
+          {(() => {
+            const d = formatDescription(product.longDesc || product.desc);
+            const structured = d.points.length > 0 || d.specs.length > 0;
+            if (!structured) {
+              return <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7, marginBottom: 24 }}>{d.raw}</p>;
+            }
+            return (
+              <div style={{ marginBottom: 24, color: "#555", fontSize: 14, lineHeight: 1.7 }}>
+                {d.intro && <p style={{ margin: "0 0 12px" }}>{d.intro}</p>}
+                {d.points.length > 0 && (
+                  <ul style={{ margin: "0 0 16px", paddingLeft: 18 }}>
+                    {d.points.map((point) => <li key={point}>{point}</li>)}
+                  </ul>
+                )}
+                {d.specs.length > 0 && (
+                  <>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "#111", marginBottom: 6 }}>Specifications</div>
+                    <dl style={{ margin: "0 0 16px", display: "grid", gridTemplateColumns: "minmax(110px, 38%) 1fr", gap: "4px 12px" }}>
+                      {d.specs.map((spec) => (
+                        <div key={spec.label} style={{ display: "contents" }}>
+                          <dt style={{ fontWeight: 600, color: "#111" }}>{spec.label}</dt>
+                          <dd style={{ margin: 0 }}>{spec.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                )}
+                {d.box && (
+                  <>
+                    <div style={{ fontSize: 14, fontWeight: 800, color: "#111", marginBottom: 6 }}>In the box</div>
+                    <p style={{ margin: 0 }}>{d.box}</p>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {product.colors.length > 0 && (
             <div style={{ marginBottom: 20 }}>
