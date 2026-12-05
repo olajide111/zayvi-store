@@ -129,7 +129,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
               <div style={{ marginBottom: 24, color: "#555", fontSize: 14, lineHeight: 1.7 }}>
                 {d.intro && <p style={{ margin: "0 0 12px" }}>{d.intro}</p>}
                 {d.points.length > 0 && (
-                  <ul style={{ margin: "0 0 16px", paddingLeft: 18 }}>
+                  <ul style={{ margin: "0 0 16px", paddingLeft: 20, listStyle: "disc" }}>
                     {d.points.map((point) => <li key={point}>{point}</li>)}
                   </ul>
                 )}
@@ -214,6 +214,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
 
           <p role="status" className="mb-4 text-sm">{added ? "Added to your basket." : ""}</p>
 
+          {product.features.length > 0 && (
           <div style={{ background: "#fff", borderRadius: 16, padding: 20, border: "1px solid #eee" }}>
             <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 12 }}>Key features</div>
             <ul style={{ margin: 0, paddingLeft: 18, color: "#555", fontSize: 14, lineHeight: 1.8 }}>
@@ -222,6 +223,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
               ))}
             </ul>
           </div>
+          )}
 
           <div style={{ marginTop: 20, fontSize: 13, color: "#888" }}>
             Availability status: {product.availabilityStatus.replaceAll("_", " ")}.
