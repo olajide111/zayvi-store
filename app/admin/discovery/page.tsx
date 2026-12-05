@@ -738,20 +738,21 @@ export default function ProductDiscoveryPage() {
           </div>
 
           <div>
-            <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4">
               <div>
                 <div className="text-sm font-semibold">Discovery candidates</div>
                 <div className="mt-1 text-xs text-[#52635b]">
                   {words.length ? `${shown.length} of ${candidates.length} item(s) match "${search.trim()}"` : `${candidates.length} item(s) in this view`}
                 </div>
               </div>
+              <div className="flex flex-wrap items-stretch gap-3">
               <input
                 type="search"
                 aria-label="Search candidates by name, category or SKU"
                 placeholder="Search name, category or SKU"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                className="min-h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white px-4 py-2 text-base sm:max-w-xs"
+                className="min-h-11 w-full min-w-[16rem] flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2 text-base"
               />
               <select
                 aria-label="Order candidates"
@@ -774,6 +775,7 @@ export default function ProductDiscoveryPage() {
                 <option value="rejected">Rejected</option>
                 <option value="all">All</option>
               </select>
+            </div>
             </div>
 
             {notice && (

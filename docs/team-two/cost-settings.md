@@ -39,3 +39,10 @@ On the Discovery Ranking page, "Search interest (Google Trends, free)" lets you 
 
 ## Search box on Product discovery (added 5 Dec 2026)
 The candidate list has a search box (name, category, SKU) and an order menu (supplier cost lowest or highest first, name A to Z). The Discovery Ranking list has a product-name search box too.
+
+## VAT rate and competitor price in the approve pop-up (added 5 Dec 2026)
+- **VAT or sales tax (%)** is a new optional box in Cost settings for each market. Leave it empty until your accountant confirms the rate (UK standard rate is normally 20%, Nigeria 7.5%; confirm both). When set, the approve pop-up treats your customer price as including VAT, shows the VAT as its own line, and takes it off before showing what you keep. Prices and margins for profit and margin boxes follow. With no rate nothing changes.
+- The Discovery Ranking margin column still excludes VAT (it is a best case and says so).
+- **Optional competitor price** box in the approve pop-up: type what a similar product sells for elsewhere. It shows how far above or below it your price is and what you would keep if you matched it. It is not saved.
+- The Product discovery search box now sits on its own row so it is no longer squeezed.
+- Research on UK, Nigeria and USA tax and structure is in the Claude Doc "ZAYVI: UK, Nigeria and USA tax and business structure".

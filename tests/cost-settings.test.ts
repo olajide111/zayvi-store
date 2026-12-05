@@ -69,3 +69,11 @@ test('each ranked item carries a margin estimate that matches the settings, and 
   }
   assert.ok(withSettings.items.filter((item) => item.market === 'NG').every((item) => item.marginEstimate === null));
 });
+
+test('VAT rate is optional, validated, and old saved settings without it still load as 0', () => {
+  const old = parseCostSettings({GB: gb});
+  assert.equal(old.ok && old.settings.GB?.vatPercent, 0);
+  assert.equal(parseCostSettings({GB: {...gb, vatPercent: '20'}}).ok && (parseCostSettings({GB: {...gb, vatPercent: '20'}}) as any).settings.GB.vatPercent, 20);
+  assert.equal(parseCostSettings({GB: {...gb, vatPercent: 80}}).ok, false);
+  assert.equal(parseCostSettings({GB: {...gb, vatPercent: -1}}).ok, false);
+});

@@ -55,7 +55,7 @@ test('naira prices are whole numbers', () => {
 
 test('summary shows each line, flags a loss, and says what it leaves out', () => {
   const good = renderToStaticMarkup(<ProfitSummary breakdown={priceBreakdown(gbp, 7.99)} currency="GBP" settingsLine="Uses your Cost settings." />);
-  for (const text of ['You charge the customer', '£7.99', 'Supplier cost', '-£2.53', 'Shipping you pay', '-£3.00', 'Payment fee', '-£0.32', 'You keep per sale', '£2.14 (26.8%)', 'Lowest price that does not lose money: £5.82', 'VAT, customs duty, marketing and returns are not included']) assert.ok(good.includes(text), text);
+  for (const text of ['You charge the customer', '£7.99', 'Supplier cost', '-£2.53', 'Shipping you pay', '-£3.00', 'Payment fee', '-£0.32', 'You keep per sale', '£2.14 (26.8%)', 'Lowest price that does not lose money: £5.82', 'VAT is not included. Customs duty, marketing and returns are not included']) assert.ok(good.includes(text), text);
   assert.doesNotMatch(good, /loses money on every sale/);
   const bad = renderToStaticMarkup(<ProfitSummary breakdown={priceBreakdown(gbp, 3.79)} currency="GBP" settingsLine="x" />);
   assert.match(bad, /role="alert"[^>]*>This price loses money on every sale/);
@@ -71,7 +71,7 @@ test('approve pop-up: starts at your planned multiple, with the profit and margi
   const request = form();
   const values = initial(request);
   assert.equal(values.price, '6.32'); // 2.53 x 2.5 = 6.325, rounded by the computer to 6.32
-  assert.deepEqual(request.fields.map((field) => field.name), ['price', 'profit', 'margin', 'note']);
+  assert.deepEqual(request.fields.map((field) => field.name), ['price', 'profit', 'margin', 'competitor', 'note']);
   assert.equal(values.profit, '0.5');
   assert.match(request.detail ?? '', /pending review\. It is not published/);
 });
@@ -101,7 +101,7 @@ test('approve pop-up: the live summary follows the price and warns on a loss; no
   assert.match(renderToStaticMarkup(<>{request.summary!({...initial(request), price: ''})}</>), /Type a price/);
 
   const plain = form(false);
-  assert.deepEqual(plain.fields.map((field) => field.name), ['price', 'note']);
+  assert.deepEqual(plain.fields.map((field) => field.name), ['price', 'competitor', 'note']);
   assert.equal(plain.derive, undefined);
   assert.equal(initial(plain).price, '3.79'); // old default: cost x 1.5
   assert.match(renderToStaticMarkup(<>{plain.summary!({})}</>), /Save Cost settings for this market/);
@@ -131,4 +131,50 @@ test('Product discovery can order candidates by cost or name; the ranking list h
   assert.match(page, /Name, A to Z/);
   const view = readFileSync(join(process.cwd(), 'components/admin/DiscoveryRankingView.tsx'), 'utf8');
   assert.match(view, /id="ranking-search"/);
+});
+
+const withVat = pricingInputsFor({...settings, vatPercent: 20}, 2.53, 'GBP');
+
+test('VAT: when a rate is set the price includes VAT and it is taken off before profit', () => {
+  const r = priceBreakdown(withVat, 11.99);
+  assert.equal(r.vat, 2);
+  assert.equal(r.paymentFee, 0.38);
+  assert.equal(r.profit, 4.08);
+  assert.equal(priceBreakdown(gbp, 11.99).vat, 0, 'no rate means no VAT line');
+  assert.ok(priceBreakdown(withVat, 8).profit < priceBreakdown(gbp, 8).profit, 'VAT lowers what you keep');
+});
+
+test('VAT: price for a target profit or margin still meets it, and break-even does not lose money', () => {
+  for (const target of [1, 3.5, 6]) {
+    const price = priceForProfit(withVat, target) as number;
+    assert.ok(priceBreakdown(withVat, price).profit >= target - 0.011, String(target));
+    assert.ok(priceBreakdown(withVat, price - 0.05).profit < target + 0.001);
+  }
+  const byMargin = priceForMargin(withVat, 30) as number;
+  assert.ok(priceBreakdown(withVat, byMargin).marginPercent >= 29.9);
+  const be = priceBreakdown(withVat, 9).breakEven as number;
+  assert.ok(priceBreakdown(withVat, be).profit >= -0.011);
+  assert.ok(priceBreakdown(withVat, be - 0.05).profit < 0);
+  assert.equal(priceForMargin(withVat, 95), null, 'unreachable margin');
+});
+
+test('VAT shows as its own line in the summary and the settings line names the rate', () => {
+  const html = renderToStaticMarkup(<ProfitSummary breakdown={priceBreakdown(withVat, 11.99)} currency="GBP" settingsLine="x" />);
+  assert.match(html, /VAT included in the price/);
+  assert.match(html, /-£2\.00/);
+  assert.ok(!/VAT is not included/.test(html));
+  const request = buildApproveForm({name: 'x', currency: 'GBP', unitCost: 2.53, settings: {...settings, vatPercent: 20}, isPossibleDuplicate: false});
+  assert.match(renderToStaticMarkup(<>{request.summary!({price: '11.99'})}</>), /VAT 20%/);
+});
+
+test('competitor price: shows how far above or below it you are and what matching it leaves', () => {
+  const request = form();
+  assert.ok(request.fields.some((f) => f.name === 'competitor'));
+  const html = renderToStaticMarkup(<>{request.summary!({price: '12', competitor: '8'})}</>);
+  assert.match(html, /50% higher than/);
+  assert.match(html, /Matching it, you would keep £2\.15 per sale/);
+  assert.match(renderToStaticMarkup(<>{request.summary!({price: '12', competitor: '4'})}</>), /Matching it would lose money/);
+  assert.ok(!/competitor-line/.test(renderToStaticMarkup(<>{request.summary!({price: '12', competitor: ''})}</>)));
+  const plain = renderToStaticMarkup(<>{form(false).summary!({price: '12', competitor: '10'})}</>);
+  assert.match(plain, /20% higher than/);
 });
