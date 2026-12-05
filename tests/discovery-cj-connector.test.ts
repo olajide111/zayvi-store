@@ -192,3 +192,8 @@ test('listing count is a popularity hint read safely, and the most-listed sort i
   const mapped = cjProductToFeedItem({id: '1', nameEn: 'Bottle', sellPrice: 2, listedNum: 99}, {currency: 'GBP', usdRate: 0.8, rateNote: 'x'});
   assert.ok(mapped.item && !('listedCount' in mapped.item) && !('listedNum' in mapped.item), 'the count is never added to the record sent to the review queue');
 });
+
+test('descriptions from CJ show real characters, not HTML entities, and stay plain text', () => {
+  const mapped = cjProductToFeedItem({id: '1', nameEn: 'Cup', sellPrice: 2, description: '<p>Not easy to Leak&amp;Anti-scald &quot;food grade&quot; it&#39;s 5 &gt; 3</p><script>x</script>&amp;lt;b&amp;gt;'}, {currency: 'GBP', usdRate: 0.8, rateNote: 'x'});
+  assert.equal(mapped.item?.description, `Not easy to Leak&Anti-scald "food grade" it's 5 > 3 x &lt;b&gt;`);
+});
