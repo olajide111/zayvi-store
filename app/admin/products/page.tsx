@@ -5,6 +5,7 @@ import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/
 
 import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
 import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
+import { photoSource, PHOTO_SOURCE_LABEL } from "@/lib/discovery/supplier-photo";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -444,7 +445,7 @@ export default function AdminProductsPage() {
                       {product.desc}
                     </div>
                     <div className="mt-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                      {product.status}
+                      {product.status} · {PHOTO_SOURCE_LABEL[photoSource(product.image)]}
                     </div>
                     <p className="mt-1 text-xs text-[#52635b] xl:hidden">
                       £{Number(product.price).toFixed(2)} · {product.publicationStatus.replaceAll("_", " ")}

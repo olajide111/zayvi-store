@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supplierPhotoFor } from "@/lib/discovery/supplier-photo";
+import { photoSource, PHOTO_SOURCE_LABEL, supplierPhotoFor } from "@/lib/discovery/supplier-photo";
 
 /**
  * Under the image box of the product edit form. Finds the supplier photo saved when this product was
@@ -38,18 +38,26 @@ export default function SupplierPhotoPanel({
     };
   }, [productName]);
 
-  if (state === "loading") return <p className="text-xs text-[#52635b]">Looking for the supplier photo…</p>;
-  if (state === "failed") return <p className="text-xs text-[#52635b]">Could not look up the supplier photo just now.</p>;
+  const source = (
+    <p className="text-xs font-semibold text-[#215241]">Photo source: {PHOTO_SOURCE_LABEL[photoSource(current, photo)]}</p>
+  );
+  if (state === "loading") return <div>{source}<p className="text-xs text-[#52635b]">Looking for the supplier photo…</p></div>;
+  if (state === "failed") return <div>{source}<p className="text-xs text-[#52635b]">Could not look up the supplier photo just now.</p></div>;
   if (!photo) {
     return (
-      <p className="text-xs text-[#52635b]">
-        No supplier photo found for this name. Upload your own in Product images and paste its link above.
-      </p>
+      <div>
+        {source}
+        <p className="text-xs text-[#52635b]">
+          No supplier photo found for this name. Upload your own in Product images and paste its link above.
+        </p>
+      </div>
     );
   }
   const using = current.trim() === photo;
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
+    <div>
+    {source}
+    <div className="mt-1 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photo} alt="Original supplier photo" className="h-16 w-16 rounded-lg object-cover" />
       <div className="min-w-[12rem] flex-1 text-xs text-[#52635b]">
@@ -65,6 +73,7 @@ export default function SupplierPhotoPanel({
       >
         {current.trim() ? "Use original supplier photo" : "Use supplier photo"}
       </button>
+    </div>
     </div>
   );
 }
