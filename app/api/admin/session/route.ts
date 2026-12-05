@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSession, hasAdminSession } from "@/lib/admin-auth";
+import { ADMIN_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSession, hasAdminSession, legacyAdminSignInEnabled } from "@/lib/admin-auth";
+import { clearAdminStaffCookies } from "@/lib/admin-staff-auth";
 import { adminLoginLimiter, attemptAdminLogin } from "@/lib/admin-login-guard";
 import { ADMIN_WRONG_PASSWORD, adminTooManyAttemptsMessage } from "@/lib/admin-sign-in";
 
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const configuredPassword = process.env.ZAYVI_ADMIN_PASSWORD;
-  if (!configuredPassword) {
+  if (!legacyAdminSignInEnabled() || !configuredPassword) {
     return NextResponse.json({ error: "Admin access is not configured yet." }, { status: 503 });
   }
 
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest) {
   if (!session) return NextResponse.json({ error: "Admin access is not configured yet." }, { status: 503 });
 
   const response = NextResponse.json({ success: true });
+  clearAdminStaffCookies(response);
   response.cookies.set(ADMIN_COOKIE, session, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE() {
   const response = NextResponse.json({ success: true });
+  clearAdminStaffCookies(response);
   response.cookies.set(ADMIN_COOKIE, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

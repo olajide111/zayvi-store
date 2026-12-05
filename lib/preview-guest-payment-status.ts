@@ -23,7 +23,7 @@ export function readGuestPaymentStatus(
     label: labels[status],
     awaitingPayment: status === "unpaid" || status === "pending",
     canOpenCheckout: (status === "unpaid" && value.orderStatus === "draft") ||
-      (status === "pending" && value.orderStatus === "pending_payment"),
+      ((status === "pending" || status === "failed") && value.orderStatus === "pending_payment"),
   };
 }
 

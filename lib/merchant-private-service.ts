@@ -1,3 +1,5 @@
+import { createPrivateStaffSourcing } from "./admin-sourcing-rpc";
+import { createPrivateMerchantSourcing } from "./owner-store-summary-rpc";
 import { createPrivateMerchantCheckoutConfirmation } from "./merchant-test-checkout-confirmation";
 import { createMerchantSessionTokenDispatcher } from "./merchant-session-token-store";
 import { createPrivateMerchantLoginDispatcher, createPrivateMerchantRegistrationDispatcher } from "./merchant-registration-rpc";
@@ -46,6 +48,8 @@ export function createMerchantPrivateService(
   const kredal = createPrivateMerchantKredal(config, proofKey, storeAccess);
   const content = createPrivateMerchantContent(config, proofKey, storeAccess);
   const delivery = createPrivateMerchantDelivery(config, proofKey, storeAccess);
+  const sourcing = createPrivateMerchantSourcing(config, proofKey, storeAccess);
+  const staffSourcing = createPrivateStaffSourcing(proofKey, dependencies.registrationPool);
   const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
 
   return async (event: unknown): Promise<unknown> => {
@@ -94,6 +98,12 @@ export function createMerchantPrivateService(
           return checkout.restart(event);
         case "merchant.checkout.save":
           return checkout.save(event);
+        case "merchant.sourcing.read":
+          return sourcing.read(event);
+        case "merchant.sourcing.write":
+          return sourcing.write(event);
+        case "staff.sourcing":
+          return staffSourcing(event as Parameters<typeof staffSourcing>[0]);
         case "merchant.kredal.read":
           return kredal.read(event);
         case "merchant.kredal.save":

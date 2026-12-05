@@ -37,5 +37,14 @@ Zayvi Store
 
 - **Already evidenced in an earlier Preview test** — automatic paid reconciliation without a manual verify action, a full refund, duplicate webhook delivery and unpaid cancellation. [Integration record](./kredal-pay.md)
 - **Still open** — buyer-side card availability and no-login behaviour on Kredal, card decline and authentication outcomes, missed-event recovery, refund request idempotency and multiple partial refunds, partner-ready settlement and dispute handling.
-- **Zayvi refund gap** — the current test refund endpoint derives its idempotency key from the order and amount. Separate same-value refunds need keys tied to distinct return or refund operations once Kredal confirms the contract.
+- **Partial refund requests** — start a test refund from an approved or received NGN Preview return. Zayvi reads the amount from that return and uses its ID as the refund request key. Use the same return to retry. A second refund needs its own eligible return.
 - **Zayvi owns** — signed guest order session, server-calculated NGN total, order/payment evidence, delivery and fulfilment eligibility, returns and refund matching. Keep the earlier AWS deployment blocker and country-specific test evidence on the same [order-flow acceptance checklist](../runbooks/preview-order-flow.md).
+
+## Kredal staging contract received on 3 December 2026
+
+Kredal confirmed hosted guest card checkout on staging and an embedded option. Zayvi is using the hosted option for the first joint test. Card processing is simulated in test mode. Live provider selection and settlement are still open.
+
+- Hosted test checkout requests Card as the preferred method. A signed test delivery is acknowledged without entering the payment ledger. Commerce expiry events leave the order open with a failed payment.
+- Catch-up requests one active connection at a time, uses the connection's ledger cursor, and follows Kredal's page cursor. For individual older missed events, request redelivery because the high-water cursor only covers later sequences.
+- The commerce ledger checks the Kredal payment ID as well as the order reference, connection, amount and currency. A legacy attempt can only acquire an ID when it is the only attempt on the order and its provider ID is unset or still uses the order reference as a placeholder.
+- Verified expiry opens a new attempt on the same NGN Preview order, with a separate provider payment ID and an attempt-specific idempotency key. Delayed updates from older attempts leave the current order status alone. Same-value refunds now use separate return IDs. Verify both cases against Kredal staging and reconcile the refunds to the named returns. The signed expiry acknowledgement and hosted guest flow still need joint staging evidence.

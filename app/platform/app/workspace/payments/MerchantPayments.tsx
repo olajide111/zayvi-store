@@ -1,3 +1,5 @@
+import { getKredalStoreConnection } from "@/lib/kredal-pay";
+import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -7,6 +9,7 @@ import styles from "../../../platform.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 const formatAmount = (minor: number) => naira.format(minor / 100);
+const nigeriaPreviewHref = "/platform/app/workspace/preview?market=NG";
 const testPaymentStatus = {
   pending: "Awaiting test payment",
   paid: "Test payment verified",
@@ -25,7 +28,11 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
   const enabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY);
   const setup = enabled ? await session.runtime.kredal.read(session.token).catch(() => null) : null;
   const connection = setup?.connection;
-  const checkout = setup?.ready && connection?.status === "active"
+  const binding = connection && connection.status !== "revoked"
+    ? kredalSellerBinding(await getKredalStoreConnection(connection.id).catch(() => null), connection.id, store)
+    : null;
+  const canReplace = binding === "different_store" || binding === "different_payee" || binding === "revoked";
+  const checkout = setup?.ready && binding === "active"
     ? await session.runtime.checkout.read(session.token, productId).catch(() => null)
     : null;
   const order = checkout?.order;
@@ -41,7 +48,7 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
 
   return (
     <div className={styles.innerPage}>
-      <Link href={shopper ? "/platform/app/workspace/preview" : "/platform/app/workspace"} className={styles.textLink}>
+      <Link href={shopper ? nigeriaPreviewHref : "/platform/app/workspace"} className={styles.textLink}>
         {shopper ? "Back to shop" : `Back to ${store.name}`}
       </Link>
       <h1>{shopper ? "Checkout" : "Payments"}<span>.</span></h1>
@@ -57,21 +64,24 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             </>
           ) : connection ? (
             <>
-              <p role="status"><strong>{status[connection.status]}</strong></p>
-              {connection.status === "pending" && connection.approvalUrl && (
+              <p role="status"><strong>{canReplace || binding === "unconfirmed" ? "Payee verification required" : status[connection.status]}</strong></p>
+              {connection.status === "pending" && !canReplace && connection.approvalUrl && (
                 <a href={connection.approvalUrl} target="_blank" rel="noreferrer" className={styles.textLink}>Approve in Kredal Pay (opens in a new tab)</a>
               )}
-              {connection.status === "pending" && <p>After approval in Kredal Pay, return here and check the connection status.</p>}
+              {connection.status === "pending" && !canReplace && <p>After approval in Kredal Pay, return here and check the connection status.</p>}
               {connection.status === "revoked" ? (
-                <p>This connection can no longer be used for test payments.</p>
-              ) : connection.status === "pending" ? <ConnectionForm key="refresh" intent="refresh" /> : null}
+                <ConnectionForm key="reconnect" intent="connect" />
+              ) : canReplace ? (
+                <><p>Replace this connection and approve the Kredal business for {store.name}.</p>
+                  <ConnectionForm key="replace" intent="disconnect" /></>
+              ) : connection.status === "pending" ? <ConnectionForm key="refresh" intent="refresh" /> : binding !== "active" ? <p>We couldn’t confirm the payee. Reload Payments to check again.</p> : null}
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>}
         <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
           <h2 id="test-checkout-heading">{shopper ? "Order summary" : "Test checkout"}</h2>
           {shopper && !quote ? (
-            <><p>Test checkout needs a Nigeria catalogue product, saved delivery settings and an active Kredal Pay connection.</p>
+            <><p>{binding && binding !== "active" ? "Confirm the payee in Payments before opening checkout." : "Test checkout needs a Nigeria catalogue product, saved delivery settings and a confirmed Kredal Pay connection."}</p>
               <Link className={styles.textLink} href="/platform/app/workspace/payments">Open payment setup</Link></>
           ) : !setup ? (
             <p role="status">Test checkout is currently unavailable.</p>
@@ -113,7 +123,10 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
                     </>
                   )}
                   {payment.status === "paid" && (
-                    <Link className={styles.primary} href="/platform/app/workspace/preview">Return to {store.name}</Link>
+                    <div className={styles.actions}>
+                      <Link className={styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
+                      {shopper && <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments</Link>}
+                    </div>
                   )}
                   {payment.status === "pending" ? (
                     <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />

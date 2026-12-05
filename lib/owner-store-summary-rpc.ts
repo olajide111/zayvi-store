@@ -1,3 +1,5 @@
+import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type SourceRequest } from "./merchant-sourcing";
+import { readSellerSourcing, writeSellerSourcing } from "./merchant-sourcing-db";
 import { listMerchantOrders, parseMerchantOrders, parseShipmentUpdate, updateMerchantShipment, type MerchantShipmentUpdate } from './merchant-orders';
 import {parseMerchantPreviewCopy,type MerchantPreviewContent} from './merchant-preview-content';
 import {readMerchantPreviewContent,saveMerchantPreviewContent,type PreviewContentUpdate} from './merchant-preview-content-db';
@@ -15,6 +17,7 @@ import type {createStoreDatabaseAdapters,StoreDatabaseClient} from './store-data
 import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
 import {parseMerchantCheckoutProduct,parseMerchantFirstProduct,type MerchantFirstProduct} from './merchant-first-product';
+import {parseMerchantCategory} from "./merchant-first-product";
 import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,listMerchantDraftProducts,readFirstMerchantProduct} from './merchant-first-product-db';
 import {parseDeliveryUpdate,parseDeliveryMarket,parseMerchantDelivery,type DeliveryUpdate,type MerchantDelivery} from './merchant-delivery';
 import {readMerchantDelivery,saveMerchantDelivery} from './merchant-delivery-db';
@@ -35,7 +38,9 @@ type CheckoutOperation=MerchantTestCheckoutRequest['operation'];
 export type MerchantContentRequest={version:1;operation:'merchant.content.read'|'merchant.content.save';proof:string};
 type ContentOperation=MerchantContentRequest['operation'];
 export type MerchantOrdersRequest={version:1;operation:'merchant.orders.list'|'merchant.orders.shipment';proof:string};
-type StoreOperation=MerchantOrdersRequest['operation']|ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
+export type MerchantSourcingRequest={version:1;operation:'merchant.sourcing.read'|'merchant.sourcing.write';proof:string};
+type SourcingOperation=MerchantSourcingRequest['operation'];
+type StoreOperation=SourcingOperation|MerchantOrdersRequest['operation']|ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
 const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:owner-web',audience:'urn:zayvi:preview:owner-store',typ:'zayvi-owner-store-read+jwt'} as const;
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
 const ordersProtocol={...merchantProtocol,operation:'merchant.orders.list',typ:'zayvi-merchant-orders-list+jwt',resultKey:'orders',permission:'orders.read'} as const;
@@ -47,7 +52,7 @@ const productListProtocol={...productReadProtocol,operation:'merchant.product.li
 const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
 const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
 type DraftAdd = { product: MerchantFirstProduct; requestId: string };
-type DraftDescription = { id: string; description: string };
+type DraftDescription = { id: string; description: string; category?: string };
 const isUuid = (value: unknown): value is string => typeof value === "string" &&
  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 function checkedDraftAdd(value: unknown): DraftAdd {
@@ -56,7 +61,9 @@ function checkedDraftAdd(value: unknown): DraftAdd {
 }
 function checkedDraftDescription(value: unknown): DraftDescription {
  if(!record(value)||!isUuid(value.id)||typeof value.description!=='string'||value.description.length>1000||value.description.includes("\0"))throw new OwnerOperationUnavailable();
- return {id:value.id,description:value.description.trim()};
+ const category=value.category===undefined?undefined:parseMerchantCategory(value.category);
+ if(category===null)throw new OwnerOperationUnavailable();
+ return {id:value.id,description:value.description.trim(),category};
 }
 const contentReadProtocol={...merchantProtocol,operation:'merchant.content.read',typ:'zayvi-merchant-content-read+jwt',resultKey:'content',permission:'store.read'} as const;
 const contentSaveProtocol={...contentReadProtocol,operation:'merchant.content.save',typ:'zayvi-merchant-content-save+jwt',inputKey:'content',permission:'store.update'} as const;
@@ -69,9 +76,11 @@ const checkoutReadProtocol={...merchantProtocol,operation:'merchant.checkout.rea
 const checkoutStartProtocol={...checkoutReadProtocol,operation:'merchant.checkout.start',typ:'zayvi-merchant-checkout-start+jwt',lockStore:true} as const;
 const checkoutRestartProtocol={...checkoutStartProtocol,operation:'merchant.checkout.restart',typ:'zayvi-merchant-checkout-restart+jwt',inputKey:'checkout',optionalInput:false} as const;
 const checkoutSaveProtocol={...checkoutStartProtocol,operation:'merchant.checkout.save',typ:'zayvi-merchant-checkout-save+jwt',inputKey:'checkout',optionalInput:false} as const;
+const sourcingReadProtocol={...merchantProtocol,operation:'merchant.sourcing.read',typ:'zayvi-sourcing-read+jwt',resultKey:'sourcing',inputKey:'sourcing',optionalInput:true,permission:'catalogue.read'} as const;
+const sourcingWriteProtocol={...sourcingReadProtocol,operation:'merchant.sourcing.write',typ:'zayvi-sourcing-write+jwt',optionalInput:false,permission:'catalogue.write'} as const;
 type Protocol<T extends StoreOperation>={
  operation:T; issuer:string; audience:string; typ:string;
- resultKey?:'shipment'|'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'; inputKey?:'shipment'|'product'|'delivery'|'kredal'|'checkout'|'content'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
+ resultKey?:'shipment'|'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; inputKey?:'shipment'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
 };
 type SummaryMode={issuer:string;bind(tenantId:unknown,storeId:unknown):OwnerLifecycleConfig;acceptsRole(role:string):boolean;key:Buffer};
 
@@ -286,7 +295,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
- return async(token:string|undefined,input?:MerchantShipmentUpdate|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:number|SellerSourceCommand|MerchantShipmentUpdate|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -301,6 +310,23 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
   if(!record(reply)||!exact(reply,['version','ok',resultKey])||reply.version!==1||reply.ok!==true)throw new OwnerOperationUnavailable();
   return parse(reply[resultKey],config);
  }catch{throw new OwnerOperationUnavailable();}};
+}
+export function createRemoteMerchantSourcing(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<SourcingOperation>){
+ const read=createRemoteStoreOperation(registeredMerchantStore(input,secret,'sourcing-read'),sourcingReadProtocol,dependencies,value=>{
+  if(!Array.isArray(value))throw new OwnerOperationUnavailable();
+  return value as SourceRequest[];
+ });
+ const write=createRemoteStoreOperation(registeredMerchantStore(input,secret,'sourcing-write'),sourcingWriteProtocol,dependencies,value=>value===true);
+ return {read:(token:string,page?:number)=>read(token,sourcingPage(page)),write:(token:string,command:SellerSourceCommand)=>write(token,command)};
+}
+export function createPrivateMerchantSourcing(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'sourcing-read'),sourcingReadProtocol,dependencies,readSellerSourcing);
+ const write=createPrivateStoreOperation(registeredMerchantStore(input,secret,'sourcing-write'),sourcingWriteProtocol,dependencies,(client,context,value)=>{
+  const command=parseSellerSourceCommand(value);
+  if(!command)throw new OwnerOperationUnavailable();
+  return writeSellerSourcing(client,context,command);
+ });
+ return {read,write};
 }
 type Database=ReturnType<typeof createStoreDatabaseAdapters>;
 /** The private IAM-only service rechecks membership, store and session activity in the data transaction. */
@@ -322,8 +348,8 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   return addMerchantDraftProduct(client,context,product,requestId);
  });
  const describe = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,(client,context,value)=>{
-  const {id,description}=checkedDraftDescription(value);
-  return editMerchantDraftDescription(client,context,id,description);
+  const {id,description,category}=checkedDraftDescription(value);
+  return editMerchantDraftDescription(client,context,id,description,category);
  });
  return {read,create,list,add,describe};
 }

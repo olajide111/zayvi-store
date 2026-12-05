@@ -245,6 +245,7 @@ exports.handler = async (event = {}) => {
     const appliedMigrations = await applyMigrations(client);
     if (action === "merchant-registration-bootstrap") {
       appliedMigrations.push(...await applyMerchantMigrations(client, path.join(__dirname, "merchant-migrations")));
+      await client.query("GRANT zayvi_sourcing_staff TO zayvi_merchant_registrar");
     }
 
     const appRole = await client.query(

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readMerchantDelivery } from "./merchant-delivery-db";
-import { listMerchantDraftProducts, readFirstMerchantProduct } from "./merchant-first-product-db";
+import { listMerchantDraftProducts } from "./merchant-first-product-db";
 import { readMerchantKredalSetup } from "./merchant-kredal-connection-db";
 import {
   parseTestCheckoutOrder, type TestCheckout, type TestCheckoutOrder, type TestCheckoutPayment,
@@ -26,28 +26,36 @@ function minorUnits(amount: string) {
 }
 
 async function readQuote(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string) {
-  const product = productId === undefined
-    ? await readFirstMerchantProduct(client, context)
-    : (await listMerchantDraftProducts(client, context)).find(item => item.id === productId);
+  const product = (await listMerchantDraftProducts(client, context))
+    .find(item => item.market === "NG" && (productId === undefined || item.id === productId));
   const delivery = await readMerchantDelivery(client, context, "NG");
   if (product?.market !== "NG" || !delivery?.settings) return null;
   return {
-    product: product.name,
-    area: delivery.settings.area,
-    priceMinor: minorUnits(product.price),
-    deliveryMinor: minorUnits(delivery.settings.fee),
+    productId: product.id,
+    quote: {
+      product: product.name,
+      area: delivery.settings.area,
+      priceMinor: minorUnits(product.price),
+      deliveryMinor: minorUnits(delivery.settings.fee),
+    },
   };
 }
 
+function usableOrder(order: TestCheckoutOrder | null, connectionId: string) {
+  if (order?.connectionId !== connectionId) return null;
+  return order.payeeVerified || (order.payment && order.payment.status !== "pending") ? order : null;
+}
+
 export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string): Promise<TestCheckout> {
-  const order = await readOrder(client, context);
+  const stored = await readOrder(client, context);
   const { connection } = await readMerchantKredalSetup(client, context);
-  if (connection?.status !== "active" || (order && order.connectionId !== connection.id)) {
+  if (connection?.status !== "active") {
     return { quote: null, order: null };
   }
+  const order = usableOrder(stored, connection.id);
   const quote = order && (productId === undefined || order.productId === productId)
     ? order.quote
-    : await readQuote(client, context, productId);
+    : (await readQuote(client, context, productId))?.quote ?? null;
   return { quote, order };
 }
 
@@ -62,11 +70,12 @@ async function writeOrder(client: StoreDatabaseClient, context: StoreRequestCont
 export async function startTestCheckout(
   client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string, productId?: string,
 ): Promise<TestCheckout> {
-  const existing = await readOrder(client, context);
+  const stored = await readOrder(client, context);
   const { connection } = await readMerchantKredalSetup(client, context);
-  if (connection?.status !== "active" || (existing && existing.connectionId !== connection.id)) {
+  if (connection?.status !== "active") {
     throw new Error("An active Nigeria test connection is required.");
   }
+  const existing = usableOrder(stored, connection.id);
   if (previousReference === undefined) {
     if (existing) {
       if (productId !== undefined && existing.productId !== productId) {
@@ -79,11 +88,11 @@ export async function startTestCheckout(
   }
 
   const selection = productId ?? existing?.productId;
-  const quote = await readQuote(client, context, selection);
-  if (!quote) throw new Error("Choose a Nigeria catalogue product and set Nigeria delivery.");
+  const selected = await readQuote(client, context, selection);
+  if (!selected) throw new Error("Choose a Nigeria catalogue product and set Nigeria delivery.");
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
-  const order = { quote, connectionId: connection.id, reference: "zayvi-test-" + randomUUID(), payment: null,
-    ...(selection ? { productId: selection } : {}) };
+  const order = { payeeVerified: true as const, quote: selected.quote, productId: selected.productId, connectionId: connection.id,
+    reference: "zayvi-test-" + randomUUID(), payment: null };
   await writeOrder(client, context, order);
   return { quote: order.quote, order };
 }

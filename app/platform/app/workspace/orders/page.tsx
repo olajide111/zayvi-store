@@ -29,7 +29,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
     <main className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to seller workspace</Link>
       <h1>Orders<span>.</span></h1>
-      <p className={styles.lead}>View recent orders for your store, including payment, shipment tracking, returns and refund status.</p>
+      <p className={styles.lead}>Track payment, dispatch and returns for orders placed with your store. Open shipment tracking to record dispatch or delivery when an order is ready.</p>
       <p>Private checkout tests are shown in <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>.</p>
       {feedback && <p role="status">{feedback}</p>}
       {orders === null ? (

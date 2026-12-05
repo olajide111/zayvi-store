@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import DefaultStoreMasthead from "./pilots/DefaultStoreMasthead";
 import { marketPath } from "@/lib/storefront-market";
 import { useRef, type ReactNode, type Ref } from "react";
@@ -38,6 +39,7 @@ export default function Header({ categories=[], market, cartCount, onCartOpen, o
     return (
       <div className={styles.connectedNavigation}>
         <DefaultStoreMasthead home={marketPath("/", market)} brand={["ZAYVI", "STORE"]} bagCount={cartCount} onBag={onCartOpen} bagRef={bagButtonRef} marketSelector={marketSelector}
+          wordmark={<ZayviWordmark alt="Zayvi Store" className="block h-auto w-20 sm:w-24" />}
           shop={<button type="button" className={styles.connectedShopAll} onClick={onShopAll}>Shop all</button>}
           search={<button type="button" className={styles.connectedSearch} onClick={onSearch} aria-label="Search products"><Search size={18} aria-hidden="true" /></button>}
         />

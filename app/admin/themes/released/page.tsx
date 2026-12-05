@@ -1,13 +1,13 @@
 import {cookies} from 'next/headers';
 import {notFound} from 'next/navigation';
 import Link from 'next/link';
-import {ADMIN_COOKIE,isAdminSessionCookieValid} from '@/lib/admin-auth';
+import {canUseCommerceAdmin} from '@/lib/admin-auth';
 import {callZayviAwsApi} from '@/lib/aws-api';
 import {resolveReleasedTheme} from '@/lib/released-theme';
 import ThemedShop from '@/components/themes/ThemedShop';
 export const dynamic='force-dynamic';
 export default async function ReleasedTheme(){
- let authorised=false;try{authorised=isAdminSessionCookieValid((await cookies()).get(ADMIN_COOKIE)?.value);}catch{}
+ let authorised=false;try{authorised=canUseCommerceAdmin(await cookies());}catch{}
  if(!authorised)notFound();
  const response=await callZayviAwsApi('/theme-release');
  const release=response.ok?resolveReleasedTheme(response.data):null;

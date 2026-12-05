@@ -9,12 +9,12 @@ export default async function Page() {
   if (!session?.token) redirect("/platform/app/onboarding");
   const content = await session.runtime.content.read(session.token).catch(() => null);
   return (
-    <main className={styles.innerPage}>
+    <div className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
-      <h1>Homepage content<span>.</span></h1>
-      <p className={styles.lead}>Set the headline and introduction for both countries. Publish when you are ready to show the changes in your private storefront Preview.</p>
+      <h1>Storefront content<span>.</span></h1>
+      <p className={styles.lead}>Edit the homepage, About Us and Contact Us, or add your own tabs. Save a draft to keep editing. Publish to update the private buyer preview for both countries.</p>
       {content ? <ContentEditor content={content} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
       <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
-    </main>
+    </div>
   );
 }

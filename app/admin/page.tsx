@@ -3,19 +3,21 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import AdminSignIn from "@/components/admin/AdminSignIn";
 import { adminSignInDestination } from "@/lib/admin-sign-in";
-import { ADMIN_COOKIE, isAdminSessionCookieValid } from "@/lib/admin-auth";
+import { canUseCommerceAdmin, legacyAdminSignInEnabled } from "@/lib/admin-auth";
+import { readAdminStaffConfig, readAdminStaffSession } from "@/lib/admin-staff";
 
 export const metadata: Metadata = { title: "Admin sign in | Zayvi Store" };
 
 export default async function AdminPage({ searchParams }: {
-  searchParams: Promise<{ next?: string | string[]; order_id?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; order_id?: string | string[]; staff?: string | string[] }>;
 }) {
-  const { next, order_id } = await searchParams;
+  const { next, order_id, staff } = await searchParams;
   // `next` is an allow-listed keyword only, never a URL (no open redirect).
   const destination = adminSignInDestination(next, order_id);
-  const sessions = (await cookies()).getAll(ADMIN_COOKIE);
+  const jar = await cookies();
+  if (canUseCommerceAdmin(jar)) redirect(destination);
+  if (readAdminStaffSession(jar)) redirect("/admin/staff");
 
-  if (sessions.length === 1 && isAdminSessionCookieValid(sessions[0].value)) redirect(destination);
-
-  return <AdminSignIn destination={destination} />;
+  return <AdminSignIn destination={destination} staffEnabled={Boolean(readAdminStaffConfig())}
+    legacyEnabled={legacyAdminSignInEnabled()} staffFailed={staff === "failed"} />;
 }

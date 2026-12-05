@@ -14,16 +14,41 @@ export type ContentEditorState = {
 export async function savePreviewContent(state: ContentEditorState, data: FormData): Promise<ContentEditorState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const copy = parseMerchantPreviewCopy({ headline: data.get("headline"), intro: data.get("intro") });
+  const ids = data.getAll("tabId");
+  const titles = data.getAll("tabTitle");
+  const bodies = data.getAll("tabBody");
+  const tabs = ids.length === titles.length && ids.length === bodies.length
+    ? ids.map((id, index) => ({ id, title: titles[index], body: bodies[index] }))
+    : null;
+  const copy = parseMerchantPreviewCopy({
+    headline: data.get("headline"),
+    intro: data.get("intro"),
+    about: data.get("about") ?? undefined,
+    contactEmail: data.get("contactEmail") ?? undefined,
+    deliveryAndReturns: data.get("deliveryAndReturns") ?? undefined,
+    menu: data.get("customMenu") === "on" ? data.getAll("menu").filter(value => value !== "") : undefined,
+    tabs,
+  });
   const revision = data.get("revision");
-  const publish = data.get("intent") === "publish";
-  if (!copy || typeof revision !== "string") return { ...state, error: "Enter a headline and introduction within the field limits.", notice: undefined };
+  const intent = data.get("intent");
+  if (!copy || typeof revision !== "string" || (intent !== "save" && intent !== "publish")) {
+    return { ...state, error: "Check all required fields. Use a unique title for each tab and shorten your text if the content is too long.", notice: undefined };
+  }
+  const publish = intent === "publish";
 
   try {
     const result = await session.runtime.content.save(session.token, { copy, revision: revision || null, publish });
     if ("conflict" in result) return { ...state, error: "Content changed in another tab. Reload before saving again.", notice: undefined };
+    if (result.draft?.about !== copy.about || result.draft?.contactEmail !== copy.contactEmail ||
+        result.draft?.deliveryAndReturns !== copy.deliveryAndReturns ||
+        JSON.stringify(result.draft?.menu) !== JSON.stringify(copy.menu) ||
+        JSON.stringify(result.draft?.tabs) !== JSON.stringify(copy.tabs) ||
+        (publish && JSON.stringify(result.published) !== JSON.stringify(copy))) {
+      return { content: result, error: "This deployment did not save all storefront settings. Your edits are still in the form." };
+    }
     revalidatePath("/platform/app/workspace/content");
     revalidatePath("/platform/app/workspace/preview");
+    revalidatePath("/platform/app/workspace/preview/collections/[slug]", "page");
     return { content: result, notice: publish ? "Published to your private Preview." : "Content draft saved." };
   } catch {
     return { ...state, error: "Could not save the content. Try again.", notice: undefined };

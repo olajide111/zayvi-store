@@ -1,0 +1,32 @@
+.section {
+  min-width: 0;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.section h2 { font-size: clamp(1.35rem, 2.5vw, 1.85rem); margin-bottom: 8px; }
+.section p { margin-block: 4px 12px; color: var(--muted); }
+.section label { display: block; margin-top: 12px; }
+.section textarea { max-width: 100%; }
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.tab { min-width: 0; padding: 14px; border: 1px solid var(--line); }
+.tab legend { max-width: 100%; padding-inline: 6px; font-weight: 650; overflow-wrap: anywhere; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.controls button, .addTab {
+  min-height: 44px;
+  border: 1px solid #aab49d;
+  padding-inline: 10px;
+  background: #fff;
+  font-weight: 600;
+}
+
+.controls button:disabled, .addTab:disabled { opacity: .55; cursor: default; }
+.controls button:enabled:hover, .addTab:enabled:hover { background: #edf2e5; }
+.addTab { margin-top: 12px; }
