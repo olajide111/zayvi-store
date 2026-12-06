@@ -4,19 +4,39 @@ import { useState, useEffect } from "react";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
 
-function cleanTitle(raw: string, max = 70): string {
+const PRESERVE = new Set(["led", "usb", "usb-c", "hdmi", "4k", "8k", "rgb", "uv", "bpa", "bpa-free", "oz", "ml"]);
+
+function smartCleanTitle(raw: string, max = 60): string {
   if (!raw) return "Untitled product";
-  let t = raw.trim()
+  let t = raw
     .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
     .trim();
-  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+
+  const seen = new Set<string>();
+  const words = t.split(/\s+/).filter(w => {
+    const key = w.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  t = words
+    .map(w => {
+      const lower = w.toLowerCase();
+      if (PRESERVE.has(lower)) return w;
+      if (/[A-Z]/.test(w) && /[a-z]/.test(w)) return w;
+      if (/\d/.test(w) && /[A-Za-z]/.test(w)) return w;
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    })
+    .join(" ");
+
   if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
   return t || "Untitled product";
 }
 
-function cleanDesc(raw?: string | null, max = 180): string {
+function cleanDesc(raw?: string | null, max = 160): string {
   if (!raw) return "";
   let d = raw.trim().replace(/\s{2,}/g, " ").replace(/<[^>]*>/g, "");
   if (d.length > max) d = d.slice(0, max - 1).trim() + "…";
@@ -47,7 +67,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
 
   if (!product) return null;
 
-  const displayTitle = cleanTitle(product.name);
+  const displayTitle = smartCleanTitle(product.name);
   const displayDesc = cleanDesc(product.desc);
 
   const handleAdd = () => {
