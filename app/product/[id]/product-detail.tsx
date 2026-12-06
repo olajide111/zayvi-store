@@ -8,6 +8,7 @@ import CartDrawer from "@/components/CartDrawer";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { marketPath } from "@/lib/storefront-market";
 import { formatDescription } from "@/lib/storefront-description";
+import { cleanProductTitle } from "@/lib/product-cleaning";
 import type { ContentMarket } from "@/lib/storefront-content";
 import type {
   StorefrontProduct,
@@ -90,6 +91,8 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
     );
   }
 
+  const displayTitle = cleanProductTitle(product.name);
+
   return (
     <div style={{ minHeight: "100vh", background: "#f8f8f6", fontFamily: "system-ui, -apple-system, sans-serif" }}>
       <div style={{ background: "#111", color: "#fff", textAlign: "center", padding: "10px 16px", fontSize: 12 }}>
@@ -109,12 +112,12 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
       </header>
 
       <div className="mx-auto grid max-w-[1100px] gap-6 px-4 py-6 sm:grid-cols-2 sm:gap-12 sm:px-6 sm:py-10">
-        <ProductGallery key={product.id} image={product.image} images={product.images} name={product.name}/>
+        <ProductGallery key={product.id} image={product.image} images={product.images} name={displayTitle}/>
 
 
         <div>
           <div style={{ fontSize: 12, color: "#777", marginBottom: 8 }}>{product.category}</div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: "#111", marginBottom: 8, lineHeight: 1.2 }}>{product.name}</h1>
+          <h1 style={{ fontSize: 28, fontWeight: 800, color: "#111", marginBottom: 8, lineHeight: 1.2 }}>{displayTitle}</h1>
           <div style={{ fontSize: 26, fontWeight: 800, color: "#111", marginBottom: 8 }}>{new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency }).format(product.price)}</div>
           <p style={{ fontSize: 12, color: "#777", marginBottom: 20 }}>
             Preview price · Delivery is calculated in your basket
