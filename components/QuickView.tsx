@@ -8,6 +8,7 @@ import styles from "./default-storefront.module.css";
 import SizePicker from "./SizePicker";
 import ProductGallery from "./ProductGallery";
 import { productPath } from "@/lib/storefront-market";
+import { cleanProductTitle, cleanProductDescription } from "@/lib/product-cleaning";
 
 const STORE_COLOR = "#215241";
 
@@ -36,6 +37,9 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
   }, [open, product]);
 
   if (!product||!open) return null;
+
+  const displayTitle = cleanProductTitle(product.name);
+  const displayDesc = cleanProductDescription(product.desc || product.longDesc, 180);
 
   const handleAdd = () => {
     onAdd(product, Math.min(20, qty), product.colors[col]?.name, product.sizes[sizeIdx]);
@@ -89,7 +93,7 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
           }}
         >
           <div style={{ background: "#f7f7f5", minHeight: 360 }}>
-            <ProductGallery key={product.id} image={product.image} images={product.images} name={product.name}/>
+            <ProductGallery key={product.id} image={product.image} images={product.images} name={displayTitle}/>
 
           </div>
 
@@ -110,9 +114,9 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
             >
               ✕
             </button>
-            <h2 id={titleId} style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>{product.name}</h2>
+            <h2 id={titleId} style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>{displayTitle}</h2>
             {!defaultDesign && <p style={{ fontSize: 12, color: "#777", marginBottom: 12 }}>Preview catalogue · Not yet available to purchase</p>}
-            <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 16 }}>{product.desc}</p>
+            {displayDesc && <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 16 }}>{displayDesc}</p>}
 
             {product.colors.length > 0 && (
               <div style={{ marginBottom: 14 }}>
