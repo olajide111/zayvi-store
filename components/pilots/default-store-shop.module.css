@@ -331,3 +331,37 @@
 .header > a:nth-child(2) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
 .cardTitle { display: block; min-height: 24px; padding: 2px 0; }
 .departments a { min-width: 32px; justify-content: center; padding: 0 4px; }
+
+/* Premium refinements — additive only */
+.card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+}
+.cardPhoto {
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(23, 27, 41, 0.06);
+}
+.cardTitle {
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.cardPrice {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.cardCategory {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.hero h1 {
+  font-weight: 800;
+}
+.primary {
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.primary:hover {
+  transform: translateY(-1px);
+}
