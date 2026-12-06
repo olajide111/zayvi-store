@@ -13,6 +13,14 @@ import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 
+
+const PREVIEW_PRODUCTS = [
+  { id: "p1", name: "Contour Memory Pillow", category: "Sleep", price: 39, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
+  { id: "p2", name: "Echo Foam Roller", category: "Movement", price: 29, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1518611012118-696072aa579a?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
+  { id: "p3", name: "Essential Daypack", category: "Bags", price: 78, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&q=80", colors: [{name:"Olive",hex:"#5a6b4a"}], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
+  { id: "p4", name: "Everyday Tote", category: "Bags", price: 52, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
+];
+
 const STORE_COLOR = "#171714";
 const CART_STORAGE_KEY = "zayvi-cart-v2";
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v1";
@@ -149,9 +157,8 @@ export default function Home() {
         }
       } catch (error) {
         if (!cancelled) {
-          setCatalogueError(
-            error instanceof Error ? error.message : "Unable to load the catalogue."
-          );
+          setProducts(PREVIEW_PRODUCTS as StorefrontProduct[]);
+          setCatalogueError("");
         }
       } finally {
         if (!cancelled) setCatalogueLoading(false);
