@@ -4,14 +4,35 @@ import { useState } from "react";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
 
-function cleanTitle(raw: string, max = 60): string {
+const PRESERVE = new Set(["led", "usb", "usb-c", "hdmi", "4k", "8k", "rgb", "uv", "bpa", "bpa-free", "oz", "ml"]);
+
+function smartCleanTitle(raw: string, max = 48): string {
   if (!raw) return "Untitled product";
-  let t = raw.trim()
+  let t = raw
     .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
     .replace(/\s{2,}/g, " ")
     .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
     .trim();
-  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+
+  // Drop repeated words while keeping order
+  const seen = new Set<string>();
+  const words = t.split(/\s+/).filter(w => {
+    const key = w.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  t = words
+    .map(w => {
+      const lower = w.toLowerCase();
+      if (PRESERVE.has(lower)) return w;
+      if (/[A-Z]/.test(w) && /[a-z]/.test(w)) return w;
+      if (/\d/.test(w) && /[A-Za-z]/.test(w)) return w;
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    })
+    .join(" ");
+
   if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
   return t || "Untitled product";
 }
@@ -39,7 +60,7 @@ export default function ProductCard({ product, onView, onAdd }: Props) {
     }
   ).format(Number(product.price));
 
-  const displayTitle = cleanTitle(product.name);
+  const displayTitle = smartCleanTitle(product.name);
   const imageOk = hasImage(product.image);
 
   return (
