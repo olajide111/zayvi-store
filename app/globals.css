@@ -126,3 +126,92 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Premium cinematic hero — matches approved mockup */
+.z-hero-cinematic {
+  position: relative;
+  min-height: 82vh;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: #0c1210;
+}
+.z-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.65;
+}
+.z-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(12,18,16,0.88) 0%, rgba(12,18,16,0.5) 55%, rgba(12,18,16,0.2) 100%);
+}
+.z-hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 40px 80px;
+  color: #fff;
+}
+.z-hero-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.7);
+  margin: 0 0 16px;
+}
+.z-hero-content h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(42px, 6.5vw, 84px);
+  line-height: 0.95;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  margin: 0 0 18px;
+}
+.z-hero-content h1 em {
+  font-style: italic;
+  font-weight: 400;
+}
+.z-hero-sub {
+  max-width: 420px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: rgba(255,255,255,0.75);
+  margin: 0 0 28px;
+}
+.z-hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.z-btn-primary {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0c1210;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+}
+.z-btn-primary:hover { background: rgba(255,255,255,0.9); }
+.z-btn-ghost {
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid rgba(255,255,255,0.4);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.z-btn-ghost:hover { background: rgba(255,255,255,0.2); }
+
+@media (max-width: 700px) {
+  .z-hero-cinematic { min-height: 72vh; }
+  .z-hero-content { padding: 0 20px 48px; }
+}
