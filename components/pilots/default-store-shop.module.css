@@ -1,4 +1,4 @@
-.shop{--ink:#171b29;--accent:#1f3a8a;--paper:#f6f7fb;--soft:#e8eef8;background:var(--paper);color:var(--ink);font-family:Georgia,'Times New Roman',serif;min-height:100vh;isolation:isolate}
+.shop{--ink:#171b29;--accent:#9a6b3f;--paper:#f6f7fb;--soft:#e8eef8;background:var(--paper);color:var(--ink);font-family:Georgia,'Times New Roman',serif;min-height:100vh;isolation:isolate}
 .shop *{box-sizing:border-box;min-width:0}
 .shop a{color:inherit;text-decoration:none}
 .shop button,.shop input,.shop select{font:inherit}
