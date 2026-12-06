@@ -1,36 +1,143 @@
-'use client';
-import {useState} from 'react';
-import Link from 'next/link';
-import type {StorefrontProduct} from '@/lib/storefront-products';
-import {productPath} from '@/lib/storefront-market';
-import s from './original.module.css';
-import shop from './pilots/default-store-shop.module.css';
-import CatalogueImage from './CatalogueImage';
-import { ArrowRight } from 'lucide-react';
-import { cleanProductTitle } from '@/lib/product-cleaning';
+"use client";
 
-type Props={product:StorefrontProduct;onView:(p:StorefrontProduct)=>void;onAdd:(p:StorefrontProduct,qty?:number,color?:string,size?:string)=>void;defaultDesign?:boolean};
+import { useState } from "react";
+import type { StorefrontProduct } from "@/lib/storefront-products";
+import Link from "next/link";
 
-export default function ProductCard({product:p,onView,onAdd,defaultDesign=false}:Props){
- const [failed,setFailed]=useState(false),options=p.colors.length>0||p.sizes.length>0;
- const price=new Intl.NumberFormat(p.marketCode==='NG'?'en-NG':'en-GB',{style:'currency',currency:p.currency||(p.marketCode==='NG'?'NGN':'GBP')}).format(Number(p.price));
- const displayTitle = cleanProductTitle(p.name);
+function cleanTitle(raw: string, max = 60): string {
+  if (!raw) return "Untitled product";
+  let t = raw.trim()
+    .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
+    .trim();
+  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
+  return t || "Untitled product";
+}
 
- if (defaultDesign) return (
-  <article className={shop.card}>
-   <button type="button" className={shop.cardPhoto} aria-label={`Quick shop ${displayTitle}`} aria-haspopup="dialog" onClick={()=>onView(p)}>
-    <CatalogueImage src={p.image} alt={displayTitle} fallback={displayTitle} loading="lazy" />
-   </button>
-   <div>
-    <p className={shop.cardCategory}>{p.category}</p>
-    <Link className={shop.cardTitle} href={productPath(p.id,p.marketCode)}>{displayTitle}</Link>
-    <p className={shop.cardPrice}>{price}</p>
-    <button type="button" className={shop.choose} aria-haspopup="dialog" onClick={()=>onView(p)}>
-     {options ? "Choose options" : "Quick shop"} <ArrowRight size={14} aria-hidden="true" />
-    </button>
-   </div>
-  </article>
- );
+function hasImage(url?: string | null): boolean {
+  if (!url) return false;
+  return url.startsWith("http") || url.startsWith("/") || url.startsWith("data:");
+}
 
- return <article className={s.card}><div className={s.photo}><Link href={productPath(p.id,p.marketCode)} aria-label={`View ${displayTitle}`}>{p.image&&!failed?<img src={p.image} alt={displayTitle} loading="lazy" onError={()=>setFailed(true)}/>:<div className={s.placeholder}>Image unavailable · {displayTitle}</div>}</Link><button className={s.quick} onClick={()=>onView(p)} aria-label={`Quick view ${displayTitle}`}>Quick view ↗</button></div><div className={s.cardInfo}><span className={s.categoryLabel}>{p.category}</span><Link className={s.productName} href={productPath(p.id,p.marketCode)}>{displayTitle}</Link><div className={s.cardBottom}><span className={s.price}>{price}</span><button onClick={()=>options?onView(p):onAdd(p,1)} aria-label={`${options?'Choose options for':'Add to preview cart:'} ${displayTitle}`}>{options?'Choose options':'Add to cart +'}</button></div><p className={s.note}>Preview catalogue · No live purchase</p></div></article>;
+type Props = {
+  product: StorefrontProduct;
+  onView: (p: StorefrontProduct) => void;
+  onAdd: (p: StorefrontProduct, qty?: number, color?: string, size?: string) => void;
+};
+
+export default function ProductCard({ product, onView, onAdd }: Props) {
+  const [hov, setHov] = useState(false);
+  const currency = product.currency || (product.marketCode === "NG" ? "NGN" : "GBP");
+  const formattedPrice = new Intl.NumberFormat(
+    product.marketCode === "NG" ? "en-NG" : "en-GB",
+    {
+      style: "currency",
+      currency,
+      maximumFractionDigits: currency === "NGN" ? 0 : 2,
+    }
+  ).format(Number(product.price));
+
+  const displayTitle = cleanTitle(product.name);
+  const imageOk = hasImage(product.image);
+
+  return (
+    <div
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        background: "#fff",
+        borderRadius: 12,
+        overflow: "hidden",
+        boxShadow: hov ? "0 12px 40px rgba(0,0,0,.1)" : "0 1px 4px rgba(0,0,0,.04)",
+        transform: hov ? "translateY(-2px)" : "translateY(0)",
+        transition: "all .25s ease",
+      }}
+    >
+      <div style={{ background: "#f7f7f5", height: 260, position: "relative", overflow: "hidden" }}>
+        {imageOk ? (
+          <Link href={`/product/${product.id}`}>
+            <img
+              src={product.image}
+              alt={displayTitle}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                transform: hov ? "scale(1.04)" : "scale(1)",
+                transition: "transform .4s ease",
+                cursor: "pointer",
+              }}
+            />
+          </Link>
+        ) : (
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#aaa",
+              fontSize: 13,
+              background: "#f3f3f1",
+            }}
+          >
+            Image unavailable
+          </div>
+        )}
+        {hov && (
+          <button
+            onClick={() => onView(product)}
+            style={{
+              position: "absolute",
+              bottom: 14,
+              left: "50%",
+              transform: "translateX(-50%)",
+              background: "rgba(255,255,255,.96)",
+              border: "none",
+              borderRadius: 6,
+              padding: "8px 16px",
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+              boxShadow: "0 4px 12px rgba(0,0,0,.1)",
+            }}
+          >
+            Quick shop
+          </button>
+        )}
+      </div>
+
+      <div style={{ padding: "16px 16px 18px" }}>
+        <div style={{ fontSize: 11, color: "#888", letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 6 }}>
+          {product.category}
+        </div>
+        <Link href={`/product/${product.id}`} style={{ textDecoration: "none" }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: "#111", marginBottom: 6, lineHeight: 1.35 }}>
+            {displayTitle}
+          </div>
+        </Link>
+        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 12 }}>{formattedPrice}</div>
+        <button
+          title="Add this product to your bag"
+          onClick={() => onAdd(product, 1, product.colors[0]?.name, product.sizes[0])}
+          style={{
+            width: "100%",
+            background: "transparent",
+            color: "#17251e",
+            border: "1px solid #e5e5e5",
+            borderRadius: 6,
+            padding: "9px 14px",
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          Quick shop →
+        </button>
+      </div>
+    </div>
+  );
 }
