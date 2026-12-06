@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import type {StorefrontProduct} from '@/lib/storefront-products';
 import {productPath} from '@/lib/storefront-market';
+import {cleanProductTitle} from '@/lib/product-cleaning';
 
 type Props={
   onShopAll:()=>void;
@@ -39,6 +40,14 @@ export default function Hero({onShopAll,onBestSellers,products=[],loading=false}
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/75">
             Useful pieces. A little more character. Explore the things that make your everyday feel more like you.
           </p>
+          {!loading && feature && (
+            <Link
+              href={productPath(feature.id, feature.marketCode)}
+              className="mt-6 inline-block text-sm text-white/80 underline decoration-white/40 underline-offset-4 hover:text-white"
+            >
+              Featured: {cleanProductTitle(feature.name)}
+            </Link>
+          )}
           <div className="mt-8 flex flex-wrap gap-3">
             <button
               type="button"
