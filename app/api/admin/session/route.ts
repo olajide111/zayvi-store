@@ -1,12 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSession } from "@/lib/admin-auth";
-import { adminLoginThrottle, clientKey } from "@/lib/login-throttle";
+import { ADMIN_COOKIE, ADMIN_SESSION_MAX_AGE, createAdminSession, hasAdminSession } from "@/lib/admin-auth";
+import { adminLoginLimiter, attemptAdminLogin } from "@/lib/admin-login-guard";
+import { ADMIN_WRONG_PASSWORD, adminTooManyAttemptsMessage } from "@/lib/admin-sign-in";
 
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const { hasAdminSession } = await import("@/lib/admin-auth");
   return NextResponse.json({ authenticated: hasAdminSession(request) });
 }
 
@@ -14,16 +13,6 @@ export async function POST(request: NextRequest) {
   const configuredPassword = process.env.ZAYVI_ADMIN_PASSWORD;
   if (!configuredPassword) {
     return NextResponse.json({ error: "Admin access is not configured yet." }, { status: 503 });
-  }
-
-  // Wrong tries are limited per address (lib/login-throttle.ts, group audit 5 Dec 2026).
-  const who = clientKey(request.headers);
-  const wait = adminLoginThrottle.retryAfterMs(who);
-  if (wait > 0) {
-    return NextResponse.json(
-      { error: "Too many wrong passwords. Try again later." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil(wait / 1000)) } }
-    );
   }
 
   let password = "";
@@ -34,16 +23,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Enter your admin password." }, { status: 400 });
   }
 
-  const expected = Buffer.from(configuredPassword);
-  const supplied = Buffer.from(password);
-  if (!password || expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
-    adminLoginThrottle.fail(who);
-    return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
+  // Constant-time digest comparison plus per-client and global failure limits.
+  const outcome = await attemptAdminLogin(request, password, configuredPassword, { limiter: adminLoginLimiter });
+  if (outcome.status === "locked") {
+    return NextResponse.json(
+      { error: adminTooManyAttemptsMessage(outcome.retryAfterSeconds), retryAfter: outcome.retryAfterSeconds },
+      { status: 429, headers: { "Retry-After": String(outcome.retryAfterSeconds), "Cache-Control": "no-store" } },
+    );
   }
-  adminLoginThrottle.succeed(who);
+  if (outcome.status !== "ok") {
+    return NextResponse.json({ error: ADMIN_WRONG_PASSWORD }, { status: 401 });
+  }
+
+  const session = createAdminSession();
+  if (!session) return NextResponse.json({ error: "Admin access is not configured yet." }, { status: 503 });
 
   const response = NextResponse.json({ success: true });
-  response.cookies.set(ADMIN_COOKIE, createAdminSession(), {
+  response.cookies.set(ADMIN_COOKIE, session, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
