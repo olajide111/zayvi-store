@@ -56,6 +56,13 @@ export async function GET(request: NextRequest) {
         data.connection.externalConnectionId
       );
 
+      // Which Kredal business the approver connected. Shown in admin so a
+      // connection made from the wrong Kredal account is seen at once.
+      const kredalBusinessName =
+        typeof provider.business_name === "string" && provider.business_name
+          ? provider.business_name
+          : null;
+
       if (
         provider.status &&
         provider.status !== data.connection.status
@@ -77,11 +84,17 @@ export async function GET(request: NextRequest) {
         );
 
         if (synced.ok) {
-          return NextResponse.json(synced.data, {
-            headers: { "cache-control": "no-store" },
-          });
+          return NextResponse.json(
+            { ...(synced.data as object), kredalBusinessName },
+            { headers: { "cache-control": "no-store" } }
+          );
         }
       }
+
+      return NextResponse.json(
+        { ...data, kredalBusinessName },
+        { headers: { "cache-control": "no-store" } }
+      );
     } catch (error) {
       console.warn("Kredal connection refresh failed", error);
     }
