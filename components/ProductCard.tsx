@@ -25,9 +25,10 @@ type Props = {
   product: StorefrontProduct;
   onView: (p: StorefrontProduct) => void;
   onAdd: (p: StorefrontProduct, qty?: number, color?: string, size?: string) => void;
+  defaultDesign?: boolean;
 };
 
-export default function ProductCard({ product, onView, onAdd }: Props) {
+export default function ProductCard({ product, onView, onAdd, defaultDesign }: Props) {
   const [hov, setHov] = useState(false);
   const currency = product.currency || (product.marketCode === "NG" ? "NGN" : "GBP");
   const formattedPrice = new Intl.NumberFormat(

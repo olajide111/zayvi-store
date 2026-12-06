@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject, type ReactNode } from "react";
 
 const STORE_NAME = "ZAYVI";
 
@@ -10,6 +10,11 @@ type Props = {
   onShopAll: () => void;
   onCategory: (cat: string) => void;
   scrolled: boolean;
+  market?: string;
+  categories?: string[];
+  onBestSellers?: () => void;
+  bagButtonRef?: RefObject<HTMLButtonElement | null>;
+  marketSelector?: ReactNode;
 };
 
 export default function Header({ cartCount, onCartOpen, onShopAll, onCategory, scrolled }: Props) {

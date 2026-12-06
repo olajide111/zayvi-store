@@ -23,9 +23,11 @@ type Props = {
     customerName: string;
     customerEmail: string;
     phone?: string;
-  }) => Promise<{ orderNumber: string; orderId: string }>;
+  }) => Promise<{ orderNumber: string; orderId?: string }>;
   verifiedSubtotal: number | null;
   pricingState: "idle" | "checking" | "verified" | "error";
+  pricingIssue?: string | null;
+  onRetryPricing?: () => void;
   marketCode: "GB" | "NG";
 };
 
