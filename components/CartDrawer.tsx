@@ -1,18 +1,6 @@
 "use client";
 
-import defaultStyles from "./default-storefront.module.css";
-import { PreviewOrderReceipt } from "@/components/PreviewOrderReceipt";
-import { usePreviewReceipt } from "@/hooks/usePreviewReceipt";
-import {useModalDialog} from "@/hooks/useModalDialog";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-import {
-  isDeliveryQuote, type DeliveryAddress, type DeliveryQuote,
-  type DraftOrderDetails, type DraftOrderReceipt, type RecoveredPreviewReceipt,
-} from "@/lib/delivery";
-
-const STORE_COLOR = "#215241";
-const emptyAddress: DeliveryAddress = { line1: "", line2: "", city: "", region: "", postcode: "" };
-const fieldClass = "mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-[#9eafa3] px-3 text-base focus-visible:outline-2 focus-visible:outline-[#215241]";
+import { useState } from "react";
 
 export type CartItem = {
   id: string;
@@ -28,135 +16,80 @@ export type CartItem = {
 type Props = {
   cart: CartItem[];
   open: boolean;
-  defaultDesign?: boolean;
   onClose: () => void;
   onQty: (id: string, color: string | undefined, size: string | undefined, d: number) => void;
   onRemove: (id: string, color: string | undefined, size: string | undefined) => void;
-  onCreateDraftOrder: (details: DraftOrderDetails) => Promise<DraftOrderReceipt>;
+  onCreateDraftOrder: (details: {
+    customerName: string;
+    customerEmail: string;
+    phone?: string;
+  }) => Promise<{ orderNumber: string; orderId: string }>;
   verifiedSubtotal: number | null;
   pricingState: "idle" | "checking" | "verified" | "error";
-  pricingIssue?: { message: string; item: Pick<CartItem, "id" | "selectedColor" | "selectedSize"> };
-  onRetryPricing: () => void;
   marketCode: "GB" | "NG";
 };
+
+function cleanTitle(raw: string, max = 50): string {
+  if (!raw) return "Untitled product";
+  let t = raw.trim()
+    .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
+    .trim();
+  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
+  return t || "Untitled product";
+}
 
 export default function CartDrawer({
   cart,
   open,
-  defaultDesign = false,
   onClose,
   onQty,
   onRemove,
   onCreateDraftOrder,
   verifiedSubtotal,
   pricingState,
-  pricingIssue,
-  onRetryPricing,
   marketCode,
 }: Props) {
-  const dialog=useModalDialog(open,onClose);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState(emptyAddress);
-  const [saving, setSaving] = useState(false);
-  const [localReceipt, setLocalReceipt] = useState<{ market: Props["marketCode"]; receipt: RecoveredPreviewReceipt } | null>(null);
+  const [draftState, setDraftState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [draftMessage, setDraftMessage] = useState("");
-  const [quoteResult, setQuoteResult] = useState<{ market: string; revision: number; quote: DeliveryQuote | null } | null>(null);
-  const [revision, setRevision] = useState(0);
-  const quote = quoteResult?.market === marketCode && quoteResult.revision === revision ? quoteResult.quote : null;
-  const quoteFailed = quoteResult?.market === marketCode && quoteResult.revision === revision && !quoteResult.quote;
-  const hasItems = cart.length > 0;
-  const savedReceipt = localReceipt?.market === marketCode ? localReceipt.receipt : null;
-  const { result: currentRecovery, retry: retryReceipt } = usePreviewReceipt(marketCode, open && !hasItems && !savedReceipt);
-  const receipt = savedReceipt ?? currentRecovery?.receipt;
-  const isNigeria = marketCode === "NG";
-  const subtotal = pricingState === "verified" ? verifiedSubtotal : null;
-  const receiptHeading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    if (open && !hasItems && receipt) receiptHeading.current?.focus();
-  }, [open, hasItems, receipt]);
-
-  useEffect(() => {
-    if (!open || !hasItems) return;
-    const controller = new AbortController();
-    let active = true;
-    const timer = setTimeout(() => controller.abort(), 15_000);
-
-    fetch(`/api/storefront/delivery?market=${marketCode}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => response.ok ? await response.json() : null)
-      .then((data) => {
-        if (active) setQuoteResult({ market: marketCode, revision, quote: isDeliveryQuote(data, marketCode) ? data : null });
-      })
-      .catch(() => {
-        if (active) setQuoteResult({ market: marketCode, revision, quote: null });
-      })
-      .finally(() => clearTimeout(timer));
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [open, hasItems, marketCode, revision]);
-
-  async function saveDraft(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving || (!quote && !quoteFailed) || subtotal === null) return;
-    setSaving(true);
-    setDraftMessage("");
-    const items = cart.map(({ id, name, qty, selectedColor, selectedSize }) => ({ id, name, qty, selectedColor, selectedSize }));
-    try {
-      const result = await onCreateDraftOrder({
-        customerName,
-        customerEmail,
-        phone: phone.trim() || undefined,
-        ...(quote ? { deliveryAddress: address, shippingMinor: quote.shippingMinor } : {}),
-      });
-      setLocalReceipt({ market: marketCode, receipt: { ...result, items, paymentStatus: "unpaid" } });
-      setCustomerName("");
-      setCustomerEmail("");
-      setPhone("");
-      setAddress(emptyAddress);
-    } catch (error) {
-      setDraftMessage(error instanceof Error ? error.message : "Unable to create draft order.");
-      setRevision((current) => current + 1);
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const browserSubtotal = cart.reduce((a, i) => a + i.price * i.qty, 0);
   const currency = marketCode === "NG" ? "NGN" : "GBP";
-  const formatMoney = (value: number, code = currency) =>
-    new Intl.NumberFormat(code === "NGN" ? "en-NG" : "en-GB", {
+  const formatMoney = (value: number) =>
+    new Intl.NumberFormat(marketCode === "NG" ? "en-NG" : "en-GB", {
       style: "currency",
-      currency: code,
+      currency,
+      maximumFractionDigits: marketCode === "NG" ? 0 : 2,
     }).format(value);
+  const sub = verifiedSubtotal ?? browserSubtotal;
   const cnt = cart.reduce((a, i) => a + i.qty, 0);
 
   return (
     <>
       <div
-        className={defaultDesign ? defaultStyles.bagMotion : undefined}
         onClick={onClose}
         style={{
           position: "fixed",
           inset: 0,
-          background: "rgba(0,0,0,.45)",
+          background: "rgba(0,0,0,.4)",
           zIndex: 1100,
           opacity: open ? 1 : 0,
           pointerEvents: open ? "all" : "none",
           transition: "opacity .3s",
         }}
       />
-      <div ref={dialog} role="dialog" aria-modal={open?true:undefined} aria-label={defaultDesign ? "Your shopping bag" : "Your shopping cart"} className={defaultDesign ? defaultStyles.bagMotion : undefined} aria-hidden={!open} inert={!open} tabIndex={-1}
+      <div
         style={{
           position: "fixed",
           top: 0,
           right: 0,
           bottom: 0,
-          width: 400,
+          width: 420,
           maxWidth: "100%",
           background: "#fff",
           zIndex: 1101,
@@ -164,162 +97,172 @@ export default function CartDrawer({
           flexDirection: "column",
           transform: open ? "translateX(0)" : "translateX(100%)",
           transition: "transform .35s cubic-bezier(.4,0,.2,1)",
-          boxShadow: "-8px 0 40px rgba(0,0,0,.14)",
+          boxShadow: "-8px 0 40px rgba(0,0,0,.1)",
         }}
       >
-        <div style={{ padding: "20px 24px", borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ padding: "24px 28px", borderBottom: "1px solid #f5f5f5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#111" }}>{defaultDesign ? "Your bag" : "Your Cart"}</div>
-            <div style={{ fontSize: 12, color: "#aaa", marginTop: 2 }}>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#111" }}>Your bag</div>
+            <div style={{ fontSize: 12, color: "#888", marginTop: 2 }}>
               {cnt} item{cnt !== 1 ? "s" : ""}
             </div>
           </div>
           <button
             onClick={onClose}
-            aria-label="Close cart"
-            style={{ width: 34, height: 34, borderRadius: "50%", border: "1px solid #eee", background: "#fafafa", cursor: "pointer", fontSize: 16 }}
+            style={{ width: 32, height: 32, borderRadius: "50%", border: "1px solid #eee", background: "#fafafa", cursor: "pointer", fontSize: 14 }}
           >
             ✕
           </button>
         </div>
 
-        <div style={{ padding: "12px 24px", background: "#fafafa", borderBottom: "1px solid #f0f0f0" }}>
-          <div style={{ fontSize: 12, color: STORE_COLOR, fontWeight: 700 }}>
-            Preview {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} — Preview orders only
+        <div style={{ padding: "12px 28px", background: "#fafafa", borderBottom: "1px solid #f5f5f5" }}>
+          <div style={{ fontSize: 12, color: "#666" }}>
+            Preview · {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"}
           </div>
-          <p style={{ margin: "4px 0 0", fontSize: 12, color: "#52635b" }}>
-            Payment is not open yet. Saving a draft order does not take payment.
-          </p>
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
-          {!hasItems && receipt ? (
-            <PreviewOrderReceipt receipt={receipt} headingRef={receiptHeading} />
-          ) : !hasItems && !currentRecovery ? (
-            <p role="status" className="text-sm">Checking for a saved Preview order…</p>
-          ) : !hasItems && currentRecovery?.failed ? (
-            <div className="text-sm">
-              <p role="status">Could not check for a saved Preview order.</p>
-              <button type="button" className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={retryReceipt}>Check again</button>
-            </div>
-          ) : !hasItems ? (
-            <div style={{ textAlign: "center", padding: "60px 0" }}>
-              <div style={{ fontSize: 48, marginBottom: 12 }}>🛒</div>
-              <div style={{ fontSize: 14, color: "#aaa" }}>Your cart is empty</div>
+        <div style={{ flex: 1, overflowY: "auto", padding: "20px 28px" }}>
+          {cart.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "80px 0" }}>
+              <div style={{ fontSize: 15, color: "#888" }}>Your bag is empty</div>
             </div>
           ) : (
             cart.map((item) => {
-              const issue = pricingIssue?.item;
-              const issueMessage = issue?.id === item.id &&
-                issue.selectedColor === item.selectedColor && issue.selectedSize === item.selectedSize
-                ? pricingIssue?.message
-                : undefined;
+              const displayName = cleanTitle(item.name);
               return (
                 <div
                   key={`${item.id}-${item.selectedColor || ""}-${item.selectedSize || ""}`}
-                  style={{ display: "flex", gap: 14, paddingBottom: 16, marginBottom: 16, borderBottom: "1px solid #f5f5f5" }}
+                  style={{ display: "flex", gap: 16, paddingBottom: 20, marginBottom: 20, borderBottom: "1px solid #f5f5f5" }}
                 >
-                  <div style={{ width: 68, height: 68, background: "#f9f9f9", borderRadius: 10, overflow: "hidden", flexShrink: 0 }}>
+                  <div style={{ width: 72, height: 72, background: "#f7f7f5", borderRadius: 8, overflow: "hidden", flexShrink: 0 }}>
                     {item.image ? (
-                      <img src={item.image} alt={item.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img src={item.image} alt={displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     ) : (
-                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>
-                        {item.emoji}
+                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, color: "#ccc" }}>
+                        —
                       </div>
                     )}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {item.name}
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#111", lineHeight: 1.3 }}>
+                      {displayName}
                     </div>
                     {(item.selectedColor || item.selectedSize) && (
-                      <div style={{ fontSize: 11, color: "#aaa", marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
                         {[item.selectedColor, item.selectedSize].filter(Boolean).join(" · ")}
                       </div>
                     )}
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
-                      <div style={{ display: "flex", border: "1px solid #e5e5e5", borderRadius: 6 }}>
-                        <button disabled={saving} onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, -1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>−</button>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10 }}>
+                      <div style={{ display: "flex", border: "1px solid #e8e8e8", borderRadius: 6 }}>
+                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, -1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer", fontSize: 14 }}>−</button>
                         <span style={{ width: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600 }}>{item.qty}</span>
-                        <button disabled={saving} onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>+</button>
+                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer", fontSize: 14 }}>+</button>
                       </div>
                       <div style={{ textAlign: "right" }}>
-                        {subtotal !== null && <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(Math.round(item.price * 100) * item.qty / 100)}</div>}
-                        <button aria-label={`Remove ${[item.name, item.selectedColor, item.selectedSize].filter(Boolean).join(", ")}`} disabled={saving} onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
+                        <div style={{ fontSize: 14, fontWeight: 700 }}>{formatMoney(item.price * item.qty)}</div>
+                        <button onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 11, color: "#aaa", background: "none", border: "none", cursor: "pointer", marginTop: 2 }}>
                           Remove
                         </button>
                       </div>
                     </div>
-                    {issueMessage && <p role="alert" className="mt-2 text-sm text-red-800">{issueMessage} Remove this item to continue.</p>}
                   </div>
                 </div>
               );
             })
           )}
-          {hasItems && (
-            <section aria-labelledby="cart-delivery" className="mt-2 space-y-4 border-t border-[#e4e9e5] pt-4 pb-4">
-              <h2 id="cart-delivery" className="text-base font-semibold">Delivery details</h2>
-              <p className="text-sm text-[#52635b]">Use a sample address for this unpaid Preview order.</p>
-              <dl className="space-y-2 rounded-xl bg-[#f3f7f2] p-3 text-sm">
-                <div className="flex justify-between gap-2"><dt>Subtotal</dt><dd>{subtotal === null ? "—" : formatMoney(subtotal)}</dd></div>
-                <div className="flex justify-between gap-2"><dt>Preview delivery</dt><dd>{quote ? formatMoney(quote.shippingMinor / 100) : "—"}</dd></div>
-                <div className="flex justify-between gap-2 border-t border-[#dfe6e1] pt-2 font-semibold"><dt>Estimated draft total</dt><dd>{quote && subtotal !== null ? formatMoney(subtotal + quote.shippingMinor / 100) : "—"}</dd></div>
-              </dl>
-              {pricingState === "error" && !pricingIssue && (
-                <div className="text-sm">
-                  <p role="status">Cart prices could not be checked.</p>
-                  <button type="button" disabled={saving} className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={onRetryPricing}>Check prices again</button>
-                </div>
-              )}
-              {quoteFailed && (
-                <div className="text-sm">
-                  <p role="status">Preview delivery is unavailable. You can still save a draft without an address or delivery fee.</p>
-                  <button type="button" className={defaultDesign ? `mt-2 ${defaultStyles.storefrontAction}` : "mt-2 min-h-11 text-[#215241] underline"} onClick={() => setRevision((current) => current + 1)}>Check again</button>
-                </div>
-              )}
-              {!quote && !quoteFailed ? <p role="status" className="text-sm">Checking delivery setup…</p> : (
-                <form onSubmit={saveDraft} className="space-y-3 text-sm">
-                  <label className="block">Full name
-                    <input className={fieldClass} value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" maxLength={120} required />
-                  </label>
-                  <label className="block">Email address
-                    <input className={fieldClass} value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} type="email" autoComplete="email" maxLength={254} required />
-                  </label>
-                  <label className="block">Phone (optional)
-                    <input className={fieldClass} value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" autoComplete="tel" maxLength={32} />
-                  </label>
-                  {quote && <fieldset className="min-w-0 space-y-3">
-                    <legend className="font-semibold">{isNigeria ? "Nigeria" : "United Kingdom"} address</legend>
-                    {([
-                      ["line1", "Street address", "address-line1", true],
-                      ["line2", "Flat, unit or landmark (optional)", "address-line2", false],
-                      ["city", "Town or city", "address-level2", true],
-                      ["region", isNigeria ? "State or FCT" : "County (optional)", "address-level1", isNigeria],
-                      ["postcode", isNigeria ? "Postcode (optional)" : "Postcode", "postal-code", !isNigeria],
-                    ] as const).map(([key, label, autocomplete, required]) => (
-                      <label key={key} className="block">{label}
-                        <input
-                          className={fieldClass}
-                          value={address[key]}
-                          onChange={(event) => setAddress((current) => ({ ...current, [key]: event.target.value }))}
-                          autoComplete={"shipping " + autocomplete}
-                          inputMode={isNigeria && key === "postcode" ? "numeric" : undefined}
-                          maxLength={120}
-                          required={required}
-                        />
-                      </label>
-                    ))}
-                  </fieldset>}
-                  <button type="submit" disabled={saving || subtotal === null} className="min-h-11 w-full rounded-lg bg-[#215241] px-3 font-semibold text-white disabled:opacity-50">
-                    {saving ? "Saving draft…" : quote ? "Save Preview draft order" : "Save draft without delivery"}
-                  </button>
-                  {(pricingState === "idle" || pricingState === "checking") && <p role="status" className="text-[#52635b]">Checking current cart prices…</p>}
-                </form>
-              )}
-              {draftMessage && <p role="alert" className="text-sm text-red-800">{draftMessage}</p>}
-            </section>
-          )}
         </div>
+
+        {cart.length > 0 && (
+          <div style={{ padding: 28, borderTop: "1px solid #f5f5f5" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20, fontSize: 16, fontWeight: 700 }}>
+              <span>Subtotal</span>
+              <span>{formatMoney(sub)}</span>
+            </div>
+
+            <div style={{ marginBottom: 12, textAlign: "center", fontSize: 11, color: pricingState === "verified" ? "#15803d" : pricingState === "error" ? "#b45309" : "#888" }}>
+              {pricingState === "verified"
+                ? "Prices verified"
+                : pricingState === "checking"
+                  ? "Checking prices…"
+                  : pricingState === "error"
+                    ? "Price check unavailable"
+                    : "Preview bag"}
+            </div>
+            <div style={{ display: "grid", gap: 10 }}>
+              <input
+                value={customerName}
+                onChange={(event) => setCustomerName(event.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
+              />
+              <input
+                value={customerEmail}
+                onChange={(event) => setCustomerEmail(event.target.value)}
+                placeholder="Email address"
+                type="email"
+                autoComplete="email"
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
+              />
+              <input
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Phone (optional)"
+                autoComplete="tel"
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
+              />
+              <button
+                type="button"
+                disabled={draftState === "saving" || pricingState !== "verified"}
+                onClick={async () => {
+                  setDraftMessage("");
+                  setDraftState("saving");
+                  try {
+                    const result = await onCreateDraftOrder({
+                      customerName,
+                      customerEmail,
+                      phone: phone || undefined,
+                    });
+                    setDraftState("saved");
+                    setDraftMessage(`Draft order ${result.orderNumber} created`);
+                  } catch (error) {
+                    setDraftState("error");
+                    setDraftMessage(error instanceof Error ? error.message : "Unable to create draft order.");
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  border: "none",
+                  borderRadius: 8,
+                  padding: "13px 14px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  background: pricingState === "verified" ? "#17251e" : "#e5e5e5",
+                  color: "#fff",
+                  cursor: draftState === "saving" || pricingState !== "verified" ? "not-allowed" : "pointer",
+                  marginTop: 4,
+                }}
+              >
+                {draftState === "saving" ? "Saving…" : "Save preview order"}
+              </button>
+              {draftMessage && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    textAlign: "center",
+                    color: draftState === "saved" ? "#15803d" : "#b45309",
+                  }}
+                >
+                  {draftMessage}
+                </div>
+              )}
+            </div>
+            <p style={{ fontSize: 12, color: "#888", lineHeight: 1.5, textAlign: "center", marginTop: 14 }}>
+              Unpaid preview draft only. No payment is taken.
+            </p>
+          </div>
+        )}
       </div>
     </>
   );

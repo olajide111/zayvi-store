@@ -22,9 +22,9 @@ export default function Hero({onShopAll,onBestSellers,products=[],loading=false}
           <img
             src={bg}
             alt=""
-            className="h-full w-full object-cover opacity-70"
+            className="h-full w-full object-cover opacity-60"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0c1210]/85 via-[#0c1210]/55 to-[#0c1210]/25" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0c1210]/80 via-[#0c1210]/50 to-[#0c1210]/20" />
         </div>
       )}
 
@@ -34,11 +34,11 @@ export default function Hero({onShopAll,onBestSellers,products=[],loading=false}
             The Zayvi Edit
           </p>
           <h1 className="mt-4 font-serif text-[clamp(42px,6.5vw,84px)] leading-[0.95] tracking-[-0.03em]">
-            Everyday essentials,<br />
-            <em className="font-normal italic">considered.</em>
+            Every kind<br />
+            <em className="font-normal italic">of you.</em>
           </h1>
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/75">
-            Useful pieces. A little more character. Explore the things that make your everyday feel more like you.
+            Find your everyday favourites.
           </p>
           {!loading && feature && (
             <Link
@@ -54,7 +54,7 @@ export default function Hero({onShopAll,onBestSellers,products=[],loading=false}
               onClick={onShopAll}
               className="inline-flex min-h-[48px] items-center rounded-full bg-white px-6 text-sm font-semibold text-[#0c1210] transition-colors hover:bg-white/90"
             >
-              Shop the edit
+              Shop the collection
             </button>
             <button
               type="button"
