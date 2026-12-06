@@ -118,12 +118,12 @@ export default function ProductPage() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f8f8f6", fontFamily: "system-ui, -apple-system, sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: "#faf8f5", fontFamily: "system-ui, -apple-system, sans-serif" }}>
       <div style={{ background: "#111", color: "#fff", textAlign: "center", padding: "10px 16px", fontSize: 12 }}>
         ZAYVI STORE PREVIEW · Product data loaded from PostgreSQL
       </div>
 
-      <header style={{ background: "#fff", borderBottom: "1px solid #eee", padding: "16px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <header style={{ background: "#faf8f5", borderBottom: "1px solid #eee", padding: "16px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <Link href="/" style={{ fontSize: 22, fontWeight: 900, color: "#111", textDecoration: "none" }}>
           ZAYVI<span style={{ color: STORE_COLOR }}>.</span>
         </Link>

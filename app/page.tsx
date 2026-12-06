@@ -404,10 +404,7 @@ export default function Home() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f8f8f6", fontFamily: "system-ui, -apple-system, sans-serif", color: "#111" }}>
-      <div style={{ background: "#111", color: "#fff", textAlign: "center", padding: "10px 16px", fontSize: 12, letterSpacing: 0.3 }}>
-        ZAYVI STORE PREVIEW &nbsp;·&nbsp; {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} &nbsp;·&nbsp; Product range and market availability are being verified
-      </div>
+    <div style={{ minHeight: "100vh", background: "#faf8f5", fontFamily: "system-ui, -apple-system, sans-serif", color: "#1a1a1a" }}>
 
       <Header
         cartCount={cartCount}
@@ -430,29 +427,30 @@ export default function Home() {
 
       <CategoryGrid onSelect={(c) => { setCat(c); scrollToGrid(); }} />
 
-      <section ref={gridRef} style={{ maxWidth: 1280, margin: "0 auto", padding: "32px 24px 64px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
-          <h2 style={{ fontSize: 22, fontWeight: 800 }}>{cat === "All" ? "All Products" : cat}</h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {categories.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                style={{
-                  padding: "6px 14px",
-                  borderRadius: 20,
-                  border: cat === c ? `2px solid ${STORE_COLOR}` : "1px solid #e5e5e5",
-                  background: cat === c ? "#f0fdf4" : "#fff",
-                  color: cat === c ? STORE_COLOR : "#555",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
+      <section ref={gridRef} style={{ maxWidth: 1280, margin: "0 auto", padding: "48px 32px 80px", textAlign: "center" }}>
+        <h2 style={{ fontFamily: "Georgia, serif", fontSize: "clamp(40px, 5vw, 56px)", fontWeight: 400, letterSpacing: "-0.02em", margin: "0 0 12px" }}>Our Collection</h2>
+        <p style={{ fontSize: 15, color: "#6b6560", margin: "0 0 28px" }}>Thoughtfully designed essentials for rest, movement and everyday living.</p>
+        <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", marginBottom: 36, borderBottom: "1px solid #e8e4dc", paddingBottom: 20 }}>
+          {categories.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCat(c)}
+              style={{
+                padding: "8px 18px",
+                borderRadius: 20,
+                border: cat === c ? "1px solid #d4cfc6" : "none",
+                background: cat === c ? "#fff" : "transparent",
+                color: "#3a3a3a",
+                fontSize: 12,
+                fontWeight: 500,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+                cursor: "pointer",
+              }}
+            >
+              {c}
+            </button>
+          ))}
         </div>
 
         {catalogueLoading ? (
@@ -465,7 +463,7 @@ export default function Home() {
           </div>
         ) : (
           <>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 20 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 24, textAlign: "left" }}>
               {filtered.map((p) => (
                 <ProductCard key={p.id} product={p} onView={(prod) => setQv(prod)} onAdd={addToCart} />
               ))}

@@ -1,7 +1,5 @@
 "use client";
 
-import type { CSSProperties } from "react";
-
 type Props = {
   cartCount: number;
   onCartOpen: () => void;
@@ -10,96 +8,30 @@ type Props = {
   scrolled: boolean;
 };
 
-export default function Header({ cartCount, onCartOpen, onShopAll, scrolled }: Props) {
+export default function Header({ cartCount, onCartOpen, onShopAll }: Props) {
   return (
-    <nav
-      style={{
-        position: "sticky",
-        top: 0,
-        zIndex: 900,
-        background: "rgba(255,255,255,0.96)",
-        backdropFilter: "blur(8px)",
-        borderBottom: "1px solid #eee",
-        boxShadow: scrolled ? "0 1px 12px rgba(0,0,0,.04)" : "none",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1400,
-          margin: "0 auto",
-          padding: "0 32px",
-          height: 68,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 24,
-        }}
-      >
-        <div
-          onClick={onShopAll}
-          style={{
-            fontFamily: "Georgia, serif",
-            fontSize: 22,
-            fontWeight: 500,
-            letterSpacing: "-0.02em",
-            color: "#0f1f18",
-            cursor: "pointer",
-          }}
-        >
+    <header className="sticky top-0 z-[900] border-b border-[#e8e4dc] bg-[#faf8f5]">
+      <div className="mx-auto flex h-[72px] max-w-[1400px] items-center justify-between px-8">
+        <nav className="flex items-center gap-6 text-[14px] text-[#3a3a3a]">
+          <button type="button" onClick={onShopAll} className="hover:opacity-70">Shop</button>
+          <button type="button" onClick={onShopAll} className="hover:opacity-70">Collections</button>
+          <button type="button" onClick={onShopAll} className="hover:opacity-70">About</button>
+          <button type="button" onClick={onShopAll} className="hover:opacity-70">Journal</button>
+        </nav>
+        <button type="button" onClick={onShopAll} className="font-serif text-[28px] tracking-[0.18em] text-[#1a1a1a]">
           ZAYVI
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 500 }}>
-          <button type="button" onClick={onShopAll} style={navBtn}>Shop</button>
-          <button type="button" onClick={onShopAll} style={navBtn}>Collections</button>
-          <button type="button" onClick={onShopAll} style={navBtn}>About</button>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <button type="button" aria-label="Search" style={iconBtn}>⌕</button>
-          <button type="button" onClick={onCartOpen} aria-label="Bag" style={iconBtn}>
-            🛍{cartCount > 0 && <span style={badge}>{cartCount}</span>}
+        </button>
+        <div className="flex items-center gap-5 text-[#1a1a1a]">
+          <button type="button" aria-label="Search" className="text-lg">⌕</button>
+          <button type="button" aria-label="Account" className="text-lg">👤</button>
+          <button type="button" onClick={onCartOpen} aria-label="Bag" className="relative text-lg">
+            🛍
+            <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1a1a1a] px-1 text-[10px] text-white">
+              {cartCount}
+            </span>
           </button>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
-
-const navBtn: CSSProperties = {
-  background: "none",
-  border: "none",
-  padding: "8px 14px",
-  cursor: "pointer",
-  fontSize: 14,
-  fontWeight: 500,
-  color: "#0f1f18",
-  borderRadius: 6,
-};
-
-const iconBtn: CSSProperties = {
-  background: "none",
-  border: "none",
-  width: 40,
-  height: 40,
-  borderRadius: "50%",
-  cursor: "pointer",
-  fontSize: 18,
-  position: "relative",
-};
-
-const badge: CSSProperties = {
-  position: "absolute",
-  top: 2,
-  right: 2,
-  minWidth: 16,
-  height: 16,
-  borderRadius: 8,
-  background: "#0f1f18",
-  color: "#fff",
-  fontSize: 10,
-  fontWeight: 600,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-};
