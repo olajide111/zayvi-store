@@ -25,10 +25,10 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
 
   return (
     <div style={{ background: '#f8f8f6', color: '#111', fontFamily: 'Georgia, serif' }}>
-      <section style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', minHeight: 520, maxWidth: 1400, margin: '0 auto', padding: '48px 40px', gap: 48, alignItems: 'center' }}>
+      <section style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', minHeight: 480, maxWidth: 1400, margin: '0 auto', padding: '40px 40px', gap: 40, alignItems: 'center' }}>
         <div>
           <p style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#888', marginBottom: 16, fontFamily: 'system-ui, sans-serif' }}>The current collection</p>
-          <h1 style={{ fontSize: 'clamp(2.8rem, 5vw, 4.2rem)', lineHeight: 1.05, fontWeight: 500, letterSpacing: '-0.03em', margin: '0 0 20px' }}>{headline || 'Every kind of you.'}</h1>
+          <h1 style={{ fontSize: 'clamp(2.6rem, 4.6vw, 3.8rem)', lineHeight: 1.05, fontWeight: 500, letterSpacing: '-0.03em', margin: '0 0 20px' }}>{headline || 'Every kind of you.'}</h1>
           <p style={{ fontSize: 16, lineHeight: 1.6, color: '#444', maxWidth: 420, marginBottom: 32, fontFamily: 'system-ui, sans-serif' }}>Useful pieces, thoughtfully presented. Find something that feels like yours.</p>
           <button onClick={() => onBrowse()} style={{ background: '#17251e', color: '#fff', border: 'none', padding: '14px 28px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'system-ui, sans-serif' }}>Shop the collection</button>
         </div>
@@ -46,7 +46,7 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
       </section>
 
       {categories.length > 0 && (
-        <section style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 40px 48px' }}>
+        <section style={{ maxWidth: 1400, margin: '0 auto', padding: '8px 40px 28px' }}>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {categories.map(c => (
               <button key={c} onClick={() => onBrowse(c)} style={{ border: '1px solid #ddd', background: '#fff', padding: '10px 20px', borderRadius: 20, fontSize: 13, cursor: 'pointer', fontFamily: 'system-ui, sans-serif' }}>{c}</button>
@@ -55,9 +55,9 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
         </section>
       )}
 
-      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 40px 80px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 28 }}>
-          <h2 style={{ fontSize: 28, fontWeight: 500, margin: 0 }}>Made for every day.</h2>
+      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 40px 64px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 20 }}>
+          <h2 style={{ fontSize: 26, fontWeight: 500, margin: 0 }}>The edit</h2>
           <button onClick={() => onBrowse()} style={{ background: 'none', border: 'none', textDecoration: 'underline', fontSize: 13, cursor: 'pointer', fontFamily: 'system-ui, sans-serif' }}>View all</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 20 }}>
