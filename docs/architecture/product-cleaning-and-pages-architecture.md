@@ -1,7 +1,7 @@
 # Product Cleaning, Discovery Ranking & Pages Architecture
 
 **Audience:** Engineering, Product, Merchant Experience teams  
-**Status:** First version implemented (title cleaning + image fallback). Full CMS and AI enrichment planned.  
+**Status:** First version + next steps implemented (cleaning on storefront, completeness + preview in Discovery, minimal Pages editor).  
 **Last updated:** December 2026
 
 ## 1. Product Data Cleaning Pipeline
@@ -9,64 +9,51 @@
 ### Goal
 Turn raw supplier titles and descriptions into clean, storefront-ready content without inventing facts.
 
-### Current first version (implemented)
-- `lib/product-cleaning.ts`
-  - `cleanProductTitle()` — removes noise words, title-cases, truncates to ~65 chars
-  - `cleanProductDescription()` — strips HTML, truncates
-  - `hasValidImage()` + fallback UI in `ProductCard`
-- Used on the public storefront product cards immediately
+### Current implementation
+- `lib/product-cleaning.ts` — deterministic utilities (`cleanProductTitle`, `cleanProductDescription`, `hasValidImage`)
+- Used on public storefront product cards
+- Used in Discovery candidate list for live "Storefront preview" + completeness score
 
-### Recommended full pipeline (for future)
-1. **Ingest** — accept supplier data as-is, quarantine incomplete records
-2. **Deterministic rules** (current) — whitespace, noise words, length, basic formatting
-3. **AI enrichment** (planned) — grounded rewrite of titles/descriptions using only source attributes; flag missing fields
-4. **Human review** — side-by-side original vs cleaned in Discovery UI before approval
-5. **Publish** — store both original and cleaned versions for audit
+### Recommended full pipeline
+1. Ingest — accept as-is, quarantine incomplete records
+2. Deterministic rules (current)
+3. AI enrichment (planned, grounded, reviewable)
+4. Human review (now partially visible in Discovery)
+5. Publish — keep original + cleaned versions
 
 ## 2. Product Discovery & Ranking
 
-### Current state
-- Discovery candidates come from supplier feeds (JSON/CSV ingest)
-- Status: `pending_review` → approve (creates catalogue product) or reject
-- Quality flags and potential duplicate detection already exist
-- No formal ranking score yet
+### Current improvements
+- Completeness score (0–100) shown on each candidate
+- Cleaned title + short description preview so reviewers see how it will appear
+- Existing quality flags and duplicate detection preserved
 
-### Proposed ranking signals (for future Discovery Ranking page)
-- Completeness score (has image, short title, description, price, stock)
-- Supplier reliability (verification status, historical fulfilment)
-- Margin potential (unit cost vs suggested price)
-- Market fit (UK/NG specific attributes)
-- Demand signals (if available later)
+### Ranking signals already usable
+- Completeness (title, description, image, price, stock)
+- Potential for future: supplier reliability, margin, market fit
 
-### Recommended next step
-Add a simple completeness score on the Discovery candidates list so reviewers see the highest-quality candidates first.
-
-## 3. Pages Creation & Publishing (missing flow)
+## 3. Pages Creation & Publishing
 
 ### Current state
-- Static pages (About, Contact, Privacy, Shipping, Returns, FAQs) are hardcoded in `app/page.tsx` as a modal system
-- No merchant-facing way to create or edit custom pages
+- Minimal Custom Pages page at `/admin/pages`
+- Session-only editor for About / Contact (title, slug, body, draft/publish)
+- Dashboard navigation now links to it (Custom Pages and Page Builder)
+- Storefront still uses hardcoded modal pages; this is the merchant-facing starting point
 
-### Proposed simple CMS flow (to implement next)
-1. **Merchant workspace → Pages** section
-2. List of pages: About, Contact, Shipping, Returns + custom pages
-3. Simple editor: title, slug, rich text / markdown body, publish status
-4. Pages render on the storefront at `/{slug}`
-5. Basic formatting tools (headings, lists, links) — start with markdown or a lightweight editor
+### Next for Pages
+- Persist pages in the database
+- Render published pages on the public storefront at `/{slug}`
+- Add basic formatting (markdown or lightweight rich text)
+- Seed standard pages (Privacy, Shipping, Returns)
 
-### Why this matters
-Merchants need to publish trust pages (About, Contact, policies) without engineering help. This is a core part of the simple merchant setup flow.
-
-## 4. Implementation notes for other teams
-
-- Cleaning logic lives in `lib/product-cleaning.ts` so both storefront and admin can reuse it
-- Always keep the original supplier text — never overwrite source data
-- Image fallback is visual only; do not invent product images
-- Any AI enrichment must be grounded and reviewable before publish
-- Pages CMS should be tenant-aware once multi-tenancy is active
+## 4. Notes for other teams
+- All changes are additive
+- Cleaning logic is centralised in `lib/product-cleaning.ts`
+- Pages editor is new and does not overwrite existing storefront page handling
+- Document any further ranking rules or CMS fields here so teams stay aligned
 
 ## Next recommended tickets
-1. Use cleaning utilities inside Discovery approval flow (show cleaned preview)
-2. Add completeness score to Discovery candidates list
-3. Build minimal Pages editor in merchant workspace
-4. Add grounded AI title/description rewrite behind a review toggle
+1. Persist custom pages to the database and render them on the storefront
+2. Surface cleaned title/description as editable fields on approval
+3. Add grounded AI rewrite behind a review toggle
+4. Expand completeness score with more signals
