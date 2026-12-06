@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Page = {
   id: string;
@@ -11,7 +11,9 @@ type Page = {
   updatedAt: string;
 };
 
-const initialPages: Page[] = [
+const STORAGE_KEY = "zayvi-custom-pages-v1";
+
+const seed: Page[] = [
   {
     id: "about",
     title: "About",
@@ -31,14 +33,59 @@ const initialPages: Page[] = [
 ];
 
 export default function CustomPagesPage() {
-  const [pages, setPages] = useState<Page[]>(initialPages);
+  const [pages, setPages] = useState<Page[]>([]);
   const [editing, setEditing] = useState<Page | null>(null);
 
-  function save(updated: Page) {
-    setPages((current) =>
-      current.map((p) => (p.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : p))
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        setPages(JSON.parse(raw));
+        return;
+      }
+    } catch {}
+    setPages(seed);
+  }, []);
+
+  useEffect(() => {
+    if (pages.length > 0) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
+    }
+  }, [pages]);
+
+  async function save(updated: Page) {
+    const next = pages.map((p) =>
+      p.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : p
     );
+    setPages(next);
     setEditing(null);
+
+    // Best-effort sync to temporary API (for storefront demo)
+    if (updated.status === "published") {
+      try {
+        await fetch("/api/storefront/pages", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(updated),
+        });
+      } catch {
+        // ignore — localStorage is the source of truth for now
+      }
+    }
+  }
+
+  function addPage() {
+    const id = crypto.randomUUID();
+    const newPage: Page = {
+      id,
+      title: "New page",
+      slug: "new-page",
+      body: "",
+      status: "draft",
+      updatedAt: new Date().toISOString(),
+    };
+    setPages((current) => [...current, newPage]);
+    setEditing(newPage);
   }
 
   return (
@@ -49,18 +96,29 @@ export default function CustomPagesPage() {
             <div className="text-xs text-gray-400">Workspace / Storefront</div>
             <h1 className="mt-1 text-xl font-semibold text-[#17251e]">Custom Pages</h1>
           </div>
-          <a href="/admin/dashboard" className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600">
-            Back to overview
-          </a>
+          <div className="flex gap-2">
+            <button
+              onClick={addPage}
+              className="rounded-lg bg-[#17251e] px-4 py-2 text-xs font-semibold text-white"
+            >
+              New page
+            </button>
+            <a
+              href="/admin/dashboard"
+              className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600"
+            >
+              Back
+            </a>
+          </div>
         </div>
       </header>
 
       <section className="mx-auto max-w-[1200px] px-5 py-8 md:px-9">
         <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
-          <div className="text-sm font-semibold text-blue-800">Simple page editor</div>
+          <div className="text-sm font-semibold text-blue-800">Pages editor</div>
           <p className="mt-1 text-xs leading-5 text-blue-700">
-            Create and edit trust pages (About, Contact, policies) and any other pages you need.
-            Changes are stored in this session for now — backend persistence will be added later.
+            Create About, Contact, policies or any page. Published pages are available at /{"{slug}"} on the storefront.
+            Persistence is local + temporary API — database table is the next step for other teams.
           </p>
         </div>
 
@@ -73,7 +131,13 @@ export default function CustomPagesPage() {
                     <div className="font-semibold">{page.title}</div>
                     <div className="mt-1 text-xs text-gray-400">/{page.slug}</div>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${page.status === "published" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      page.status === "published"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
                     {page.status}
                   </span>
                 </div>
@@ -107,10 +171,10 @@ export default function CustomPagesPage() {
               <textarea
                 value={editing.body}
                 onChange={(e) => setEditing({ ...editing, body: e.target.value })}
-                rows={8}
+                rows={10}
                 className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm"
               />
-              <div className="mt-4 flex gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   onClick={() => save({ ...editing, status: "published" })}
                   className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white"

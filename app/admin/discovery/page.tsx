@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { cleanProductTitle, cleanProductDescription, hasValidImage } from "@/lib/product-cleaning";
+import { cleanProductTitle, cleanProductDescription, hasValidImage, groundedRewrite, completenessScore } from "@/lib/product-cleaning";
 
 type Supplier = {
   id: string;
@@ -215,16 +215,6 @@ function parseCsv(text: string) {
   }));
 }
 
-
-function completenessScore(candidate: Candidate): number {
-  let score = 0;
-  if (candidate.name && candidate.name.trim().length > 5) score += 25;
-  if (candidate.description && candidate.description.trim().length > 20) score += 25;
-  if (hasValidImage(candidate.imageUrl)) score += 25;
-  if (candidate.unitCost !== null && candidate.unitCost > 0) score += 15;
-  if (candidate.stockStatus && candidate.stockStatus !== "unknown") score += 10;
-  return Math.min(100, score);
-}
 
 export default function ProductDiscoveryPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -908,6 +898,16 @@ export default function ProductDiscoveryPage() {
                             {cleanProductDescription(candidate.description)}
                           </div>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rewritten = groundedRewrite(candidate.name, candidate.description);
+                            alert(`Grounded rewrite (facts only):\n\nTitle: ${rewritten.title}\n\nDescription: ${rewritten.description}`);
+                          }}
+                          className="mt-3 text-[11px] font-semibold text-[#31543b] hover:underline"
+                        >
+                          Show grounded rewrite
+                        </button>
                       </div>
 
                       {candidate.reviewNote && (
