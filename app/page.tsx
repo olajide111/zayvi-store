@@ -101,11 +101,26 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search)
-      .get("market")
-      ?.toUpperCase();
-    setMarketCode(requested === "NG" ? "NG" : "GB");
-    setMarketReady(true);
+    let cancelled = false;
+    async function loadMarket() {
+      const requested = new URLSearchParams(window.location.search)
+        .get("market")
+        ?.toUpperCase();
+      try {
+        const response = await fetch("/api/storefront/market-settings", { cache: "no-store" });
+        const settings = await response.json();
+        const enabled = Array.isArray(settings.enabledMarkets) ? settings.enabledMarkets : ["GB", "NG"];
+        const preferred = requested === "NG" || requested === "GB" ? requested : settings.defaultMarket;
+        const market = enabled.includes(preferred) ? preferred : (settings.defaultMarket || "GB");
+        if (!cancelled) setMarketCode(market === "NG" ? "NG" : "GB");
+      } catch {
+        if (!cancelled) setMarketCode(requested === "NG" ? "NG" : "GB");
+      } finally {
+        if (!cancelled) setMarketReady(true);
+      }
+    }
+    loadMarket();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
