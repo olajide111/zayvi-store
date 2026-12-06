@@ -414,19 +414,6 @@ export default function Home() {
         scrolled={scrolled}
       />
 
-      <Hero
-        onShopAll={() => { setCat("All"); scrollToGrid(); }}
-        onBestSellers={scrollToBest}
-      />
-
-      <TrustBar />
-
-      <div ref={bestRef}>
-        <BestSellers products={products} onView={(p) => setQv(p)} onAdd={addToCart} />
-      </div>
-
-      <CategoryGrid onSelect={(c) => { setCat(c); scrollToGrid(); }} />
-
       <section ref={gridRef} style={{ maxWidth: 1280, margin: "0 auto", padding: "48px 32px 80px", textAlign: "center" }}>
         <h2 style={{ fontFamily: "Georgia, serif", fontSize: "clamp(40px, 5vw, 56px)", fontWeight: 400, letterSpacing: "-0.02em", margin: "0 0 12px" }}>Our Collection</h2>
         <p style={{ fontSize: 15, color: "#6b6560", margin: "0 0 28px" }}>Thoughtfully designed essentials for rest, movement and everyday living.</p>
