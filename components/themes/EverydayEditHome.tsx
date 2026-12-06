@@ -8,7 +8,7 @@ type Props = {
   headline: string;
   addLabel?: string;
   onOpen: (product: StudioProduct) => void;
-  onAdd: (product: StudioProduct) => void;
+  onAdd: (product: StudioProduct, e?: React.MouseEvent) => void;
   onBrowse: (category?: string) => void;
 };
 
@@ -24,7 +24,6 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
 
   return (
     <div style={{ background: '#f8f8f6', color: '#111', fontFamily: 'Georgia, serif' }}>
-      {/* Hero */}
       <section style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', minHeight: 520, maxWidth: 1400, margin: '0 auto', padding: '48px 40px', gap: 48, alignItems: 'center' }}>
         <div>
           <p style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#888', marginBottom: 16, fontFamily: 'system-ui, sans-serif' }}>The current collection</p>
@@ -33,7 +32,7 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
           <button onClick={() => onBrowse()} style={{ background: '#17251e', color: '#fff', border: 'none', padding: '14px 28px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'system-ui, sans-serif' }}>Shop the collection</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          {featured.slice(0, 2).map((p, i) => (
+          {featured.slice(0, 2).map((p) => (
             <button key={p.id} onClick={() => onOpen(p)} style={{ border: 'none', padding: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }}>
               <div style={{ aspectRatio: '3/4', background: '#eee', overflow: 'hidden', borderRadius: 4 }}>
                 {p.image ? <img src={p.image} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: 13, fontFamily: 'system-ui, sans-serif' }}>Image unavailable</div>}
@@ -45,7 +44,6 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
         </div>
       </section>
 
-      {/* Categories */}
       {categories.length > 0 && (
         <section style={{ maxWidth: 1400, margin: '0 auto', padding: '24px 40px 48px' }}>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -56,7 +54,6 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
         </section>
       )}
 
-      {/* Collection */}
       <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 40px 80px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 28 }}>
           <h2 style={{ fontSize: 28, fontWeight: 500, margin: 0 }}>Made for every day.</h2>
@@ -75,7 +72,7 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
                 <button onClick={() => onOpen(p)} style={{ border: 'none', background: 'none', padding: 0, fontSize: 14, fontWeight: 500, cursor: 'pointer', textAlign: 'left', fontFamily: 'system-ui, sans-serif' }}>{cleanTitle(p.name)}</button>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
                   <span style={{ fontSize: 14 }}>{price(p)}</span>
-                  <button onClick={() => onAdd(p)} style={{ background: 'none', border: '1px solid #ddd', padding: '6px 12px', fontSize: 12, cursor: 'pointer', borderRadius: 4, fontFamily: 'system-ui, sans-serif' }}>{addLabel}</button>
+                  <button onClick={(e) => onAdd(p, e)} style={{ background: '#17251e', color: '#fff', border: 'none', padding: '8px 14px', fontSize: 12, cursor: 'pointer', borderRadius: 4, fontFamily: 'system-ui, sans-serif', fontWeight: 600 }}>{addLabel}</button>
                 </div>
               </div>
             </article>
