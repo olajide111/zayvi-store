@@ -24,23 +24,24 @@ export default function CleanCommerceHome({ products, headline, addLabel = 'Add 
 
   return (
     <div style={{ background: '#fff', color: '#0a0a0a', fontFamily: 'system-ui, sans-serif' }}>
-      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '64px 40px 32px', textAlign: 'center' }}>
-        <p style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#888', marginBottom: 12 }}>The collection</p>
-        <h1 style={{ fontSize: 'clamp(2.6rem, 5vw, 4rem)', fontWeight: 700, letterSpacing: '-0.04em', margin: '0 0 16px' }}>{headline || 'Shop the range.'}</h1>
-        <p style={{ fontSize: 16, color: '#555', maxWidth: 480, margin: '0 auto 28px' }}>Clear products. Clear prices. Shop directly.</p>
-        <button onClick={() => onBrowse()} style={{ background: '#000', color: '#fff', border: 'none', padding: '14px 32px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Browse all</button>
+      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '28px 32px 16px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ fontSize: 'clamp(1.8rem, 3.2vw, 2.6rem)', fontWeight: 700, letterSpacing: '-0.03em', margin: 0 }}>{headline || 'Shop the range.'}</h1>
+          <p style={{ fontSize: 14, color: '#666', margin: '6px 0 0' }}>Clear products. Clear prices.</p>
+        </div>
+        <button onClick={() => onBrowse()} style={{ background: '#000', color: '#fff', border: 'none', padding: '10px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Browse all</button>
       </section>
 
       {categories.length > 0 && (
-        <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 40px 32px', display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+        <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 32px 16px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {categories.map(c => (
-            <button key={c} onClick={() => onBrowse(c)} style={{ border: '1px solid #e5e5e5', background: '#fff', padding: '8px 18px', borderRadius: 4, fontSize: 13, cursor: 'pointer' }}>{c}</button>
+            <button key={c} onClick={() => onBrowse(c)} style={{ border: '1px solid #e5e5e5', background: '#fff', padding: '6px 14px', borderRadius: 4, fontSize: 12, cursor: 'pointer' }}>{c}</button>
           ))}
         </section>
       )}
 
-      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 40px 80px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+      <section style={{ maxWidth: 1400, margin: '0 auto', padding: '0 32px 48px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
           {products.slice(0, 8).map(p => {
             const imgRef = useRef<HTMLDivElement>(null);
             return (
@@ -50,12 +51,12 @@ export default function CleanCommerceHome({ products, headline, addLabel = 'Add 
                     {p.image ? <img src={p.image} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ccc', fontSize: 12 }}>Image unavailable</div>}
                   </div>
                 </button>
-                <div style={{ padding: 12 }}>
-                  <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>{p.category}</div>
-                  <button onClick={() => onOpen(p)} style={{ border: 'none', background: 'none', padding: 0, fontSize: 14, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>{cleanTitle(p.name)}</button>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                    <span style={{ fontSize: 14 }}>{price(p)}</span>
-                    <button onClick={(e) => onAdd(p, e, imgRef.current?.getBoundingClientRect())} style={{ background: '#000', color: '#fff', border: 'none', padding: '7px 12px', fontSize: 12, cursor: 'pointer', borderRadius: 3, fontWeight: 600 }}>{addLabel}</button>
+                <div style={{ padding: 10 }}>
+                  <div style={{ fontSize: 10, color: '#888', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 2 }}>{p.category}</div>
+                  <button onClick={() => onOpen(p)} style={{ border: 'none', background: 'none', padding: 0, fontSize: 13, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>{cleanTitle(p.name)}</button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                    <span style={{ fontSize: 13 }}>{price(p)}</span>
+                    <button onClick={(e) => onAdd(p, e, imgRef.current?.getBoundingClientRect())} style={{ background: '#000', color: '#fff', border: 'none', padding: '6px 10px', fontSize: 11, cursor: 'pointer', borderRadius: 3, fontWeight: 600 }}>{addLabel}</button>
                   </div>
                 </div>
               </article>
