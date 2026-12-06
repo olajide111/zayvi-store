@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 
-const STORE_COLOR = "#16a34a";
-
 export type CartItem = {
   id: string;
   image: string;
@@ -30,6 +28,18 @@ type Props = {
   pricingState: "idle" | "checking" | "verified" | "error";
   marketCode: "GB" | "NG";
 };
+
+function cleanTitle(raw: string, max = 50): string {
+  if (!raw) return "Untitled product";
+  let t = raw.trim()
+    .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
+    .trim();
+  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
+  return t || "Untitled product";
+}
 
 export default function CartDrawer({
   cart,
@@ -66,7 +76,7 @@ export default function CartDrawer({
         style={{
           position: "fixed",
           inset: 0,
-          background: "rgba(0,0,0,.45)",
+          background: "rgba(0,0,0,.4)",
           zIndex: 1100,
           opacity: open ? 1 : 0,
           pointerEvents: open ? "all" : "none",
@@ -79,7 +89,7 @@ export default function CartDrawer({
           top: 0,
           right: 0,
           bottom: 0,
-          width: 400,
+          width: 420,
           maxWidth: "100%",
           background: "#fff",
           zIndex: 1101,
@@ -87,70 +97,70 @@ export default function CartDrawer({
           flexDirection: "column",
           transform: open ? "translateX(0)" : "translateX(100%)",
           transition: "transform .35s cubic-bezier(.4,0,.2,1)",
-          boxShadow: "-8px 0 40px rgba(0,0,0,.14)",
+          boxShadow: "-8px 0 40px rgba(0,0,0,.1)",
         }}
       >
-        <div style={{ padding: "20px 24px", borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ padding: "24px 28px", borderBottom: "1px solid #f5f5f5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#111" }}>Your Cart</div>
-            <div style={{ fontSize: 12, color: "#aaa", marginTop: 2 }}>
+            <div style={{ fontSize: 18, fontWeight: 700, color: "#111" }}>Your bag</div>
+            <div style={{ fontSize: 12, color: "#888", marginTop: 2 }}>
               {cnt} item{cnt !== 1 ? "s" : ""}
             </div>
           </div>
           <button
             onClick={onClose}
-            style={{ width: 34, height: 34, borderRadius: "50%", border: "1px solid #eee", background: "#fafafa", cursor: "pointer", fontSize: 16 }}
+            style={{ width: 32, height: 32, borderRadius: "50%", border: "1px solid #eee", background: "#fafafa", cursor: "pointer", fontSize: 14 }}
           >
             ✕
           </button>
         </div>
 
-        <div style={{ padding: "12px 24px", background: "#fafafa", borderBottom: "1px solid #f0f0f0" }}>
-          <div style={{ fontSize: 12, color: STORE_COLOR, fontWeight: 700 }}>
-            Preview {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"} — checkout is not enabled yet
+        <div style={{ padding: "12px 28px", background: "#fafafa", borderBottom: "1px solid #f5f5f5" }}>
+          <div style={{ fontSize: 12, color: "#666" }}>
+            Preview · {marketCode === "NG" ? "Nigeria · NGN" : "United Kingdom · GBP"}
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: "auto", padding: "16px 24px" }}>
+        <div style={{ flex: 1, overflowY: "auto", padding: "20px 28px" }}>
           {cart.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "60px 0" }}>
-              <div style={{ fontSize: 48, marginBottom: 12 }}>🛒</div>
-              <div style={{ fontSize: 14, color: "#aaa" }}>Your cart is empty</div>
+            <div style={{ textAlign: "center", padding: "80px 0" }}>
+              <div style={{ fontSize: 15, color: "#888" }}>Your bag is empty</div>
             </div>
           ) : (
             cart.map((item) => {
+              const displayName = cleanTitle(item.name);
               return (
                 <div
                   key={`${item.id}-${item.selectedColor || ""}-${item.selectedSize || ""}`}
-                  style={{ display: "flex", gap: 14, paddingBottom: 16, marginBottom: 16, borderBottom: "1px solid #f5f5f5" }}
+                  style={{ display: "flex", gap: 16, paddingBottom: 20, marginBottom: 20, borderBottom: "1px solid #f5f5f5" }}
                 >
-                  <div style={{ width: 68, height: 68, background: "#f9f9f9", borderRadius: 10, overflow: "hidden", flexShrink: 0 }}>
+                  <div style={{ width: 72, height: 72, background: "#f7f7f5", borderRadius: 8, overflow: "hidden", flexShrink: 0 }}>
                     {item.image ? (
-                      <img src={item.image} alt={item.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img src={item.image} alt={displayName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     ) : (
-                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>
-                        {item.emoji}
+                      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, color: "#ccc" }}>
+                        —
                       </div>
                     )}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {item.name}
+                    <div style={{ fontSize: 14, fontWeight: 600, color: "#111", lineHeight: 1.3 }}>
+                      {displayName}
                     </div>
                     {(item.selectedColor || item.selectedSize) && (
-                      <div style={{ fontSize: 11, color: "#aaa", marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
                         {[item.selectedColor, item.selectedSize].filter(Boolean).join(" · ")}
                       </div>
                     )}
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
-                      <div style={{ display: "flex", border: "1px solid #e5e5e5", borderRadius: 6 }}>
-                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, -1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>−</button>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 10 }}>
+                      <div style={{ display: "flex", border: "1px solid #e8e8e8", borderRadius: 6 }}>
+                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, -1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer", fontSize: 14 }}>−</button>
                         <span style={{ width: 28, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600 }}>{item.qty}</span>
-                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer" }}>+</button>
+                        <button onClick={() => onQty(item.id, item.selectedColor, item.selectedSize, 1)} style={{ width: 28, height: 28, background: "none", border: "none", cursor: "pointer", fontSize: 14 }}>+</button>
                       </div>
                       <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: 14, fontWeight: 800 }}>{formatMoney(item.price * item.qty)}</div>
-                        <button onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 10, color: "#ccc", background: "none", border: "none", cursor: "pointer" }}>
+                        <div style={{ fontSize: 14, fontWeight: 700 }}>{formatMoney(item.price * item.qty)}</div>
+                        <button onClick={() => onRemove(item.id, item.selectedColor, item.selectedSize)} style={{ fontSize: 11, color: "#aaa", background: "none", border: "none", cursor: "pointer", marginTop: 2 }}>
                           Remove
                         </button>
                       </div>
@@ -163,28 +173,28 @@ export default function CartDrawer({
         </div>
 
         {cart.length > 0 && (
-          <div style={{ padding: 24, borderTop: "1px solid #f0f0f0" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16, fontSize: 16, fontWeight: 800 }}>
+          <div style={{ padding: 28, borderTop: "1px solid #f5f5f5" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 20, fontSize: 16, fontWeight: 700 }}>
               <span>Subtotal</span>
               <span>{formatMoney(sub)}</span>
             </div>
 
-            <div style={{ marginBottom: 10, textAlign: "center", fontSize: 11, fontWeight: 700, color: pricingState === "verified" ? "#15803d" : pricingState === "error" ? "#b45309" : "#777" }}>
+            <div style={{ marginBottom: 12, textAlign: "center", fontSize: 11, color: pricingState === "verified" ? "#15803d" : pricingState === "error" ? "#b45309" : "#888" }}>
               {pricingState === "verified"
-                ? "Prices verified from PostgreSQL"
+                ? "Prices verified"
                 : pricingState === "checking"
-                  ? "Checking current prices..."
+                  ? "Checking prices…"
                   : pricingState === "error"
-                    ? "Price verification temporarily unavailable"
-                    : "Preview cart"}
+                    ? "Price check unavailable"
+                    : "Preview bag"}
             </div>
-            <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+            <div style={{ display: "grid", gap: 10 }}>
               <input
                 value={customerName}
                 onChange={(event) => setCustomerName(event.target.value)}
                 placeholder="Your name"
                 autoComplete="name"
-                style={{ width: "100%", border: "1px solid #ddd", borderRadius: 10, padding: "11px 12px", fontSize: 13 }}
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
               />
               <input
                 value={customerEmail}
@@ -192,14 +202,14 @@ export default function CartDrawer({
                 placeholder="Email address"
                 type="email"
                 autoComplete="email"
-                style={{ width: "100%", border: "1px solid #ddd", borderRadius: 10, padding: "11px 12px", fontSize: 13 }}
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
               />
               <input
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
                 placeholder="Phone (optional)"
                 autoComplete="tel"
-                style={{ width: "100%", border: "1px solid #ddd", borderRadius: 10, padding: "11px 12px", fontSize: 13 }}
+                style={{ width: "100%", border: "1px solid #e8e8e8", borderRadius: 8, padding: "11px 14px", fontSize: 13 }}
               />
               <button
                 type="button"
@@ -214,9 +224,7 @@ export default function CartDrawer({
                       phone: phone || undefined,
                     });
                     setDraftState("saved");
-                    setDraftMessage(
-                      `Draft order ${result.orderNumber} created. Order UUID: ${result.orderId}`
-                    );
+                    setDraftMessage(`Draft order ${result.orderNumber} created`);
                   } catch (error) {
                     setDraftState("error");
                     setDraftMessage(error instanceof Error ? error.message : "Unable to create draft order.");
@@ -225,16 +233,17 @@ export default function CartDrawer({
                 style={{
                   width: "100%",
                   border: "none",
-                  borderRadius: 10,
-                  padding: "12px 14px",
-                  fontSize: 13,
-                  fontWeight: 800,
-                  background: pricingState === "verified" ? "#17251e" : "#d8d8d3",
+                  borderRadius: 8,
+                  padding: "13px 14px",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  background: pricingState === "verified" ? "#17251e" : "#e5e5e5",
                   color: "#fff",
                   cursor: draftState === "saving" || pricingState !== "verified" ? "not-allowed" : "pointer",
+                  marginTop: 4,
                 }}
               >
-                {draftState === "saving" ? "Saving draft order..." : "Save Preview draft order"}
+                {draftState === "saving" ? "Saving…" : "Save preview order"}
               </button>
               {draftMessage && (
                 <div
@@ -249,8 +258,8 @@ export default function CartDrawer({
                 </div>
               )}
             </div>
-            <p style={{ fontSize: 12, color: "#777", lineHeight: 1.6, textAlign: "center", marginTop: 12 }}>
-              This only saves an unpaid Preview draft. No payment is taken and no fulfilment begins.
+            <p style={{ fontSize: 12, color: "#888", lineHeight: 1.5, textAlign: "center", marginTop: 14 }}>
+              Unpaid preview draft only. No payment is taken.
             </p>
           </div>
         )}
