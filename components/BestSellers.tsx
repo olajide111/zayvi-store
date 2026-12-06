@@ -10,26 +10,18 @@ type Props = {
 };
 
 export default function BestSellers({ products, onView, onAdd }: Props) {
-  const bestsellers = products.filter((p) => p.badge === "Best Seller").slice(0, 4);
-
-  if (bestsellers.length === 0) return null;
+  const featured = products.slice(0, 4);
+  if (featured.length === 0) return null;
 
   return (
-    <section style={{ maxWidth: 1280, margin: "0 auto", padding: "16px 24px 40px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 20 }}>
-        <div>
-          <h2 style={{ fontSize: 22, fontWeight: 800, color: "#111", marginBottom: 4 }}>A first look</h2>
-          <p style={{ fontSize: 14, color: "#666" }}>A preview of the product categories and presentation style</p>
-        </div>
+    <section style={{ maxWidth: 1320, margin: "0 auto", padding: "56px 32px 24px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 28 }}>
+        <h2 style={{ fontFamily: "Georgia, serif", fontSize: 32, fontWeight: 500, letterSpacing: "-0.02em", margin: 0, color: "#0f1f18" }}>
+          Featured this season
+        </h2>
       </div>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-          gap: 20,
-        }}
-      >
-        {bestsellers.map((p) => (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 24 }}>
+        {featured.map((p) => (
           <ProductCard key={p.id} product={p} onView={onView} onAdd={onAdd} />
         ))}
       </div>

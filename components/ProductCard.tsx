@@ -37,7 +37,7 @@ export default function ProductCard({ product, onView, onAdd }: Props) {
       onMouseLeave={() => setHov(false)}
       style={{
         background: "#fff",
-        borderRadius: 16,
+        borderRadius: 12,
         overflow: "hidden",
         boxShadow: hov ? "0 16px 48px rgba(0,0,0,.12)" : "0 2px 8px rgba(0,0,0,.05)",
         transform: hov ? "translateY(-4px)" : "translateY(0)",

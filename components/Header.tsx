@@ -1,9 +1,6 @@
 "use client";
 
-import { useState } from "react";
-
-const STORE_NAME = "ZAYVI";
-const STORE_COLOR = "#16a34a";
+import type { CSSProperties } from "react";
 
 type Props = {
   cartCount: number;
@@ -13,174 +10,96 @@ type Props = {
   scrolled: boolean;
 };
 
-export default function Header({ cartCount, onCartOpen, onShopAll, onCategory, scrolled }: Props) {
-  const [megaOn, setMegaOn] = useState(false);
-  const cats = ["Travel", "Carry", "Recovery", "Daily"];
-
+export default function Header({ cartCount, onCartOpen, onShopAll, scrolled }: Props) {
   return (
     <nav
       style={{
         position: "sticky",
         top: 0,
         zIndex: 900,
-        background: "#fff",
-        borderBottom: "1px solid #efefef",
-        boxShadow: scrolled ? "0 2px 16px rgba(0,0,0,.07)" : "none",
-        transition: "box-shadow .2s",
+        background: "rgba(255,255,255,0.96)",
+        backdropFilter: "blur(8px)",
+        borderBottom: "1px solid #eee",
+        boxShadow: scrolled ? "0 1px 12px rgba(0,0,0,.04)" : "none",
       }}
     >
       <div
         style={{
-          maxWidth: 1280,
+          maxWidth: 1400,
           margin: "0 auto",
-          padding: "0 24px",
-          height: 64,
+          padding: "0 32px",
+          height: 68,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 20,
+          gap: 24,
         }}
       >
         <div
           onClick={onShopAll}
           style={{
-            fontSize: 24,
-            fontWeight: 900,
-            color: "#111",
-            letterSpacing: -0.5,
+            fontFamily: "Georgia, serif",
+            fontSize: 22,
+            fontWeight: 500,
+            letterSpacing: "-0.02em",
+            color: "#0f1f18",
             cursor: "pointer",
-            flexShrink: 0,
           }}
         >
-          {STORE_NAME}
-          <span style={{ color: STORE_COLOR }}>.</span>
+          ZAYVI
         </div>
 
-        <div
-          style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, justifyContent: "center" }}
-          onMouseLeave={() => setMegaOn(false)}
-        >
-          <div style={{ position: "relative" }} onMouseEnter={() => setMegaOn(true)}>
-            <button
-              onClick={onShopAll}
-              style={{
-                padding: "8px 14px",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                fontSize: 13,
-                fontWeight: 600,
-                color: "#444",
-                borderRadius: 6,
-              }}
-            >
-              Shop <span style={{ fontSize: 9 }}>▾</span>
-            </button>
-            {megaOn && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "100%",
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  background: "#fff",
-                  borderRadius: 16,
-                  boxShadow: "0 20px 60px rgba(0,0,0,.14)",
-                  border: "1px solid #f0f0f0",
-                  padding: 20,
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: 8,
-                  zIndex: 200,
-                  marginTop: 8,
-                  minWidth: 240,
-                }}
-              >
-                {cats.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => {
-                      onCategory(c);
-                      setMegaOn(false);
-                    }}
-                    style={{
-                      textAlign: "left",
-                      padding: "8px 12px",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      fontSize: 13,
-                      color: "#555",
-                      fontWeight: 500,
-                      borderRadius: 8,
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#f5f5f5")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <button
-            onClick={onShopAll}
-            style={{
-              padding: "8px 14px",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              fontSize: 13,
-              fontWeight: 600,
-              color: "#444",
-            }}
-          >
-            Best Sellers
-          </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 500 }}>
+          <button type="button" onClick={onShopAll} style={navBtn}>Shop</button>
+          <button type="button" onClick={onShopAll} style={navBtn}>Collections</button>
+          <button type="button" onClick={onShopAll} style={navBtn}>About</button>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <button
-            onClick={onCartOpen}
-            style={{
-              position: "relative",
-              width: 40,
-              height: 40,
-              borderRadius: "50%",
-              border: "none",
-              background: "#f5f5f5",
-              cursor: "pointer",
-              fontSize: 18,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            🛒
-            {cartCount > 0 && (
-              <span
-                style={{
-                  position: "absolute",
-                  top: -2,
-                  right: -2,
-                  background: STORE_COLOR,
-                  color: "#fff",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  width: 18,
-                  height: 18,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                {cartCount}
-              </span>
-            )}
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <button type="button" aria-label="Search" style={iconBtn}>⌕</button>
+          <button type="button" onClick={onCartOpen} aria-label="Bag" style={iconBtn}>
+            🛍{cartCount > 0 && <span style={badge}>{cartCount}</span>}
           </button>
         </div>
       </div>
     </nav>
   );
 }
+
+const navBtn: CSSProperties = {
+  background: "none",
+  border: "none",
+  padding: "8px 14px",
+  cursor: "pointer",
+  fontSize: 14,
+  fontWeight: 500,
+  color: "#0f1f18",
+  borderRadius: 6,
+};
+
+const iconBtn: CSSProperties = {
+  background: "none",
+  border: "none",
+  width: 40,
+  height: 40,
+  borderRadius: "50%",
+  cursor: "pointer",
+  fontSize: 18,
+  position: "relative",
+};
+
+const badge: CSSProperties = {
+  position: "absolute",
+  top: 2,
+  right: 2,
+  minWidth: 16,
+  height: 16,
+  borderRadius: 8,
+  background: "#0f1f18",
+  color: "#fff",
+  fontSize: 10,
+  fontWeight: 600,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
