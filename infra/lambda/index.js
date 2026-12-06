@@ -12,7 +12,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
-const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
+const { reviewSupplierImage, storefrontImage, adminImageRights } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
@@ -588,6 +588,13 @@ async function updateProduct(productId, input) {
         desc,
         longDesc
       };
+
+      if (currentAttributes.discoverySource === "supplier_feed" && image !== (currentAttributes.image || "")) {
+        const rights = adminImageRights(currentAttributes, image, input?.imageEvidence);
+        if (rights === null) delete nextAttributes.imageRights;
+        else nextAttributes.imageRights = rights;
+      }
+
 
       if (input?.emoji !== undefined) {
         nextAttributes.emoji = String(input.emoji || "").trim();
