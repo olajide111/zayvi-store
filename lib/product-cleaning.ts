@@ -4,6 +4,22 @@
  * Shared by storefront, Discovery, and future AI layer.
  */
 
+// Words that should keep their original casing (acronyms, units, model numbers)
+const PRESERVE_CASE = new Set([
+  "led", "usb", "usb-c", "hdmi", "4k", "8k", "rgb", "uv", "ir",
+  "oz", "ml", "l", "kg", "g", "mm", "cm", "m",
+  "bpa", "bpa-free",
+]);
+
+function titleCaseWord(word: string): string {
+  const lower = word.toLowerCase();
+  if (PRESERVE_CASE.has(lower)) return word; // keep original
+  // Preserve things that look like model numbers or mixed case (e.g. AeroBottle, iPhone)
+  if (/[A-Z]/.test(word) && /[a-z]/.test(word)) return word;
+  if (/\d/.test(word) && /[A-Za-z]/.test(word)) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
 export function cleanProductTitle(rawTitle: string, maxLength = 65): string {
   if (!rawTitle) return "Untitled product";
 
@@ -16,9 +32,8 @@ export function cleanProductTitle(rawTitle: string, maxLength = 65): string {
     .trim();
 
   title = title
-    .toLowerCase()
-    .split(" ")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .split(/\s+/)
+    .map(titleCaseWord)
     .join(" ");
 
   if (title.length > maxLength) {
@@ -54,7 +69,6 @@ export function groundedRewrite(title: string, description?: string | null): {
   const cleanedTitle = cleanProductTitle(title, 70);
   const cleanedDesc = cleanProductDescription(description, 180);
 
-  // Simple grounded improvement: move product type forward if possible
   return {
     title: cleanedTitle,
     description: cleanedDesc || "Product details available on request.",
