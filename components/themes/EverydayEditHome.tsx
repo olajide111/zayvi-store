@@ -2,13 +2,14 @@
 
 import type { StudioProduct } from '@/lib/theme-studio';
 import { themeProductPrice } from '@/lib/theme-catalogue';
+import { useRef } from 'react';
 
 type Props = {
   products: StudioProduct[];
   headline: string;
   addLabel?: string;
   onOpen: (product: StudioProduct) => void;
-  onAdd: (product: StudioProduct, e?: React.MouseEvent) => void;
+  onAdd: (product: StudioProduct, e?: React.MouseEvent, origin?: DOMRect) => void;
   onBrowse: (category?: string) => void;
 };
 
@@ -60,23 +61,26 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
           <button onClick={() => onBrowse()} style={{ background: 'none', border: 'none', textDecoration: 'underline', fontSize: 13, cursor: 'pointer', fontFamily: 'system-ui, sans-serif' }}>View all</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 20 }}>
-          {products.slice(0, 8).map(p => (
-            <article key={p.id} style={{ background: '#fff', borderRadius: 6, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,.04)' }}>
-              <button onClick={() => onOpen(p)} style={{ border: 'none', padding: 0, background: 'none', width: '100%', cursor: 'pointer', display: 'block' }}>
-                <div style={{ aspectRatio: '1', background: '#f3f3f1' }}>
-                  {p.image ? <img src={p.image} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: 12, fontFamily: 'system-ui, sans-serif' }}>Image unavailable</div>}
+          {products.slice(0, 8).map(p => {
+            const imgRef = useRef<HTMLDivElement>(null);
+            return (
+              <article key={p.id} style={{ background: '#fff', borderRadius: 6, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,.04)' }}>
+                <button onClick={() => onOpen(p)} style={{ border: 'none', padding: 0, background: 'none', width: '100%', cursor: 'pointer', display: 'block' }}>
+                  <div ref={imgRef} style={{ aspectRatio: '1', background: '#f3f3f1' }}>
+                    {p.image ? <img src={p.image} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: 12, fontFamily: 'system-ui, sans-serif' }}>Image unavailable</div>}
+                  </div>
+                </button>
+                <div style={{ padding: '14px 14px 16px' }}>
+                  <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, fontFamily: 'system-ui, sans-serif' }}>{p.category}</div>
+                  <button onClick={() => onOpen(p)} style={{ border: 'none', background: 'none', padding: 0, fontSize: 14, fontWeight: 500, cursor: 'pointer', textAlign: 'left', fontFamily: 'system-ui, sans-serif' }}>{cleanTitle(p.name)}</button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                    <span style={{ fontSize: 14 }}>{price(p)}</span>
+                    <button onClick={(e) => onAdd(p, e, imgRef.current?.getBoundingClientRect())} style={{ background: '#17251e', color: '#fff', border: 'none', padding: '8px 14px', fontSize: 12, cursor: 'pointer', borderRadius: 4, fontFamily: 'system-ui, sans-serif', fontWeight: 600 }}>{addLabel}</button>
+                  </div>
                 </div>
-              </button>
-              <div style={{ padding: '14px 14px 16px' }}>
-                <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, fontFamily: 'system-ui, sans-serif' }}>{p.category}</div>
-                <button onClick={() => onOpen(p)} style={{ border: 'none', background: 'none', padding: 0, fontSize: 14, fontWeight: 500, cursor: 'pointer', textAlign: 'left', fontFamily: 'system-ui, sans-serif' }}>{cleanTitle(p.name)}</button>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                  <span style={{ fontSize: 14 }}>{price(p)}</span>
-                  <button onClick={(e) => onAdd(p, e)} style={{ background: '#17251e', color: '#fff', border: 'none', padding: '8px 14px', fontSize: 12, cursor: 'pointer', borderRadius: 4, fontFamily: 'system-ui, sans-serif', fontWeight: 600 }}>{addLabel}</button>
-                </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       </section>
     </div>
