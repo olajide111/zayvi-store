@@ -18,8 +18,17 @@ export async function GET(request: Request) {
   );
 
   if (!result.ok) {
+    console.error("[storefront/products] upstream failed", {
+      market,
+      status: result.status,
+      error: result.error,
+    });
     return NextResponse.json(
-      { error: "Storefront catalogue is temporarily unavailable." },
+      {
+        error: "Storefront catalogue is temporarily unavailable.",
+        upstreamStatus: result.status || 502,
+        detail: result.error || "Upstream products API did not respond successfully.",
+      },
       { status: 503 }
     );
   }
