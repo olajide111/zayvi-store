@@ -18,7 +18,7 @@ import EverydayEditHome from './EverydayEditHome';
 import CleanCommerceHome from './CleanCommerceHome';
 import {PRODUCT_PLACEHOLDER,BANNER_PLACEHOLDER} from '@/lib/product-placeholder';
 const palettes:Record<string,{canvas:string;ink:string;accent:string;accentInk:string}>={light:{canvas:'#f9fafb',ink:'#1d2936',accent:'#263d57',accentInk:'#ffffff'},dark:{canvas:'#171c22',ink:'#f5f7fa',accent:'#e1e8ed',accentInk:'#1c2830'},forest:{canvas:'#eef4ed',ink:'#203e2d',accent:'#28523a',accentInk:'#ffffff'}};
-function ProductPhoto({product,className}:{product:StudioProduct;className?:string}){const [failed,setFailed]=useState(false);const src=failed||!product.image?PRODUCT_PLACEHOLDER:product.image;return <img className={className} src={src} alt={product.name} loading="lazy" onError={()=>setFailed(true)} style={{objectFit:'cover',width:'100%',height:'100%'}}/>;}
+function ProductPhoto({product,className}:{product:StudioProduct;className?:string}){const [failed,setFailed]=useState(false);const src=failed||!product.image?PRODUCT_PLACEHOLDER:product.image;return <img className={className} src={src} alt={product.name} loading="lazy" onError={()=>setFailed(true)} style={{objectFit:'cover',width:'100%',display:'block'}}/>;}
 type StorefrontShopping = {
  products: StudioProduct[];
  loading: boolean;
