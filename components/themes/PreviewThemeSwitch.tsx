@@ -3,34 +3,10 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ALL_STUDIO_THEMES } from '@/lib/theme-registry';
 
-const SWITCHABLE = [
-  'everyday-edit',
-  'clean-commerce',
-  'original',
-  'canvas',
-  'atelier',
-  'horizon',
-  'circuit',
-  'pantry',
-  'habitat',
-  'trade',
-  'pulse',
-  'orbit',
-  'studio',
-  'bazaar',
-  'monolith',
-  'playroom',
-  'adire',
-  'accra',
-  'mayfair',
-  'camden',
-  'soho',
-];
-
 export default function PreviewThemeSwitch({ active }: { active: string }) {
   const router = useRouter();
   const params = useSearchParams();
-  const options = SWITCHABLE.map(id => ALL_STUDIO_THEMES.find(t => t.id === id)).filter(Boolean) as { id: string; name: string }[];
+  const options = [...ALL_STUDIO_THEMES].sort((a, b) => a.name.localeCompare(b.name));
 
   function go(id: string) {
     const next = new URLSearchParams(params.toString());
