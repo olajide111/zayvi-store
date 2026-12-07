@@ -2,7 +2,7 @@
 
 import type { StudioProduct } from '@/lib/theme-studio';
 import { themeProductPrice } from '@/lib/theme-catalogue';
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 
 type Props = {
   products: StudioProduct[];
