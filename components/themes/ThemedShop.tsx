@@ -35,13 +35,13 @@ function FlyingItem({src, from, to, onDone}:{src:string;from:DOMRect;to:DOMRect;
   requestAnimationFrame(()=>{
    const dx=to.left+to.width/2 - (from.left+from.width/2);
    const dy=to.top+to.height/2 - (from.top+from.height/2);
-   el.style.transform=`translate(${dx}px,${dy}px) scale(0.25)`;
-   el.style.opacity='0.15';
+   el.style.transform=`translate(${dx}px,${dy}px) scale(0.2)`;
+   el.style.opacity='0.2';
   });
-  const t=setTimeout(onDone,750);
+  const t=setTimeout(onDone,500);
   return ()=>clearTimeout(t);
  },[from,to,onDone]);
- return <img ref={ref} src={src} alt="" style={{position:'fixed',left:from.left,top:from.top,width:Math.min(from.width,180),height:Math.min(from.height,180),objectFit:'cover',pointerEvents:'none',zIndex:9999,transition:'transform .7s cubic-bezier(.2,.8,.2,1), opacity .7s',borderRadius:8,boxShadow:'0 8px 24px rgba(0,0,0,.18)'}} />;
+ return <img ref={ref} src={src} alt="" style={{position:'fixed',left:from.left,top:from.top,width:Math.min(from.width,72),height:Math.min(from.height,72),objectFit:'cover',pointerEvents:'none',zIndex:9999,transition:'transform .45s ease-out, opacity .45s',borderRadius:6,willChange:'transform'}} />;
 }
 
 export default function ThemedShop({theme,brand,headline,motion,font,view:initialView,source,palette,showroom,colourInput,market,sampleProducts,initialCategory,shopping,mainLandmark=true}:{/** False only when the page around the theme already provides the one <main>. */mainLandmark?:boolean;shopping?:StorefrontShopping;initialCategory?:string;sampleProducts?:StudioProduct[];market?:'GB'|'NG';colourInput?:Record<string,string>;showroom?:string;theme:StudioTheme;brand:string;headline:string;motion:string;font:string;view:string;source:string;palette:string}){
@@ -78,13 +78,14 @@ export default function ThemedShop({theme,brand,headline,motion,font,view:initia
   if(shopping){shopping.selectProduct(p.id);return;}
   setBag(b=>({...b,[p.id]:Math.min(10,(b[p.id]||0)+1)}));
   const bagEl=bagRef.current;
+  const mobile = typeof window!=='undefined' && window.innerWidth < 700;
   const from = origin || (e?.currentTarget as HTMLElement)?.getBoundingClientRect();
-  if(bagEl && p.image && from){
+  if(!mobile && bagEl && p.image && from){
    const to=bagEl.getBoundingClientRect();
    setFly({src:p.image,from,to});
   }
   setBagPulse(true);
-  setTimeout(()=>setBagPulse(false),600);
+  setTimeout(()=>setBagPulse(false),mobile?300:600);
  }
  function cleanGrid(){
   return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:14}}>{visible.map(p=>{
