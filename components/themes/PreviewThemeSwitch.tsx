@@ -3,7 +3,29 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ALL_STUDIO_THEMES } from '@/lib/theme-registry';
 
-const SWITCHABLE = ['everyday-edit', 'clean-commerce', 'original', 'canvas'];
+const SWITCHABLE = [
+  'everyday-edit',
+  'clean-commerce',
+  'original',
+  'canvas',
+  'atelier',
+  'horizon',
+  'circuit',
+  'pantry',
+  'habitat',
+  'trade',
+  'pulse',
+  'orbit',
+  'studio',
+  'bazaar',
+  'monolith',
+  'playroom',
+  'adire',
+  'accra',
+  'mayfair',
+  'camden',
+  'soho',
+];
 
 export default function PreviewThemeSwitch({ active }: { active: string }) {
   const router = useRouter();
