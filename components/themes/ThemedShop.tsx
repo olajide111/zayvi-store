@@ -56,7 +56,7 @@ function CleanCard({product, price, onOpen, onAdd, added}:{product:StudioProduct
    <button type="button" onClick={()=>onOpen(product)} style={{border:'none',background:'none',padding:0,fontSize:14,fontWeight:600,cursor:'pointer',textAlign:'left',lineHeight:1.3}}>{product.name}</button>
    <div style={{marginTop:'auto',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
     <span style={{fontSize:14,fontWeight:600}}>{price(product)}</span>
-    <button type="button" onClick={(e)=>onAdd(product,e,imgRef.current?.getBoundingClientRect())} style={{background:'#000',color:'#fff',border:'none',padding:'8px 12px',fontSize:12,cursor:'pointer',borderRadius:3,fontWeight:600,whiteSpace:'nowrap',background:added?'#111':'#000',transform:added?'scale(0.96)':'none',transition:'transform .2s ease'}}>{added?'Added':'Add'}</button>
+    <button type="button" onClick={(e)=>onAdd(product,e,imgRef.current?.getBoundingClientRect())} style={{background:added?'#111':'#000',color:'#fff',border:'none',padding:'8px 12px',fontSize:12,cursor:'pointer',borderRadius:3,fontWeight:600,whiteSpace:'nowrap',transform:added?'scale(0.96)':'none',transition:'transform .2s ease'}}>{added?'Added':'Add'}</button>
    </div>
   </div>
  </article>;
