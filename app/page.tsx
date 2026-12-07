@@ -34,7 +34,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     }
   }
   if (process.env.VERCEL_ENV === "preview" && CLEAN) {
-    return <ThemedShop theme={CLEAN} brand="" headline="" motion="subtle" font="sans" view="home" source="demo" palette="light" />;
+    return <ThemedShop theme={CLEAN} brand="" headline="" motion="subtle" font="sans" view="home" source="store" palette="light" market={market === 'NG' ? 'NG' : 'GB'} />;
   }
   return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} defaultDesign={false} />;
 }
