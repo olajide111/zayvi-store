@@ -23,7 +23,6 @@ function ThemeView({ theme, market }: { theme: NonNullable<ReturnType<typeof pic
   if (theme.directionFamily) {
     return <ZdxStudioPreview theme={theme} brand="" palette="" font="" motion="subtle" view="home" colours={{}} />;
   }
-  const keepStore = theme.id === 'everyday-edit' || theme.id === 'clean-commerce';
   return (
     <ThemedShop
       key={theme.id}
@@ -33,7 +32,7 @@ function ThemeView({ theme, market }: { theme: NonNullable<ReturnType<typeof pic
       motion="subtle"
       font={theme.serif ? 'serif' : 'sans'}
       view="home"
-      source={keepStore ? 'store' : 'demo'}
+      source="store"
       palette="theme"
       market={market}
     />
