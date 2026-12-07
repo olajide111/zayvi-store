@@ -46,7 +46,7 @@ function FlyingItem({src, from, to, onDone}:{src:string;from:DOMRect;to:DOMRect;
  return <img ref={ref} src={src} alt="" style={{position:'fixed',left:from.left,top:from.top,width:Math.min(from.width,72),height:Math.min(from.height,72),objectFit:'cover',pointerEvents:'none',zIndex:9999,transition:'transform .45s ease-out, opacity .45s',borderRadius:6,willChange:'transform'}} />;
 }
 
-function CleanCard({product, price, onOpen, onAdd}:{product:StudioProduct;price:(p:StudioProduct)=>string;onOpen:(p:StudioProduct)=>void;onAdd:(p:StudioProduct,e?:React.MouseEvent,origin?:DOMRect)=>void}){
+function CleanCard({product, price, onOpen, onAdd, added}:{product:StudioProduct;price:(p:StudioProduct)=>string;onOpen:(p:StudioProduct)=>void;onAdd:(p:StudioProduct,e?:React.MouseEvent,origin?:DOMRect)=>void;added?:boolean}){
  const imgRef=useRef<HTMLDivElement>(null);
  return <article style={{border:'1px solid #eee',borderRadius:4,overflow:'hidden',display:'flex',flexDirection:'column'}}>
   <button type="button" onClick={()=>onOpen(product)} style={{border:'none',padding:0,background:'none',width:'100%',cursor:'pointer',display:'block'}}>
@@ -57,7 +57,7 @@ function CleanCard({product, price, onOpen, onAdd}:{product:StudioProduct;price:
    <button type="button" onClick={()=>onOpen(product)} style={{border:'none',background:'none',padding:0,fontSize:14,fontWeight:600,cursor:'pointer',textAlign:'left',lineHeight:1.3}}>{product.name}</button>
    <div style={{marginTop:'auto',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
     <span style={{fontSize:14,fontWeight:600}}>{price(product)}</span>
-    <button type="button" onClick={(e)=>onAdd(product,e,imgRef.current?.getBoundingClientRect())} style={{background:'#000',color:'#fff',border:'none',padding:'8px 12px',fontSize:12,cursor:'pointer',borderRadius:3,fontWeight:600,whiteSpace:'nowrap'}}>Add</button>
+    <button type="button" onClick={(e)=>onAdd(product,e,imgRef.current?.getBoundingClientRect())} style={{background:'#000',color:'#fff',border:'none',padding:'8px 12px',fontSize:12,cursor:'pointer',borderRadius:3,fontWeight:600,whiteSpace:'nowrap',background:added?'#111':'#000',transform:added?'scale(0.96)':'none',transition:'transform .2s ease'}}>{added?'Added':'Add'}</button>
    </div>
   </div>
  </article>;
@@ -109,7 +109,7 @@ export default function ThemedShop({theme,brand,headline,motion,font,view:initia
   setTimeout(()=>setBagPulse(false),mobile?300:600);
  }
  function cleanGrid(){
-  return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:14}}>{visible.map(p=><CleanCard key={p.id} product={p} price={price} onOpen={open} onAdd={add} />)}</div>;
+  return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(200px,1fr))',gap:14}}>{visible.map(p=><CleanCard key={p.id} product={p} price={price} onOpen={open} onAdd={add} added={added===p.id} />)}</div>;
  }
  function grid(limit?:number){return <div className={s.productGrid}>{visible.slice(0,limit).map(p=><article key={p.id} className={s.productCard}><button type="button" className={s.productOpen} onClick={()=>open(p)}><ProductPhoto product={p} className={s.cardPhoto}/><span>{p.category}</span><h3>{p.name}</h3><p>{price(p)}</p></button><button type="button" className={s.add} onClick={e=>add(p,e)}>{addLabel} <Plus size={15}/></button></article>)}</div>;}
  return <div className={`${s.shop} ${theme.id==='adire'?african.adire:theme.id==='accra'?african.accra:''}`} style={style} data-palette={palette} data-layout={theme.layout} data-theme={theme.id} data-motion={motion==='off'?'off':motion==='expressive'?'expressive':'subtle'}>
