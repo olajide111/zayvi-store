@@ -16,8 +16,9 @@ import PremiumExperience from './PremiumExperience';
 import OriginalThemeHome from './OriginalThemeHome';
 import EverydayEditHome from './EverydayEditHome';
 import CleanCommerceHome from './CleanCommerceHome';
+import {PRODUCT_PLACEHOLDER} from '@/lib/product-placeholder';
 const palettes:Record<string,{canvas:string;ink:string;accent:string;accentInk:string}>={light:{canvas:'#f9fafb',ink:'#1d2936',accent:'#263d57',accentInk:'#ffffff'},dark:{canvas:'#171c22',ink:'#f5f7fa',accent:'#e1e8ed',accentInk:'#1c2830'},forest:{canvas:'#eef4ed',ink:'#203e2d',accent:'#28523a',accentInk:'#ffffff'}};
-function ProductPhoto({product,className}:{product:StudioProduct;className?:string}){const [failed,setFailed]=useState(false);return failed||!product.image?<div className={`${className||''} ${s.photoFallback}`}>{product.category}<span>{product.name}</span></div>:<img className={className} src={product.image} alt={product.name} loading="lazy" onError={()=>setFailed(true)}/>;}
+function ProductPhoto({product,className}:{product:StudioProduct;className?:string}){const [failed,setFailed]=useState(false);const src=failed||!product.image?PRODUCT_PLACEHOLDER:product.image;return <img className={className} src={src} alt={product.name} loading="lazy" onError={()=>setFailed(true)} style={{objectFit:'cover',width:'100%',height:'100%'}}/>;}
 type StorefrontShopping = {
  products: StudioProduct[];
  loading: boolean;
@@ -48,7 +49,7 @@ function CleanCard({product, price, onOpen, onAdd}:{product:StudioProduct;price:
  const imgRef=useRef<HTMLDivElement>(null);
  return <article style={{border:'1px solid #eee',borderRadius:4,overflow:'hidden',display:'flex',flexDirection:'column'}}>
   <button type="button" onClick={()=>onOpen(product)} style={{border:'none',padding:0,background:'none',width:'100%',cursor:'pointer',display:'block'}}>
-   <div ref={imgRef} style={{aspectRatio:'1',background:'#fafafa'}}>{product.image?<img src={product.image} alt={product.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<div style={{width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center',color:'#ccc',fontSize:12}}>Image unavailable</div>}</div>
+   <div ref={imgRef} style={{aspectRatio:'1',background:'#fafafa'}}>{<img src={product.image||PRODUCT_PLACEHOLDER} alt={product.name} style={{width:'100%',height:'100%',objectFit:'cover'}}/>}</div>
   </button>
   <div style={{padding:12,display:'flex',flexDirection:'column',gap:8,flex:1}}>
    <div style={{fontSize:10,color:'#888',textTransform:'uppercase',letterSpacing:0.4}}>{product.category}</div>
