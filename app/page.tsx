@@ -2,6 +2,8 @@ import {hasNoReleasedTheme,previewThemeStorefrontEnabled,resolveReleasedTheme} f
 import Storefront from "@/components/Storefront";
 import ThemedShop from "@/components/themes/ThemedShop";
 import PreviewThemeSwitch from "@/components/themes/PreviewThemeSwitch";
+import LondonSignaturePreview from "@/components/storefront-directions/LondonSignaturePreview";
+import ZdxStudioPreview from "@/components/storefront-directions/ZdxStudioPreview";
 import {ALL_STUDIO_THEMES} from "@/lib/theme-registry";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { parseSocialLinks, type SocialLinks } from "@/lib/social-links";
@@ -12,6 +14,29 @@ import { Suspense } from "react";
 function pickTheme(value: string | string[] | undefined) {
   const id = Array.isArray(value) ? value[0] : value;
   return ALL_STUDIO_THEMES.find(t => t.id === id) || ALL_STUDIO_THEMES.find(t => t.id === 'everyday-edit');
+}
+
+function ThemeView({ theme, market }: { theme: NonNullable<ReturnType<typeof pickTheme>>; market: 'GB' | 'NG' }) {
+  if (theme.signatureFamily) {
+    return <LondonSignaturePreview theme={theme} brand="" palette="" font="" motion="subtle" view="home" colours={{}} />;
+  }
+  if (theme.directionFamily) {
+    return <ZdxStudioPreview theme={theme} brand="" palette="" font="" motion="subtle" view="home" colours={{}} />;
+  }
+  return (
+    <ThemedShop
+      key={theme.id}
+      theme={theme}
+      brand=""
+      headline=""
+      motion="subtle"
+      font={theme.serif ? 'serif' : 'sans'}
+      view="home"
+      source="store"
+      palette="theme"
+      market={market}
+    />
+  );
 }
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -43,18 +68,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     return (
       <>
         <Suspense><PreviewThemeSwitch active={theme.id} /></Suspense>
-        <ThemedShop
-          key={theme.id}
-          theme={theme}
-          brand=""
-          headline=""
-          motion="subtle"
-          font={theme.serif ? 'serif' : 'sans'}
-          view="home"
-          source="store"
-          palette="theme"
-          market={market === 'NG' ? 'NG' : 'GB'}
-        />
+        <ThemeView theme={theme} market={market === 'NG' ? 'NG' : 'GB'} />
       </>
     );
   }
