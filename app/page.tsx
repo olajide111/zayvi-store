@@ -1,9 +1,13 @@
 import {hasNoReleasedTheme,previewThemeStorefrontEnabled,resolveReleasedTheme} from '@/lib/released-theme';
 import Storefront from "@/components/Storefront";
+import ThemedShop from "@/components/themes/ThemedShop";
+import {ALL_STUDIO_THEMES} from "@/lib/theme-registry";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { parseSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { resolveStorefrontMarket } from "@/lib/storefront-market-server";
 import { redirect } from "next/navigation";
+
+const CLEAN = ALL_STUDIO_THEMES.find(t => t.id === 'clean-commerce');
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -29,7 +33,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       return <main className="mx-auto max-w-2xl p-8"><h1>Store preview is not ready</h1><p>The released design is unavailable. Please try again later.</p></main>;
     }
   }
-  return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} defaultDesign={process.env.VERCEL_ENV === "preview"} />;
+  if (process.env.VERCEL_ENV === "preview" && CLEAN) {
+    return <ThemedShop theme={CLEAN} brand="" headline="" motion="subtle" font="sans" view="home" source="demo" palette="light" />;
+  }
+  return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} defaultDesign={false} />;
 }
 
 async function loadSocialLinks(): Promise<SocialLinks> {
