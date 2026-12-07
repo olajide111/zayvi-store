@@ -2,7 +2,7 @@
 
 import type { StudioProduct } from '@/lib/theme-studio';
 import { themeProductPrice } from '@/lib/theme-catalogue';
-import { productImage } from '@/lib/product-placeholder';
+import { productImage, BANNER_PLACEHOLDER } from '@/lib/product-placeholder';
 import { useRef } from 'react';
 
 type Props = {
@@ -49,8 +49,6 @@ function Card({ product, shortLabel, onOpen, onAdd }: {
 export default function CleanCommerceHome({ products, headline, addLabel = 'Add to bag', onOpen, onAdd, onBrowse }: Props) {
   const categories = [...new Set(products.map(p => p.category).filter(Boolean))].slice(0, 5);
   const shortLabel = addLabel.includes('preview') ? 'Add' : addLabel;
-  const featured = products[0];
-  const rest = products.slice(1, 8);
 
   return (
     <div style={{ background: '#fff', color: '#0a0a0a', fontFamily: 'system-ui, sans-serif' }}>
@@ -61,14 +59,11 @@ export default function CleanCommerceHome({ products, headline, addLabel = 'Add 
           <p style={{ fontSize: 16, color: '#444', maxWidth: 460, margin: '14px 0 0', lineHeight: 1.6 }}>A clear shop for the things you actually use. Open a piece, compare prices, and add what you want to the bag.</p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 22 }}>
             <button type="button" onClick={() => onBrowse()} style={{ background: '#000', color: '#fff', border: 'none', padding: '12px 20px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Shop the range</button>
-            {featured && <button type="button" onClick={() => onOpen(featured)} style={{ background: 'transparent', color: '#111', border: '1px solid #ddd', padding: '12px 20px', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>See featured</button>}
           </div>
         </div>
-        {featured && (
-          <button type="button" onClick={() => onOpen(featured)} style={{ border: 'none', padding: 0, background: '#f6f6f6', cursor: 'pointer', borderRadius: 6, overflow: 'hidden', aspectRatio: '4/3' }}>
-            <img src={productImage(featured.image)} alt={cleanTitle(featured.name)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-          </button>
-        )}
+        <div style={{ borderRadius: 6, overflow: 'hidden', aspectRatio: '4/3', background: '#f6f6f6' }}>
+          <img src={BANNER_PLACEHOLDER} alt="Banner" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+        </div>
       </section>
 
       {categories.length > 0 && (
@@ -88,7 +83,7 @@ export default function CleanCommerceHome({ products, headline, addLabel = 'Add 
           <button type="button" onClick={() => onBrowse()} style={{ background: 'none', border: 'none', textDecoration: 'underline', fontSize: 13, cursor: 'pointer' }}>View all</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 14 }}>
-          {(rest.length ? rest : products.slice(0, 8)).map(p => (
+          {products.slice(0, 8).map(p => (
             <Card key={p.id} product={p} shortLabel={shortLabel} onOpen={onOpen} onAdd={onAdd} />
           ))}
         </div>
