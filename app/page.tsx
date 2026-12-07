@@ -1,13 +1,18 @@
 import {hasNoReleasedTheme,previewThemeStorefrontEnabled,resolveReleasedTheme} from '@/lib/released-theme';
 import Storefront from "@/components/Storefront";
 import ThemedShop from "@/components/themes/ThemedShop";
+import PreviewThemeSwitch from "@/components/themes/PreviewThemeSwitch";
 import {ALL_STUDIO_THEMES} from "@/lib/theme-registry";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { parseSocialLinks, type SocialLinks } from "@/lib/social-links";
 import { resolveStorefrontMarket } from "@/lib/storefront-market-server";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-const CLEAN = ALL_STUDIO_THEMES.find(t => t.id === 'clean-commerce');
+function pickTheme(value: string | string[] | undefined) {
+  const id = Array.isArray(value) ? value[0] : value;
+  return ALL_STUDIO_THEMES.find(t => t.id === id) || ALL_STUDIO_THEMES.find(t => t.id === 'everyday-edit');
+}
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
@@ -33,8 +38,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       return <main className="mx-auto max-w-2xl p-8"><h1>Store preview is not ready</h1><p>The released design is unavailable. Please try again later.</p></main>;
     }
   }
-  if (process.env.VERCEL_ENV === "preview" && CLEAN) {
-    return <ThemedShop theme={CLEAN} brand="" headline="" motion="subtle" font="sans" view="home" source="store" palette="light" market={market === 'NG' ? 'NG' : 'GB'} />;
+  const theme = pickTheme(params.theme);
+  if (process.env.VERCEL_ENV === "preview" && theme) {
+    return (
+      <>
+        <Suspense><PreviewThemeSwitch active={theme.id} /></Suspense>
+        <ThemedShop key={theme.id} theme={theme} brand="" headline="" motion="subtle" font={theme.serif ? 'serif' : 'sans'} view="home" source="store" palette="light" market={market === 'NG' ? 'NG' : 'GB'} />
+      </>
+    );
   }
   return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} defaultDesign={false} />;
 }
