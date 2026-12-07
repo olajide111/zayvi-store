@@ -2,6 +2,7 @@
 
 import type { StudioProduct } from '@/lib/theme-studio';
 import { themeProductPrice } from '@/lib/theme-catalogue';
+import { productImage } from '@/lib/product-placeholder';
 import { useRef } from 'react';
 
 type Props = {
@@ -30,7 +31,7 @@ function Card({ product, shortLabel, onOpen, onAdd }: {
     <article style={{ background: '#fff', borderRadius: 6, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,.04)' }}>
       <button type="button" onClick={() => onOpen(product)} style={{ border: 'none', padding: 0, background: 'none', width: '100%', cursor: 'pointer', display: 'block' }}>
         <div ref={imgRef} style={{ aspectRatio: '1', background: '#f3f3f1' }}>
-          {product.image ? <img src={product.image} alt={cleanTitle(product.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: 12, fontFamily: 'system-ui, sans-serif' }}>Image unavailable</div>}
+          <img src={productImage(product.image)} alt={cleanTitle(product.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         </div>
       </button>
       <div style={{ padding: '14px 14px 16px' }}>
@@ -63,7 +64,7 @@ export default function EverydayEditHome({ products, headline, addLabel = 'Add t
           {featured.map((p) => (
             <button type="button" key={p.id} onClick={() => onOpen(p)} style={{ border: 'none', padding: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }}>
               <div style={{ aspectRatio: '3/4', background: '#eee', overflow: 'hidden', borderRadius: 4 }}>
-                {p.image ? <img src={p.image} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', fontSize: 13, fontFamily: 'system-ui, sans-serif' }}>Image unavailable</div>}
+                <img src={productImage(p.image)} alt={cleanTitle(p.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               </div>
               <div style={{ marginTop: 8, fontSize: 13, fontFamily: 'system-ui, sans-serif' }}>{cleanTitle(p.name)}</div>
             </button>
