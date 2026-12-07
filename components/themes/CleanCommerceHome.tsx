@@ -2,6 +2,7 @@
 
 import type { StudioProduct } from '@/lib/theme-studio';
 import { themeProductPrice } from '@/lib/theme-catalogue';
+import { productImage } from '@/lib/product-placeholder';
 import { useRef } from 'react';
 
 type Props = {
@@ -30,7 +31,7 @@ function Card({ product, shortLabel, onOpen, onAdd }: {
     <article style={{ border: '1px solid #eee', borderRadius: 4, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <button type="button" onClick={() => onOpen(product)} style={{ border: 'none', padding: 0, background: 'none', width: '100%', cursor: 'pointer', display: 'block' }}>
         <div ref={imgRef} style={{ aspectRatio: '1', background: '#fafafa' }}>
-          {product.image ? <img src={product.image} alt={cleanTitle(product.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ccc', fontSize: 12 }}>Image unavailable</div>}
+          <img src={productImage(product.image)} alt={cleanTitle(product.name)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         </div>
       </button>
       <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
@@ -48,8 +49,8 @@ function Card({ product, shortLabel, onOpen, onAdd }: {
 export default function CleanCommerceHome({ products, headline, addLabel = 'Add to bag', onOpen, onAdd, onBrowse }: Props) {
   const categories = [...new Set(products.map(p => p.category).filter(Boolean))].slice(0, 5);
   const shortLabel = addLabel.includes('preview') ? 'Add' : addLabel;
-  const featured = products.find(p => p.image) || products[0];
-  const rest = products.filter(p => p.id !== featured?.id).slice(0, 7);
+  const featured = products[0];
+  const rest = products.slice(1, 8);
 
   return (
     <div style={{ background: '#fff', color: '#0a0a0a', fontFamily: 'system-ui, sans-serif' }}>
@@ -65,7 +66,7 @@ export default function CleanCommerceHome({ products, headline, addLabel = 'Add 
         </div>
         {featured && (
           <button type="button" onClick={() => onOpen(featured)} style={{ border: 'none', padding: 0, background: '#f6f6f6', cursor: 'pointer', borderRadius: 6, overflow: 'hidden', aspectRatio: '4/3' }}>
-            {featured.image ? <img src={featured.image} alt={cleanTitle(featured.name)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aaa', minHeight: 220 }}>Featured image unavailable</div>}
+            <img src={productImage(featured.image)} alt={cleanTitle(featured.name)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           </button>
         )}
       </section>
