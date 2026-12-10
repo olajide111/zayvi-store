@@ -7,7 +7,6 @@ import CjCostWatchPanel from "@/components/admin/CjCostWatchPanel";
 import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
 import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
 import { photoSource, PHOTO_SOURCE_LABEL } from "@/lib/discovery/supplier-photo";
-import { isUsablePermissionNote, loadPermissionNote } from "@/lib/discovery/photo-permission";
 import { feedBlockers } from "@/lib/seo/feed";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
@@ -50,6 +49,7 @@ type ProductForm = {
   price: string;
   image: string;
   gallery: string;
+  imageEvidence: string;
   desc: string;
   status: Product["status"];
   publicationStatus: Product["publicationStatus"];
@@ -61,6 +61,7 @@ const emptyForm: ProductForm = {
   price: "",
   image: "",
   gallery: "",
+  imageEvidence: "",
   desc: "",
   status: "active",
   publicationStatus: "pending_review",
@@ -148,6 +149,7 @@ export default function AdminProductsPage() {
       price: String(product.price),
       image: product.image,
       gallery: (product.images||[]).filter(url=>url!==product.image).join("\n"),
+      imageEvidence: "",
       desc: product.desc,
       status: product.status,
       publicationStatus: product.publicationStatus,
@@ -161,21 +163,13 @@ export default function AdminProductsPage() {
     setForm(emptyForm);
   }
 
-  /** Where a changed photo came from. The catalogue needs this to show a photo on a supplier product. */
-  function photoEvidence(): string {
-    const note = loadPermissionNote();
-    return isUsablePermissionNote(note)
-      ? note
-      : "Photo set by an admin in Products (own photo or a copy held by Zayvi)";
-  }
-
   async function saveProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setError("");
 
     try {
-      const {gallery,...fields}=form;
+      const { gallery, imageEvidence, ...fields } = form;
       const images=gallery.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
       if(data?.productGalleryVersion===1&&new Set([form.image,...images].filter(Boolean)).size>20)throw new Error("Use at most 20 images including the primary image.");
       const response = await fetch("/api/admin/products", {
@@ -186,7 +180,7 @@ export default function AdminProductsPage() {
           ...(editing ? { id: editing.id } : {}),
           ...fields,
           ...(data?.productGalleryVersion===1?{images}:{}),
-          ...(editing && form.image.trim() !== (editing.image || "") ? { imageEvidence: photoEvidence() } : {}),
+          ...(editing && imageEvidence.trim() ? { imageEvidence: imageEvidence.trim() } : {}),
           price: Number(form.price),
         }),
       });
@@ -201,23 +195,13 @@ export default function AdminProductsPage() {
       }
 
       const wantedImage = form.image.trim();
-      const savedId = editing ? editing.id : null;
+      const savedProduct = payload?.product as Product | undefined;
+      setImageWarning(editing && wantedImage && savedProduct && savedProduct.image !== wantedImage
+        ? "The product was saved, but its photo is not visible in this market. Check the image source and market before publishing."
+        : "");
       closeForm();
       setLoading(true);
       await loadCatalogue();
-      setImageWarning("");
-      if (savedId && wantedImage) {
-        try {
-          const check = await fetch("/api/admin/products", { credentials: "include", cache: "no-store" });
-          const body = await check.json();
-          const saved = (body?.products as Product[] | undefined)?.find((item) => item.id === savedId);
-          if (saved && saved.image !== wantedImage) {
-            setImageWarning("The product was saved, but the shop is not showing this photo yet. Products that came from a supplier only show the exact photo approved with a permission note, so a changed photo stays hidden until the catalogue update from Team One is live. Your link was not lost.");
-          }
-        } catch {
-          /* the check is only a courtesy */
-        }
-      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -340,7 +324,7 @@ export default function AdminProductsPage() {
               <input
                 value={form.image}
                 onChange={(event) =>
-                  setForm((current) => ({ ...current, image: event.target.value }))
+                  setForm((current) => ({ ...current, image: event.target.value, imageEvidence: "" }))
                 }
                 placeholder="Image URL"
                 className="rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-[#78927d]"
@@ -362,9 +346,21 @@ export default function AdminProductsPage() {
                 <SupplierPhotoPanel
                   productName={editing ? editing.name : form.name}
                   current={form.image}
-                  onUse={(url) => setForm((current) => ({ ...current, image: url }))}
+                  onUse={(url) => setForm((current) => ({ ...current, image: url, imageEvidence: "" }))}
                 />
               </div>
+              {editing && form.image.trim() && form.image.trim() !== (editing.image || "") && (
+                <label className="md:col-span-2 grid gap-2 text-sm">
+                  Photo source and permission
+                  <input
+                    value={form.imageEvidence}
+                    onChange={(event) => setForm((current) => ({ ...current, imageEvidence: event.target.value }))}
+                    maxLength={1000}
+                    className="rounded-xl border border-gray-200 px-4 py-3 text-sm"
+                  />
+                  <span className="text-xs text-slate-600">Required for a replacement photo on a supplier product. Record who owns it or where you obtained permission.</span>
+                </label>
+              )}
               <ProductProfitPanel
                 productId={editing ? editing.id : null}
                 price={form.price}

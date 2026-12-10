@@ -41,4 +41,34 @@ function storefrontImage(attributes, marketCode) {
   return rights?.scope === "storefront" && rights.marketCode === marketCode && rights.sourceUrl === image ? image : "";
 }
 
-module.exports = { reviewSupplierImage, storefrontImage };
+/**
+ * An admin changes the photo of a product that came from a supplier feed (Products > Edit).
+ * Returns the imageRights to store: an object to record, or null to remove the old record
+ * (the photo was cleared). The admin must say where the photo came from, because the
+ * storefront shows a supplier-feed photo only when imageRights names that exact link.
+ */
+function adminImageRights(currentAttributes, nextImage, evidenceInput, marketCode, now = new Date()) {
+  const previous = currentAttributes?.imageRights;
+  if (!marketCode || (previous?.marketCode && previous.marketCode !== marketCode)) {
+    throw Object.assign(new Error("Edit this supplier image in its catalogue market."), { statusCode: 409 });
+  }
+  if (!nextImage) return null;
+  const evidence = typeof evidenceInput === "string" ? evidenceInput.trim() : "";
+  if (evidence.length < 10 || evidence.length > 1000 || evidence.includes("\u0000")) {
+    throw Object.assign(
+      new Error("Say where this photo came from (at least 10 characters) to use it on a supplier product."),
+      { statusCode: 400 }
+    );
+  }
+  return {
+    supplierId: previous?.supplierId ?? null,
+    sourceUrl: nextImage,
+    marketCode,
+    scope: "storefront",
+    evidence,
+    reviewedAt: now.toISOString(),
+    setBy: "admin"
+  };
+}
+
+module.exports = { reviewSupplierImage, storefrontImage, adminImageRights };

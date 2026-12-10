@@ -12,7 +12,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
-const { reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
+const { adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
@@ -507,6 +507,7 @@ async function updateProduct(productId, input) {
             tcp.id AS tenant_product_id,
             tcp.status AS tenant_status,
             tpm.id AS market_id,
+            tpm.market_code,
             tpm.customer_price,
             tpm.publication_status
           FROM tenant_catalogue_products tcp
@@ -519,6 +520,7 @@ async function updateProduct(productId, input) {
           WHERE tcp.tenant_id = $1
             AND cp.id = $2
           LIMIT 1
+          FOR UPDATE OF cp
         `,
         [tenantId, productId]
       );
@@ -588,6 +590,16 @@ async function updateProduct(productId, input) {
         desc,
         longDesc
       };
+
+      const hasImageEvidence = typeof input?.imageEvidence === "string" && input.imageEvidence.trim() !== "";
+      if (currentAttributes.discoverySource === "supplier_feed" && (
+        image !== (currentAttributes.image || "") ||
+        (hasImageEvidence && storefrontImage(currentAttributes, row.market_code) !== image)
+      )) {
+        const rights = adminImageRights(currentAttributes, image, input?.imageEvidence, row.market_code);
+        if (rights === null) delete nextAttributes.imageRights;
+        else nextAttributes.imageRights = rights;
+      }
 
       if (input?.emoji !== undefined) {
         nextAttributes.emoji = String(input.emoji || "").trim();
@@ -665,6 +677,7 @@ async function updateProduct(productId, input) {
             tcp.status AS tenant_status,
             tpm.customer_price,
             tpm.currency_code,
+            tpm.market_code,
             tpm.publication_status,
             tpm.availability_status,
             tcp.updated_at
