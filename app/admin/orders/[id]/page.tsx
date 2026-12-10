@@ -65,6 +65,8 @@ type FulfilmentAllocation = {
   executionStatus: "pending" | "dispatched" | "delivered" | "cancelled";
   carrier?: string | null;
   trackingNumber?: string | null;
+  cjOrderId?: string | null;
+  cjTrackingObservedAt?: string | null;
   dispatchedAt?: string | null;
   deliveredAt?: string | null;
   onHand: number | null;
@@ -433,7 +435,14 @@ export default function AdminOrderDetailPage({
           )}
 
           {fulfilmentPlan && fulfilmentPlan.allocations.some((a) => a.sourceType === "supplier" && a.executionStatus === "pending") && (
-            <CjTrackingPanel orderNumber={order.orderNumber} onUse={setTrackingSuggestion} />
+            <CjTrackingPanel
+              orderNumber={order.orderNumber}
+              onUse={setTrackingSuggestion}
+              save={(() => {
+                const target = fulfilmentPlan.allocations.find((a) => a.sourceType === "supplier" && a.executionStatus === "pending");
+                return target ? { orderId: order.id, allocationId: target.id, productName: target.productName, savedCjOrderId: target.cjOrderId ?? null, onSaved: () => void loadFulfilmentPlan() } : undefined;
+              })()}
+            />
           )}
 
           <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5">
