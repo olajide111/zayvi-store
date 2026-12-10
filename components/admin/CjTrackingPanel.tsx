@@ -28,8 +28,20 @@ function remember(orderNumber: string, cjOrderId: string) {
  * Nothing is sent to CJ except the order number you type, and nothing is recorded
  * until you press the dispatch button yourself.
  */
-export default function CjTrackingPanel({ orderNumber, onUse }: { orderNumber: string; onUse: (suggestion: TrackingSuggestion) => void }) {
-  const [cjOrderId, setCjOrderId] = useState(() => (typeof window === "undefined" ? "" : remembered(orderNumber)));
+export default function CjTrackingPanel({
+  orderNumber,
+  onUse,
+  save,
+}: {
+  orderNumber: string;
+  onUse: (suggestion: TrackingSuggestion) => void;
+  /** When given, the panel can save the CJ order number on that supplier allocation. */
+  save?: { orderId: string; allocationId: string; productName: string; savedCjOrderId: string | null; onSaved: () => void };
+}) {
+  const [cjOrderId, setCjOrderId] = useState(() => save?.savedCjOrderId || (typeof window === "undefined" ? "" : remembered(orderNumber)));
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [status, setStatus] = useState<CjOrderStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,6 +65,31 @@ export default function CjTrackingPanel({ orderNumber, onUse }: { orderNumber: s
       setError(err instanceof Error ? err.message : "Could not read the order from CJ.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveOnAllocation() {
+    if (!save) return;
+    setSaving(true);
+    setSaveMessage("");
+    setSaveError("");
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(save.orderId)}/fulfilment-plan/allocations/${encodeURIComponent(save.allocationId)}/cj-tracking`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cjOrderId: cjOrderId.trim() }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || "Could not save the CJ order on this allocation.");
+      setSaveMessage(payload?.trackingRecorded
+        ? "Saved the CJ order number and its tracking on this allocation. It is not dispatched yet."
+        : "Saved the CJ order number on this allocation. Tracking will be saved when you check again after CJ ships it.");
+      save.onSaved();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save the CJ order on this allocation.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -98,6 +135,20 @@ export default function CjTrackingPanel({ orderNumber, onUse }: { orderNumber: s
               </>
             )}
           </dl>
+          {save && (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => void saveOnAllocation()}
+                disabled={saving}
+                className="min-h-11 rounded-xl border border-[#215241] px-4 text-sm font-semibold text-[#215241] disabled:opacity-50"
+              >
+                {saving ? "Saving…" : `Save this CJ order on: ${save.productName}`}
+              </button>
+              {saveMessage && <p role="status" className="mt-2 text-xs text-[#215241]">{saveMessage}</p>}
+              {saveError && <p role="alert" className="mt-2 text-xs text-red-700">{saveError}</p>}
+            </div>
+          )}
           {status.readyToRecord ? (
             <button
               type="button"
