@@ -1,4 +1,3 @@
-const cjCostMigration = "0036_cj_discovery_costs.sql";
 const cjSourcePrefix = "cj-dropshipping listV2 ";
 const productId = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -57,4 +56,4 @@ async function recordCjCostRefresh(tx, tenantId, input) {
   }));
 }
 
-module.exports = { cjCostMigration, cjImportCosts, recordCjCostRefresh };
+module.exports = { cjImportCosts, recordCjCostRefresh };

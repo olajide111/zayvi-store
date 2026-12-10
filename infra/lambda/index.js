@@ -1,4 +1,4 @@
-const { cjImportCosts, recordCjCostRefresh, cjCostMigration } = require("./cj-discovery-costs");
+const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -7377,7 +7377,7 @@ const schemaMigrationDefinitions = [
 ,
  {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}},
   {
-    name: cjCostMigration,
+    name: "0036_cj_discovery_costs.sql",
     feature: "CJ discovery costs",
     description: "USD cost history and the exchange rate saved at import.",
     probe: { type: "column", table: "commerce_product_discovery_candidates", column: "cj_original_usd_unit_cost" }
@@ -7590,7 +7590,7 @@ function requiredSchemaMigrationsForRoute(routePath) {
     return [
       "0012_supplier_registry.sql",
       "0017_supplier_feed_discovery.sql",
-      cjCostMigration
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
@@ -7628,7 +7628,7 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
       "0019_vendor_portal_access.sql",
-      cjCostMigration
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
@@ -7652,7 +7652,7 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
       "0020_supplier_api_credentials.sql",
-      cjCostMigration
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
