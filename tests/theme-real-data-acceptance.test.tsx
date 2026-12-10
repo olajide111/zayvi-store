@@ -266,3 +266,20 @@ test('a product with no photo gets a labelled placeholder with initials, not an 
   assert.match(html,/No photo/);assert.doesNotMatch(html,/<img/);
   assert.equal(productInitials('Ayo & Sade tote'),'AS');
 });
+
+test("private catalogue theme trials show only supplied merchant products", () => {
+  const theme = ALL_STUDIO_THEMES.find(item => item.id === "everyday-edit");
+  assert.ok(theme);
+  const render = (sampleProducts: Parameters<typeof ThemedShop>[0]["sampleProducts"]) => renderToStaticMarkup(
+    <ThemedShop theme={theme} brand="Ola" headline="" view="collection" source="merchant" palette="theme"
+      font="theme" motion="off" sampleProducts={sampleProducts} market="GB" />
+  );
+  const product = { id: "ola-product", name: "Ola’s travel pouch", category: "Travel", price: 22,
+    currency: "GBP", description: "An item from the merchant draft catalogue.", image: "" };
+  const markup = render([product]);
+  assert.match(markup, /PRIVATE MERCHANT CATALOGUE/);
+  assert.match(markup, /Ola’s travel pouch/);
+  assert.match(markup, /Add to preview bag/);
+  assert.doesNotMatch(markup, /Add to cart|SAMPLE PRODUCTS/);
+  assert.match(render([]), /No products match this selection/);
+});
