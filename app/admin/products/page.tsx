@@ -8,6 +8,7 @@ import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
 import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
 import { photoSource, PHOTO_SOURCE_LABEL } from "@/lib/discovery/supplier-photo";
 import { isUsablePermissionNote, loadPermissionNote } from "@/lib/discovery/photo-permission";
+import { feedBlockers } from "@/lib/seo/feed";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
 import type { MarketCostSettings } from "@/lib/discovery/cost-settings";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,11 @@ type Product = {
   desc: string;
   badge?: string;
   status: "draft" | "active" | "paused" | "archived";
+  lifecycleStatus?: string;
+  availabilityStatus?: string;
+  marketCode?: string | null;
+  currency?: string | null;
+  canonicalCode?: string;
   publicationStatus:
     | "not_listed"
     | "pending_review"
@@ -59,6 +65,27 @@ const emptyForm: ProductForm = {
   status: "active",
   publicationStatus: "pending_review",
 };
+
+/** Whether a product is in the UK product feed, and if not, why. Text only. */
+function feedNote(product: Product): string {
+  const reasons = feedBlockers(
+    {
+      id: product.id,
+      canonicalCode: product.canonicalCode,
+      name: product.name,
+      image: product.image,
+      price: Number(product.price),
+      currency: product.currency ?? undefined,
+      marketCode: product.marketCode ?? undefined,
+      status: product.status,
+      lifecycleStatus: product.lifecycleStatus,
+      publicationStatus: product.publicationStatus,
+      availabilityStatus: product.availabilityStatus,
+    },
+    "GB",
+  );
+  return reasons.length === 0 ? "In the product feed" : `Not in the product feed: ${reasons.join(", ")}`;
+}
 
 export default function AdminProductsPage() {
   const [data, setData] = useState<ProductsResponse | null>(null);
@@ -497,6 +524,9 @@ export default function AdminProductsPage() {
                     <div className="mt-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
                       {product.status} · {PHOTO_SOURCE_LABEL[photoSource(product.image)]}
                     </div>
+                    <p className="mt-1 text-xs text-[#52635b]">
+                      {feedNote(product)}
+                    </p>
                     <p className="mt-1 text-xs text-[#52635b] xl:hidden">
                       £{Number(product.price).toFixed(2)} · {product.publicationStatus.replaceAll("_", " ")}
                     </p>
