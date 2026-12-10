@@ -31,6 +31,14 @@ export type MarketCostSettings = {
    * Left 0 until the owner's accountant confirms it. Used only by the approve pop-up.
    */
   vatPercent?: number;
+  /** Refunds and returns as a share of the price, in percent. Missing = 0 (not counted). */
+  returnsPercent?: number;
+  /** Fee a selling platform takes, in percent. Missing = 0. */
+  platformFeePercent?: number;
+  /** Advertising spend per sale in the market currency. Missing = 0. */
+  adCostPerOrder?: number;
+  /** TikTok rule markup: price = TikTok posted price x this. Missing = 1.25. */
+  tiktokMarkup?: number;
 };
 
 export type CostSettings = Partial<Record<DiscoveryMarket, MarketCostSettings>>;
@@ -84,6 +92,10 @@ export function parseCostSettings(input: unknown): ParsedCostSettings {
     const paymentFixedFee = numberIn(row.paymentFixedFee, `${market} payment flat fee`, 0, 100_000, errors);
     const usdRate = numberIn(row.usdRate, `${market} exchange rate`, 0.000001, 1_000_000, errors, false);
     const vatPercent = numberIn(row.vatPercent, `${market} VAT rate`, 0, 40, errors, false);
+    const returnsPercent = numberIn(row.returnsPercent, `${market} returns allowance`, 0, 60, errors, false);
+    const platformFeePercent = numberIn(row.platformFeePercent, `${market} platform fee`, 0, 40, errors, false);
+    const adCostPerOrder = numberIn(row.adCostPerOrder, `${market} advertising per sale`, 0, 100_000, errors, false);
+    const tiktokMarkup = numberIn(row.tiktokMarkup, `${market} TikTok markup`, 1, 5, errors, false);
     if (errors.length > before) continue;
     settings[market] = {
       priceMultiplier: priceMultiplier as number,
@@ -93,6 +105,10 @@ export function parseCostSettings(input: unknown): ParsedCostSettings {
       paymentFixedFee: paymentFixedFee as number,
       usdRate,
       vatPercent: vatPercent ?? 0,
+      returnsPercent: returnsPercent ?? 0,
+      platformFeePercent: platformFeePercent ?? 0,
+      adCostPerOrder: adCostPerOrder ?? 0,
+      tiktokMarkup: tiktokMarkup ?? 1.25,
     };
   }
   return errors.length ? { ok: false, error: errors.join(" ") } : { ok: true, settings };
@@ -111,11 +127,12 @@ export function marketContextFromSettings(
   unitCost: number | null,
 ): MarketContext | undefined {
   if (!settings || settings.priceMultiplier < 1 || unitCost === null || !Number.isFinite(unitCost) || unitCost <= 0) return undefined;
+  const customerPrice = round2(unitCost * settings.priceMultiplier);
   return {
     economics: {
       currency: marketCurrency(market),
       inputs: {
-        customerPrice: round2(unitCost * settings.priceMultiplier),
+        customerPrice,
         salesTaxRate: 0,
         priceIncludesSalesTax: false,
         sellerCollectsSalesTax: false,
@@ -126,9 +143,9 @@ export function marketContextFromSettings(
         fulfilmentAndPackaging: settings.fulfilmentPerOrder,
         paymentFeeRate: settings.paymentFeePercent / 100,
         paymentFixedFee: settings.paymentFixedFee,
-        platformFeeRate: 0,
-        marketingCostPerOrder: 0,
-        returnsAllowance: 0,
+        platformFeeRate: (settings.platformFeePercent ?? 0) / 100,
+        marketingCostPerOrder: settings.adCostPerOrder ?? 0,
+        returnsAllowance: round2((customerPrice * (settings.returnsPercent ?? 0)) / 100),
       },
     },
   };

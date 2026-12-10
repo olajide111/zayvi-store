@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {priceBreakdown, priceForMargin, priceForProfit, pricingInputsFor} from '../lib/discovery/pricing';
+import {priceBreakdown, priceForMargin, priceForProfit, pricingInputsFor, tiktokRulePrice, tiktokRuleProblems} from '../lib/discovery/pricing';
 import {buildApproveForm} from '../components/admin/approve-form';
 import ProfitSummary from '../components/admin/ProfitSummary';
 
@@ -55,7 +55,7 @@ test('naira prices are whole numbers', () => {
 
 test('summary shows each line, flags a loss, and says what it leaves out', () => {
   const good = renderToStaticMarkup(<ProfitSummary breakdown={priceBreakdown(gbp, 7.99)} currency="GBP" settingsLine="Uses your Cost settings." />);
-  for (const text of ['You charge the customer', '£7.99', 'Supplier cost', '-£2.53', 'Shipping you pay', '-£3.00', 'Payment fee', '-£0.32', 'You keep per sale', '£2.14 (26.8%)', 'Lowest price that does not lose money: £5.82', 'VAT is not included. Customs duty, marketing and returns are not included']) assert.ok(good.includes(text), text);
+  for (const text of ['You charge the customer', '£7.99', 'Supplier cost', '-£2.53', 'Shipping you pay', '-£3.00', 'Payment fee', '-£0.32', 'You keep per sale', '£2.14 (26.8%)', 'Lowest price that does not lose money: £5.82', 'VAT is not included. Customs duty is not included. Returns, platform fee and ads are counted only if set in Cost settings']) assert.ok(good.includes(text), text);
   assert.doesNotMatch(good, /loses money on every sale/);
   const bad = renderToStaticMarkup(<ProfitSummary breakdown={priceBreakdown(gbp, 3.79)} currency="GBP" settingsLine="x" />);
   assert.match(bad, /role="alert"[^>]*>This price loses money on every sale/);
@@ -71,7 +71,7 @@ test('approve pop-up: starts at your planned multiple, with the profit and margi
   const request = form();
   const values = initial(request);
   assert.equal(values.price, '6.32'); // 2.53 x 2.5 = 6.325, rounded by the computer to 6.32
-  assert.deepEqual(request.fields.map((field) => field.name), ['price', 'profit', 'margin', 'competitor', 'note']);
+  assert.deepEqual(request.fields.map((field) => field.name), ['price', 'profit', 'margin', 'tiktok', 'competitor', 'note']);
   assert.equal(values.profit, '0.5');
   assert.match(request.detail ?? '', /pending review\. It is not published/);
 });
@@ -208,4 +208,29 @@ test('product edit: opening the form scrolls to it and closing returns to the pr
   assert.match(src, /product-row-/);
   assert.match(src, /returnToId\.current = editing\.id/);
   assert.match(src, /prefers-reduced-motion/);
+});
+
+test('returns, platform fee and ad cost are taken off when set, and priceForMargin still reaches the margin', () => {
+  const withExtras = pricingInputsFor({...settings, returnsPercent: 5, platformFeePercent: 10, adCostPerOrder: 1}, 2.53, 'GBP');
+  const plain = priceBreakdown(gbp, 10);
+  const extra = priceBreakdown(withExtras, 10);
+  assert.equal(extra.otherCosts, 2.5);
+  assert.equal(plain.otherCosts, 0);
+  assert.equal(Number((plain.profit - extra.profit).toFixed(2)), 2.5);
+  const price = priceForMargin(withExtras, 30) as number;
+  assert.ok(priceBreakdown(withExtras, price).marginPercent >= 29.9);
+});
+
+test('the TikTok rule is posted x markup (not a currency conversion) and flags supplier cost not below the posted price', () => {
+  assert.equal(tiktokRulePrice(20, 1.25, 2), 25);
+  assert.equal(tiktokRulePrice(0, 1.25, 2), null);
+  assert.equal(tiktokRulePrice(20, 0.9, 2), null);
+  assert.equal(tiktokRuleProblems(20, 8).length, 0);
+  assert.equal(tiktokRuleProblems(20, 20).length, 1);
+});
+
+test('the approve pop-up sets the price from a TikTok posted price', () => {
+  const form = buildApproveForm({name: 'Hoodie', currency: 'GBP', unitCost: 8, settings, isPossibleDuplicate: false});
+  const out = form.derive?.('tiktok', {price: '', profit: '', margin: '', tiktok: '20', competitor: '', note: ''});
+  assert.equal(out?.price, '25');
 });
