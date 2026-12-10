@@ -84,6 +84,17 @@ export function parseCjOrderDetail(body: Record<string, unknown>, requestedId: s
   };
 }
 
+export type CjTrackingObservation = { status: "SHIPPED" | "DELIVERED"; observedAt: string; carrier: string | null; trackingNumber: string };
+
+/**
+ * What the commerce API may store as a verified CJ shipment: only SHIPPED or DELIVERED with a tracking
+ * number. Built on the server from CJ's own answer, never from anything the browser sends.
+ */
+export function trackingObservation(status: CjOrderStatus, now: Date = new Date()): CjTrackingObservation | null {
+  if ((status.status !== "SHIPPED" && status.status !== "DELIVERED") || !status.trackingNumber) return null;
+  return { status: status.status, observedAt: now.toISOString(), carrier: status.carrier, trackingNumber: status.trackingNumber };
+}
+
 const pauseOneSecond = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
 
 export async function getCjOrderStatus(

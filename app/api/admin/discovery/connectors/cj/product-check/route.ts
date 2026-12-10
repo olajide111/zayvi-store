@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
+import { callZayviAwsApi } from "@/lib/aws-api";
+import { recordCjCostObservations } from "@/lib/discovery/live/cj-cost-record";
 import { CjError, type FetchLike } from "@/lib/discovery/live/cj";
 import { checkCjProducts, cleanCjProductId } from "@/lib/discovery/live/cj-product-check";
 
@@ -15,7 +17,11 @@ function noStore(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-/** Read-only: asks CJ for the current price and stock of up to 8 products. Changes nothing at CJ or in the catalogue. */
+/**
+ * Asks CJ for the current price and stock of up to 8 products. Changes nothing at CJ and nothing in the
+ * catalogue. When the caller asks (recordCosts), the prices CJ returned are saved as the latest CJ cost
+ * on the matching approved products, so later checks can compare dollars with dollars.
+ */
 export async function POST(request: NextRequest) {
   if (!hasAdminSession(request)) return noStore({ error: "Unauthorised" }, 401);
 
@@ -41,7 +47,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const results = await checkCjProducts(apiKey, ids, fetch as unknown as FetchLike);
-    return noStore({ results });
+    const recordCosts = (body as Record<string, unknown>).recordCosts === true;
+    const costsRecorded = recordCosts
+      ? await recordCjCostObservations((path, payload) => callZayviAwsApi(path, { method: "POST", body: payload }), results)
+      : null;
+    return noStore({ results, costsRecorded });
   } catch (error) {
     if (error instanceof CjError) return noStore({ error: error.message }, error.statusCode);
     return noStore({ error: "Could not read the products from CJ Dropshipping." }, 502);
