@@ -7,7 +7,10 @@ import DefaultStorePage from '../app/admin/pilots/default/page';
 import HammyStorePage from '../app/admin/pilots/hammy/page';
 test('Default and Hammy have independent store tabs with exclusive active routes',()=>{
  const stores=adminGroups.find(group=>group.label==='Stores');assert(stores);
- assert.deepEqual(stores.items.map(item=>[item.title,item.href]),[['Store Templates','/admin/pilots/default'],['My Store — Hammy','/admin/pilots/hammy']]);
+ assert.deepEqual(stores.items.map(item=>[item.title,item.href]),[['Store pilots','/admin/pilots'],['Store Templates','/admin/pilots/default'],['My Store — Hammy','/admin/pilots/hammy']]);
+ assert(isAdminRouteActive('/admin/pilots','/admin/pilots'));
+ assert(!isAdminRouteActive('/admin/pilots/hammy','/admin/pilots'));
+ assert(!isAdminRouteActive('/admin/pilots/default/demo','/admin/pilots'));
  for(const suffix of ['','/photos','/preview']){
   assert(isAdminRouteActive('/admin/pilots/hammy'+suffix,'/admin/pilots/hammy'));
   assert(!isAdminRouteActive('/admin/pilots/hammy'+suffix,'/admin/pilots/default'));
