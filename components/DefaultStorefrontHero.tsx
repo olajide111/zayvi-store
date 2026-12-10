@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { productPath } from "@/lib/storefront-market";
 import type { StorefrontProduct } from "@/lib/storefront-products";
+import { cleanProductTitle } from "@/lib/product-cleaning";
 import CatalogueImage from "./CatalogueImage";
 import styles from "./default-storefront.module.css";
 import DefaultStoreHeroFrame from "./pilots/DefaultStoreHeroFrame";
@@ -31,7 +32,7 @@ export default function DefaultStorefrontHero({ products, loading, onShopAll }: 
       collection={featured.length ? featured.map((product, index) => (
         <Link key={product.id} href={productPath(product.id, product.marketCode)} className={index === 0 ? layout.heroMain : layout.heroInset}>
           <CatalogueImage src={product.image} alt="" fallback={product.name} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : "auto"} />
-          <span>{product.name} · {formatPrice(product)} <ArrowUpRight size={15} aria-hidden="true" /></span>
+          <span>{cleanProductTitle(product.name)} · {formatPrice(product)} <ArrowUpRight size={15} aria-hidden="true" /></span>
         </Link>
       )) : loading ? <p className={styles.loading} role="status">Loading the current collection…</p> : null}
     />

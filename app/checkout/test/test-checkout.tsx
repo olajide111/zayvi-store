@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import CheckoutResultShell from "@/components/CheckoutResultShell";
+import ClearBasketOnPaid from "@/components/ClearBasketOnPaid";
 import PreviewKredalButton from "@/components/PreviewKredalButton";
 import { useEffect, useState } from "react";
 import { guestPaymentPollDelay, readGuestPaymentStatus } from "@/lib/preview-guest-payment-status";
@@ -61,25 +62,25 @@ export default function BuyerTestCheckout({ orderNumber, returned, expiryReporte
     };
   }, [orderNumber, returned, revision]);
 
+  const paid = status?.status === "paid";
   return (
-    <main className="mx-auto max-w-xl px-6 py-12">
-      <Link href="/?market=NG" className="text-sm font-medium underline">Continue shopping</Link>
-      <h1 className="mt-6 text-3xl font-semibold">Nigeria test checkout</h1>
-      <p className="mt-2 text-sm">No real money moves and nothing will be shipped.</p>
-      {orderNumber && <p className="mt-5 break-words text-sm">{orderNumber}</p>}
-      <p className="mt-2 font-semibold" role="status">
+    <CheckoutResultShell market="NG" heading="Nigeria test checkout" paid={paid}>
+      <ClearBasketOnPaid market="NG" paid={paid} />
+      <p>No real money moves and nothing will be shipped.</p>
+      {orderNumber && <p className="break-words font-semibold text-[#111]">Order {orderNumber}</p>}
+      <p className="font-semibold text-[#111]" role="status">
         {status ? status.label : !orderNumber ? "Open checkout from a saved basket." : error ? "" : "Checking order…"}
       </p>
-      {waiting && <p className="mt-2 text-sm">Zayvi will check again shortly.</p>}
-      {pollEnded && <p className="mt-2 text-sm">Confirmation is taking longer than expected. Check this order again before starting another payment.</p>}
-      {error && <p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
-      <div className="mt-5 flex flex-wrap gap-3">
+      {waiting && <p>Zayvi will check again shortly.</p>}
+      {pollEnded && <p>Confirmation is taking longer than expected. Check this order again before starting another payment.</p>}
+      {error && <p className="text-red-800" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-3 pt-2">
         {status?.canOpenCheckout && !error && <PreviewKredalButton orderNumber={orderNumber} resume={status.status === "pending"} retry={status.status === "failed" || (expiryReported && status.status === "pending")} />}
-        {orderNumber && <button type="button" disabled={checking} onClick={() => setRevision(current => current + 1)}
+        {orderNumber && !paid && <button type="button" disabled={checking} onClick={() => setRevision(current => current + 1)}
           className="min-h-11 rounded-lg border border-[#215241] px-4 text-sm font-semibold text-[#215241]">
           Check payment status
         </button>}
       </div>
-    </main>
+    </CheckoutResultShell>
   );
 }

@@ -20,6 +20,7 @@ const AUTH_MARKERS = [
   "verifyKredalWebhookSignature", // signed webhook
   "validSquareWebhookSignature", // signed webhook
   "readPreviewBuyerDraft", // signed buyer cookie
+  "verifyCronSecret", // scheduled job, bearer secret
 ];
 
 /** Public on purpose. Add a route here only after a security review, with the reason. */

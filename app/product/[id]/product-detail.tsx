@@ -7,13 +7,13 @@ import ProductGallery from "@/components/ProductGallery";
 import CartDrawer from "@/components/CartDrawer";
 import { useStorefrontBasket } from "@/hooks/useStorefrontBasket";
 import { marketPath } from "@/lib/storefront-market";
+import { formatDescription } from "@/lib/storefront-description";
+import { cleanProductTitle, cleanProductDescription } from "@/lib/product-cleaning";
 import type { ContentMarket } from "@/lib/storefront-content";
 import type {
   StorefrontProduct,
   StorefrontProductsResponse,
 } from "@/lib/storefront-products";
-
-const STORE_COLOR = "#16a34a";
 
 export default function ProductDetails({ id, market }: { id: string; market: ContentMarket }) {
   const shopHref = marketPath("/", market);
@@ -74,7 +74,7 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
 
   if (loading) {
     return (
-      <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#777" }}>
+      <div className="flex min-h-[60vh] items-center justify-center text-[#777]">
         Loading product...
       </div>
     );
@@ -82,50 +82,56 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
 
   if (error || !product) {
     return (
-      <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 16 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800 }}>{error || "Product not found"}</h1>
-        <Link href={shopHref} style={{ color: STORE_COLOR, fontWeight: 600 }}>← Back to shop</Link>
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <h1 className="text-2xl font-semibold">{error || "Product not found"}</h1>
+        <Link href={shopHref} className="text-sm font-medium underline">← Back to shop</Link>
       </div>
     );
   }
 
+  const displayTitle = cleanProductTitle(product.name);
+  const displayDesc = cleanProductDescription(product.longDesc || product.desc, 280);
+  const price = new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency }).format(product.price);
+
   return (
-    <div style={{ minHeight: "100vh", background: "#f8f8f6", fontFamily: "system-ui, -apple-system, sans-serif" }}>
-      <div style={{ background: "#111", color: "#fff", textAlign: "center", padding: "10px 16px", fontSize: 12 }}>
-        ZAYVI STORE PREVIEW · Product data loaded from PostgreSQL
+    <div className="min-h-screen bg-[#fafaf7] font-sans text-[#0f1f18]">
+      <div className="bg-[#0c1210] px-4 py-2 text-center text-xs text-white/80">
+        Zayvi Store Preview
       </div>
 
-      <header style={{ background: "#fff", borderBottom: "1px solid #eee", padding: "16px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <Link href={shopHref} style={{ fontSize: 22, fontWeight: 900, color: "#111", textDecoration: "none" }}>
-          ZAYVI<span style={{ color: STORE_COLOR }}>.</span>
-        </Link>
-        <div className="flex flex-wrap items-center justify-end gap-x-4">
-          <Link href={shopHref} className="inline-flex min-h-11 items-center text-sm">Continue shopping</Link>
-          <button type="button" className="min-h-11 px-2 text-sm font-semibold" onClick={() => setCartOpen(true)}>
-            View basket ({basket.cartCount})
-          </button>
+      <header className="sticky top-0 z-50 border-b border-[#eee] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-4 py-4 sm:px-8">
+          <Link href={shopHref} className="font-serif text-[22px] font-medium tracking-[-0.02em]">
+            ZAYVI
+          </Link>
+          <div className="flex items-center gap-4">
+            <Link href={shopHref} className="text-sm hover:underline">Continue shopping</Link>
+            <button type="button" className="text-sm font-medium" onClick={() => setCartOpen(true)}>
+              Bag ({basket.cartCount})
+            </button>
+          </div>
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1100px] gap-6 px-4 py-6 sm:grid-cols-2 sm:gap-12 sm:px-6 sm:py-10">
-        <ProductGallery key={product.id} image={product.image} images={product.images} name={product.name}/>
+      <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-8 sm:grid-cols-2 sm:gap-16 sm:px-8 sm:py-16">
+        <div className="overflow-hidden rounded-2xl bg-[#f0f1ed]">
+          <ProductGallery key={product.id} image={product.image} images={product.images} name={displayTitle}/>
+        </div>
 
+        <div className="flex flex-col pt-2 sm:pt-6">
+          <div className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#6b786e]">{product.category}</div>
+          <h1 className="mt-3 font-serif text-[clamp(28px,3.5vw,42px)] font-medium leading-[1.1] tracking-[-0.02em]">{displayTitle}</h1>
+          <div className="mt-4 text-2xl font-medium">{price}</div>
+          <p className="mt-1 text-xs text-[#6b786e]">Preview price · Delivery calculated in bag</p>
 
-        <div>
-          <div style={{ fontSize: 12, color: "#777", marginBottom: 8 }}>{product.category}</div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: "#111", marginBottom: 8, lineHeight: 1.2 }}>{product.name}</h1>
-          <div style={{ fontSize: 26, fontWeight: 800, color: "#111", marginBottom: 8 }}>{new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency }).format(product.price)}</div>
-          <p style={{ fontSize: 12, color: "#777", marginBottom: 20 }}>
-            Preview price · Delivery is calculated in your basket
-          </p>
-          <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7, marginBottom: 24 }}>
-            {product.longDesc || product.desc}
-          </p>
+          {displayDesc && (
+            <p className="mt-6 text-[15px] leading-relaxed text-[#3f5245]">{displayDesc}</p>
+          )}
 
           {product.colors.length > 0 && (
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Colour: {product.colors[colorIdx]?.name}</div>
-              <div style={{ display: "flex", gap: 10 }}>
+            <div className="mt-8">
+              <div className="mb-3 text-sm font-medium">Colour: {product.colors[colorIdx]?.name}</div>
+              <div className="flex gap-3">
                 {product.colors.map((colour, index) => (
                   <button
                     key={colour.name}
@@ -133,16 +139,8 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
                     aria-pressed={colorIdx === index}
                     onClick={() => { setColorIdx(index); setAdded(false); }}
                     title={colour.name}
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: "50%",
-                      background: colour.hex,
-                      border: colorIdx === index ? "2px solid #111" : "2px solid transparent",
-                      outline: colorIdx === index ? "2px solid #111" : "none",
-                      outlineOffset: 2,
-                      cursor: "pointer",
-                    }}
+                    className={`size-8 rounded-full border-2 ${colorIdx === index ? "border-[#0f1f18]" : "border-transparent"}`}
+                    style={{ background: colour.hex }}
                   />
                 ))}
               </div>
@@ -150,48 +148,49 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
           )}
 
           {product.sizes.length > 0 && (
-            <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => { setSizeIdx(index); setAdded(false); }} />
+            <div className="mt-6">
+              <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => { setSizeIdx(index); setAdded(false); }} />
+            </div>
           )}
 
-          <div style={{ display: "flex", gap: 12, marginBottom: 28, alignItems: "center" }}>
-            <div style={{ display: "flex", border: "1px solid #ddd", borderRadius: 10, overflow: "hidden" }}>
-              <button aria-label="Decrease quantity" disabled={qty === 1} onClick={() => { setQty(qty - 1); setAdded(false); }} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>−</button>
-              <span style={{ width: 44, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{qty}</span>
-              <button aria-label="Increase quantity" disabled={qty === 20} onClick={() => { setQty(qty + 1); setAdded(false); }} style={{ width: 40, height: 44, border: "none", background: "#fafafa", cursor: "pointer", fontSize: 18 }}>+</button>
+          <div className="mt-8 flex items-center gap-3">
+            <div className="flex overflow-hidden rounded-lg border border-[#e4e8e2]">
+              <button aria-label="Decrease quantity" disabled={qty === 1} onClick={() => { setQty(qty - 1); setAdded(false); }} className="flex size-11 items-center justify-center bg-[#f8f9f6] text-lg disabled:opacity-40">−</button>
+              <span className="flex w-12 items-center justify-center font-medium">{qty}</span>
+              <button aria-label="Increase quantity" disabled={qty === 20} onClick={() => { setQty(qty + 1); setAdded(false); }} className="flex size-11 items-center justify-center bg-[#f8f9f6] text-lg disabled:opacity-40">+</button>
             </div>
             <button
               disabled={!basket.cartHydrated}
               onClick={addToPreviewCart}
-              style={{
-                flex: 1,
-                background: "#17251e",
-                color: "#fff",
-                border: "none",
-                borderRadius: 12,
-                padding: "14px 24px",
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
+              className="min-h-[48px] flex-1 rounded-lg bg-[#0f1f18] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#15261e] disabled:opacity-50"
             >
-              Add to basket
+              Add to bag
             </button>
           </div>
 
-          <p role="status" className="mb-4 text-sm">{added ? "Added to your basket." : ""}</p>
+          {added && <p role="status" className="mt-3 text-sm text-[#3f5245]">Added to your bag.</p>}
 
-          <div style={{ background: "#fff", borderRadius: 16, padding: 20, border: "1px solid #eee" }}>
-            <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 12 }}>Key features</div>
-            <ul style={{ margin: 0, paddingLeft: 18, color: "#555", fontSize: 14, lineHeight: 1.8 }}>
-              {product.features.map((feature) => (
-                <li key={feature}>{feature}</li>
-              ))}
-            </ul>
+          <div className="mt-10 grid grid-cols-2 gap-4 border-t border-[#eee] pt-6 text-sm text-[#3f5245]">
+            <div>
+              <div className="font-medium text-[#0f1f18]">Delivery</div>
+              <div className="mt-1 text-xs">Calculated in your bag</div>
+            </div>
+            <div>
+              <div className="font-medium text-[#0f1f18]">Returns</div>
+              <div className="mt-1 text-xs">See returns policy</div>
+            </div>
           </div>
 
-          <div style={{ marginTop: 20, fontSize: 13, color: "#888" }}>
-            Availability status: {product.availabilityStatus.replaceAll("_", " ")}.
-          </div>
+          {product.features.length > 0 && (
+            <div className="mt-8 rounded-xl border border-[#eee] bg-white p-5">
+              <div className="mb-3 text-sm font-medium">Details</div>
+              <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-[#3f5245]">
+                {product.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </div>
 
@@ -208,15 +207,6 @@ export default function ProductDetails({ id, market }: { id: string; market: Con
         onRetryPricing={basket.retryPricing}
         marketCode={market}
       />
-
-      <style>{`
-        @media (max-width: 768px) {
-          div[style*="grid-template-columns: 1fr 1fr"] {
-            grid-template-columns: 1fr !important;
-            gap: 24px !important;
-          }
-        }
-      `}</style>
     </div>
   );
 }

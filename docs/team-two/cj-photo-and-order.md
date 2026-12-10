@@ -9,3 +9,22 @@
 ## CJ order preparation
 - Order detail shows "Prepare CJ order (review only)" when a supplier allocation is pending. It builds the createOrderV2 body (`payType: 3`, create only; `isSandbox` ticked by default) for checking and copying.
 - It does not call CJ, never pays and never reads the CJ key. Sending automatically needs a server route plus the CJ key and owner sign-off.
+
+## Product feed
+- Admin → Products → "Download product feed (UK)" downloads a Google Merchant Center style XML (also accepted by Meta and TikTok catalogues). It lists only live, published, in-stock products with an https photo, built from a fixed allow-list (no cost, supplier, ratings or sales claims).
+- A public copy at /feeds/products?market=GB stays off (404) until production search indexing is switched on by the owner, the same rule as the sitemap.
+- Merchant accounts still need shipping and returns set in their own settings. Not done: Nigeria download link (route supports market=NG).
+
+## CJ order status and tracking (read only)
+
+On an order with supplier items still waiting to be dispatched, Admin > Orders > the order shows **Check the CJ order and get tracking**.
+
+1. Place and pay the order in your CJ account (Zayvi does not place or pay CJ orders).
+2. Type CJ's order number and press **Check at CJ**. Zayvi asks CJ for that one order (`GET shopping/order/getOrderDetail`) and shows the status, carrier, tracking number and tracking link. The number is remembered in this browser only, as a convenience.
+3. When CJ says SHIPPED (or DELIVERED) and gives a tracking number, **Fill the dispatch form below** puts the carrier and tracking number into the existing dispatch form. **Nothing is recorded until you press the dispatch button yourself.** The record is the existing dispatch record (carrier and tracking number per shipment), so no backend change was needed.
+
+Safety: the lookup is read only (no create, no pay, no change at CJ), needs the admin session, returns only the status fields (never the key or token), accepts only a short plain order number, and shows tracking links only if they are https without credentials. CJ allows one call a second, so the lookup waits a moment between the token and the order call.
+
+Status words from CJ: CREATED, IN_CART, UNPAID, UNSHIPPED (PENDING or PROCESSING), SHIPPED, DELIVERED, CANCELLED. Anything else is shown as "CJ status: WORD".
+
+Not built (needs Team One or your sign-off): Zayvi placing or paying the CJ order, and CJ telling Zayvi automatically when it ships (needs a webhook and a backend field).

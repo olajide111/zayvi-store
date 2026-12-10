@@ -1,26 +1,36 @@
 "use client";
 
-import {useModalDialog} from "@/hooks/useModalDialog";
-import { useState, useEffect,useId } from "react";
+import { useState, useEffect } from "react";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
-import styles from "./default-storefront.module.css";
-import SizePicker from "./SizePicker";
-import ProductGallery from "./ProductGallery";
-import { productPath } from "@/lib/storefront-market";
 
-const STORE_COLOR = "#215241";
+function cleanTitle(raw: string, max = 70): string {
+  if (!raw) return "Untitled product";
+  let t = raw.trim()
+    .replace(/\b(wholesale|dropshipping|supplier|factory|oem|odm)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s\-\|]+|[\s\-\|]+$/g, "")
+    .trim();
+  t = t.toLowerCase().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  if (t.length > max) t = t.slice(0, max - 1).trim() + "…";
+  return t || "Untitled product";
+}
+
+function cleanDesc(raw?: string | null, max = 180): string {
+  if (!raw) return "";
+  let d = raw.trim().replace(/\s{2,}/g, " ").replace(/<[^>]*>/g, "");
+  if (d.length > max) d = d.slice(0, max - 1).trim() + "…";
+  return d;
+}
 
 type Props = {
   product: StorefrontProduct | null;
   open: boolean;
-  defaultDesign?: boolean;
   onClose: () => void;
   onAdd: (p: StorefrontProduct, qty: number, color?: string, size?: string) => void;
 };
 
-export default function QuickView({ product, open, onClose, onAdd, defaultDesign = false }: Props) {
-  const dialog=useModalDialog(open && !!product,onClose),titleId=useId();
+export default function QuickView({ product, open, onClose, onAdd }: Props) {
   const [qty, setQty] = useState(1);
   const [col, setCol] = useState(0);
   const [sizeIdx, setSizeIdx] = useState(0);
@@ -35,11 +45,13 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
     }
   }, [open, product]);
 
-  if (!product||!open) return null;
+  if (!product) return null;
+
+  const displayTitle = cleanTitle(product.name);
+  const displayDesc = cleanDesc(product.desc);
 
   const handleAdd = () => {
     onAdd(product, Math.min(20, qty), product.colors[col]?.name, product.sizes[sizeIdx]);
-    if (defaultDesign) return;
     setAdded(true);
     setTimeout(() => setAdded(false), 1800);
   };
@@ -47,12 +59,11 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
   return (
     <>
       <div
-        className={defaultDesign ? styles.shade : undefined}
         onClick={onClose}
         style={{
           position: "fixed",
           inset: 0,
-          background: "rgba(0,0,0,.55)",
+          background: "rgba(0,0,0,.45)",
           zIndex: 1200,
           opacity: open ? 1 : 0,
           pointerEvents: open ? "all" : "none",
@@ -68,55 +79,69 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          padding: 20,
+          padding: 24,
           pointerEvents: open ? "all" : "none",
         }}
       >
-        <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`z-original-quick-view${defaultDesign ? ` ${styles.quickPanel}` : ""}`}
+        <div
           style={{
             background: "#fff",
-            borderRadius: 20,
+            borderRadius: 16,
             width: "100%",
-            maxWidth: 860,
+            maxWidth: 880,
             maxHeight: "90vh",
             overflowY: "auto",
-            boxShadow: "0 32px 80px rgba(0,0,0,.25)",
-            transform: open ? "scale(1)" : "scale(.96)",
+            boxShadow: "0 24px 64px rgba(0,0,0,.15)",
+            transform: open ? "scale(1)" : "scale(.97)",
             opacity: open ? 1 : 0,
             transition: "all .3s ease",
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
           }}
         >
-          <div style={{ background: "#f7f7f5", minHeight: 360 }}>
-            <ProductGallery key={product.id} image={product.image} images={product.images} name={product.name}/>
-
+          <div style={{ background: "#f7f7f5", minHeight: 380 }}>
+            {product.image ? (
+              <img
+                src={product.image}
+                alt={displayTitle}
+                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              />
+            ) : (
+              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#aaa" }}>
+                Image unavailable
+              </div>
+            )}
           </div>
 
-          <div style={{ padding: 28, display: "flex", flexDirection: "column" }}>
+          <div style={{ padding: 32, display: "flex", flexDirection: "column" }}>
             <button
               onClick={onClose}
-              aria-label="Close quick view"
               style={{
                 alignSelf: "flex-end",
-                width: 44,
-                height: 44,
+                width: 32,
+                height: 32,
                 borderRadius: "50%",
                 border: "1px solid #eee",
                 background: "#fafafa",
                 cursor: "pointer",
-                marginBottom: 8,
+                marginBottom: 12,
+                fontSize: 14,
               }}
             >
               ✕
             </button>
-            <h2 id={titleId} style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>{product.name}</h2>
-            {!defaultDesign && <p style={{ fontSize: 12, color: "#777", marginBottom: 12 }}>Preview catalogue · Not yet available to purchase</p>}
-            <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 16 }}>{product.desc}</p>
+            <div style={{ fontSize: 12, color: "#888", letterSpacing: 0.5, textTransform: "uppercase", marginBottom: 8 }}>
+              {product.category}
+            </div>
+            <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, lineHeight: 1.3 }}>{displayTitle}</h2>
+            <p style={{ fontSize: 12, color: "#888", marginBottom: 14 }}>Preview catalogue</p>
+            {displayDesc && (
+              <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 20 }}>{displayDesc}</p>
+            )}
 
             {product.colors.length > 0 && (
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Colour</div>
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>Colour</div>
                 <div style={{ display: "flex", gap: 8 }}>
                   {product.colors.map((c, i) => (
                     <button
@@ -140,41 +165,62 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
             )}
 
             {product.sizes.length > 0 && (
-              <SizePicker sizes={product.sizes} selected={product.sizes[sizeIdx]} onSelect={(_, index) => setSizeIdx(index)} />
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8 }}>Size</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {product.sizes.map((size, i) => (
+                    <button
+                      key={size}
+                      onClick={() => setSizeIdx(i)}
+                      style={{
+                        padding: "7px 14px",
+                        borderRadius: 6,
+                        border: sizeIdx === i ? "1.5px solid #17251e" : "1px solid #e5e5e5",
+                        background: sizeIdx === i ? "#f8f8f6" : "#fff",
+                        fontSize: 12,
+                        fontWeight: 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             <div style={{ display: "flex", gap: 10, marginTop: "auto" }}>
-              <div style={{ display: "flex", border: "1px solid #ddd", borderRadius: 10 }}>
-                <button aria-label="Decrease quantity" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>−</button>
-                <span style={{ width: 36, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700 }}>{qty}</span>
-                <button aria-label="Increase quantity" onClick={() => setQty(Math.min(20, qty + 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>+</button>
+              <div style={{ display: "flex", border: "1px solid #e5e5e5", borderRadius: 8 }}>
+                <button onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>−</button>
+                <span style={{ width: 36, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>{qty}</span>
+                <button onClick={() => setQty(Math.min(20, qty + 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>+</button>
               </div>
               <button
                 onClick={handleAdd}
-                title="Add this product to your Preview cart"
                 style={{
                   flex: 1,
                   background: "#17251e",
                   color: "#fff",
                   border: "none",
-                  borderRadius: 10,
-                  fontWeight: 700,
+                  borderRadius: 8,
+                  fontWeight: 600,
                   cursor: "pointer",
+                  fontSize: 14,
                 }}
               >
-                {added ? "Added" : "Add to preview cart"}
+                {added ? "Added" : "Add to bag"}
               </button>
             </div>
 
             <Link
-              href={productPath(product.id, product.marketCode)}
+              href={`/product/${product.id}`}
               onClick={onClose}
               style={{
-                marginTop: 14,
+                marginTop: 16,
                 textAlign: "center",
                 fontSize: 13,
-                color: STORE_COLOR,
-                fontWeight: 600,
+                color: "#17251e",
+                fontWeight: 500,
                 textDecoration: "none",
               }}
             >
@@ -186,7 +232,7 @@ export default function QuickView({ product, open, onClose, onAdd, defaultDesign
 
       <style>{`
         @media (max-width: 640px) {
-          div.z-original-quick-view {
+          div[style*="grid-template-columns: 1fr 1fr"] {
             grid-template-columns: 1fr !important;
           }
         }
