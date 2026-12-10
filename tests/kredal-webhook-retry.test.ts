@@ -46,7 +46,7 @@ test("Kredal retries one early Preview payment without replaying terminal events
           ('tenant', 'kredal', 'evt_other_connection', 200, 'ZV-OTHER', 'kc_other', 'applied');
     `);
 
-    await db.exec(readFileSync("database/migrations/0033_kredal_connection_outcomes.sql", "utf8"));
+    await db.exec(readFileSync("database/migrations/0035_kredal_connection_outcomes.sql", "utf8"));
     const source = readFileSync("infra/lambda/index.js", "utf8");
     const functionCode = source.slice(source.indexOf("async function saveKredalConnection("), source.indexOf("async function listKredalEvents("));
     const { mapKredalPaymentState, isKredalRefundRegression } = require(process.cwd() + "/infra/lambda/kredal-payment-state.js");
