@@ -6,7 +6,7 @@ import PreviewKredalButton from "@/components/PreviewKredalButton";
 import { useEffect, useState } from "react";
 import { guestPaymentPollDelay, readGuestPaymentStatus } from "@/lib/preview-guest-payment-status";
 
-export default function BuyerTestCheckout({ orderNumber, returned }: { orderNumber: string; returned: boolean }) {
+export default function BuyerTestCheckout({ orderNumber, returned, expiryReported }: { orderNumber: string; returned: boolean; expiryReported: boolean }) {
   const [status, setStatus] = useState<ReturnType<typeof readGuestPaymentStatus>>(null);
   const [checking, setChecking] = useState(Boolean(orderNumber));
   const [waiting, setWaiting] = useState(false);
@@ -75,7 +75,7 @@ export default function BuyerTestCheckout({ orderNumber, returned }: { orderNumb
       {pollEnded && <p>Confirmation is taking longer than expected. Check this order again before starting another payment.</p>}
       {error && <p className="text-red-800" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-3 pt-2">
-        {status?.canOpenCheckout && !error && <PreviewKredalButton orderNumber={orderNumber} resume={status.status === "pending"} />}
+        {status?.canOpenCheckout && !error && <PreviewKredalButton orderNumber={orderNumber} resume={status.status === "pending"} retry={status.status === "failed" || (expiryReported && status.status === "pending")} />}
         {orderNumber && !paid && <button type="button" disabled={checking} onClick={() => setRevision(current => current + 1)}
           className="min-h-11 rounded-lg border border-[#215241] px-4 text-sm font-semibold text-[#215241]">
           Check payment status

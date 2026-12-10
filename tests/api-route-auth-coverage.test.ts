@@ -14,6 +14,7 @@ const API_ROOT = join(process.cwd(), "app", "api");
 const AUTH_MARKERS = [
   "isAdmin", "requireAdmin", "adminSession", "readAdminSession", "verifyAdmin",
   "assertAdmin", "admin-auth", "ensureAdmin", "authorizeAdmin", // admin login session
+  "signOutAdminStaff", // staff session plus same-origin verification
   "readVendorSession", // supplier portal session
   "isSupplierApiKey", // supplier API key
   "verifyKredalWebhookSignature", // signed webhook
@@ -23,7 +24,15 @@ const AUTH_MARKERS = [
 ];
 
 /** Public on purpose. Add a route here only after a security review, with the reason. */
+const ADMIN_SIGN_IN_ROUTES = new Set([
+  "app/api/admin/session/route.ts",
+  "app/api/admin/staff/start/route.ts",
+  "app/api/admin/staff/callback/route.ts",
+]);
+
 const PUBLIC_ROUTES: Record<string, string> = {
+  "app/api/admin/staff/start/route.ts": "pinned same-origin POST starts a signed Cognito OAuth attempt",
+  "app/api/admin/staff/callback/route.ts": "PKCE, signed state, nonce, MFA and staff roster are verified before creating a session",
   "app/api/admin/session/route.ts": "admin sign-in itself (rate limited and locked out in code)",
   "app/api/checkout/route.ts": "shopper checkout",
   "app/api/paypal/route.ts": "shopper payment",
@@ -74,6 +83,6 @@ test("the public list has no stale entries", () => {
 });
 
 test("admin routes never appear on the public list except sign-in", () => {
-  const publicAdmin = Object.keys(PUBLIC_ROUTES).filter((p) => p.startsWith("app/api/admin/") && p !== "app/api/admin/session/route.ts");
+  const publicAdmin = Object.keys(PUBLIC_ROUTES).filter((p) => p.startsWith("app/api/admin/") && !ADMIN_SIGN_IN_ROUTES.has(p));
   assert.deepEqual(publicAdmin, []);
 });

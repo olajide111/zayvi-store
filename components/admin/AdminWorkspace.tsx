@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import { usePathname } from "next/navigation";
 import { ChevronDown, ExternalLink, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -31,7 +32,7 @@ function WorkspaceLink({ item, pathname }: { item: Destination; pathname: string
 
 export default function AdminWorkspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  if (!pathname || pathname === "/admin" || pathname.startsWith("/admin/themes/") || pathname.startsWith("/admin/pilots/default/demo") || pathname.startsWith("/admin/pilots/default/preview") || pathname.startsWith("/admin/pilots/hammy/demo") || pathname.startsWith("/admin/pilots/hammy/preview") || pathname === "/admin/get-started") return children;
+  if (!pathname || pathname === "/admin" || (pathname === "/admin/staff" || pathname === "/admin/staff/sourcing") || pathname.startsWith("/admin/themes/") || pathname.startsWith("/admin/pilots/default/demo") || pathname.startsWith("/admin/pilots/default/preview") || pathname.startsWith("/admin/pilots/hammy/demo") || pathname.startsWith("/admin/pilots/hammy/preview") || pathname === "/admin/get-started") return children;
 
   const activeGroup = adminGroups.find(({ items }) =>
     items.some(({ href }) => isAdminRouteActive(pathname, href)),
@@ -44,9 +45,8 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
       </a>
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-52 flex-col bg-[#142e26] text-white lg:flex xl:w-56">
         <Link href="/admin/dashboard" prefetch={false} className="mx-3 mt-3 mb-2 flex shrink-0 items-center gap-3 rounded-xl px-2 py-2">
-          <span className="grid size-9 place-items-center rounded-xl bg-[#dce9d4] text-lg font-bold text-[#173a2e]" aria-hidden="true">Z</span>
           <span>
-            <span className="block text-sm font-semibold">Zayvi Store</span>
+            <ZayviWordmark alt="Zayvi Store" className="block h-auto w-24 brightness-0 invert" />
             <span className="block text-xs text-[#b0c6b8]">Admin workspace</span>
           </span>
         </Link>
@@ -75,6 +75,12 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
         <AdminSignOut className="shrink-0 border-t border-white/15 px-3 text-[#dfebe3] hover:bg-white/10" />
       </aside>
       <div id="admin-content" tabIndex={-1} className="min-w-0 lg:ml-52 xl:ml-56">
+        <div className="flex min-h-14 items-center gap-3 border-b border-[#dfe6e1] bg-white px-4 lg:hidden">
+          <Link href="/admin/dashboard" prefetch={false} className="inline-flex min-h-11 items-center">
+            <ZayviWordmark alt="Zayvi Store Admin workspace" className="block h-auto w-20" />
+          </Link>
+          <span className="text-xs font-medium text-[#52635b]">Admin workspace</span>
+        </div>
         {children}
       </div>
       <AdminMobileNav />

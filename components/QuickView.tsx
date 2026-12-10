@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
+import { useModalDialog } from "@/hooks/useModalDialog";
+import { productPath } from "@/lib/storefront-market";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import Link from "next/link";
 
@@ -31,6 +33,8 @@ type Props = {
 };
 
 export default function QuickView({ product, open, onClose, onAdd }: Props) {
+  const dialog = useModalDialog(open && !!product, onClose);
+  const titleId = useId();
   const [qty, setQty] = useState(1);
   const [col, setCol] = useState(0);
   const [sizeIdx, setSizeIdx] = useState(0);
@@ -45,7 +49,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
     }
   }, [open, product]);
 
-  if (!product) return null;
+  if (!product || !open) return null;
 
   const displayTitle = cleanTitle(product.name);
   const displayDesc = cleanDesc(product.desc);
@@ -84,6 +88,11 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
         }}
       >
         <div
+          ref={dialog}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          tabIndex={-1}
           style={{
             background: "#fff",
             borderRadius: 16,
@@ -115,7 +124,9 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
 
           <div style={{ padding: 32, display: "flex", flexDirection: "column" }}>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close quick view"
               style={{
                 alignSelf: "flex-end",
                 width: 32,
@@ -133,7 +144,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
             <div style={{ fontSize: 12, color: "#888", letterSpacing: 0.5, textTransform: "uppercase", marginBottom: 8 }}>
               {product.category}
             </div>
-            <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, lineHeight: 1.3 }}>{displayTitle}</h2>
+            <h2 id={titleId} style={{ fontSize: 22, fontWeight: 700, marginBottom: 8, lineHeight: 1.3 }}>{displayTitle}</h2>
             <p style={{ fontSize: 12, color: "#888", marginBottom: 14 }}>Preview catalogue</p>
             {displayDesc && (
               <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6, marginBottom: 20 }}>{displayDesc}</p>
@@ -191,9 +202,9 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
 
             <div style={{ display: "flex", gap: 10, marginTop: "auto" }}>
               <div style={{ display: "flex", border: "1px solid #e5e5e5", borderRadius: 8 }}>
-                <button onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>−</button>
+                <button type="button" aria-label="Decrease quantity" onClick={() => setQty(Math.max(1, qty - 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>−</button>
                 <span style={{ width: 36, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 600 }}>{qty}</span>
-                <button onClick={() => setQty(Math.min(20, qty + 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>+</button>
+                <button type="button" aria-label="Increase quantity" onClick={() => setQty(Math.min(20, qty + 1))} style={{ width: 36, height: 40, border: "none", background: "none", cursor: "pointer" }}>+</button>
               </div>
               <button
                 onClick={handleAdd}
@@ -213,7 +224,7 @@ export default function QuickView({ product, open, onClose, onAdd }: Props) {
             </div>
 
             <Link
-              href={`/product/${product.id}`}
+              href={productPath(product.id, product.marketCode)}
               onClick={onClose}
               style={{
                 marginTop: 16,

@@ -8,9 +8,10 @@ type CredentialsProvider = ReturnType<typeof awsCredentialsProvider>;
 const region = "eu-west-2";
 const host = "lambda.eu-west-2.amazonaws.com";
 const maxPayload = 24 * 1024;
+const maxSourcingReply = 96 * 1024;
 const unavailable = () => new Error("Private merchant registration service is unavailable.");
 
-async function readReply(response: Response) {
+async function readReply(response: Response, limit: number) {
   if (!response.body) throw unavailable();
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -21,7 +22,7 @@ async function readReply(response: Response) {
       const { done, value } = await reader.read();
       if (done) return JSON.parse(text + decoder.decode()) as unknown;
       size += value.byteLength;
-      if (size > maxPayload) {
+      if (size > limit) {
         void reader.cancel().catch(() => {});
         throw unavailable();
       }
@@ -71,7 +72,8 @@ export function createMerchantLambdaTransport(config: Config, adapters: {
         void response.body?.cancel().catch(() => {});
         throw unavailable();
       }
-      return await readReply(response);
+      const sourcing = message.operation === "staff.sourcing" || message.operation === "merchant.sourcing.read";
+      return await readReply(response, sourcing ? maxSourcingReply : maxPayload);
     } catch {
       throw unavailable();
     }

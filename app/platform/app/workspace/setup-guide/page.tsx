@@ -8,7 +8,7 @@ export default async function MerchantSetupGuide() {
   if (!session?.token) redirect("/platform/app/onboarding");
 
   return (
-    <main className={styles.innerPage}>
+    <div className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>From setup to your first sale<span>.</span></h1>
       <div className={styles.onboardingAside}>
@@ -45,9 +45,10 @@ export default async function MerchantSetupGuide() {
           <div className={styles.actions}>
             <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout</Link>
             <Link className={styles.textLink} href="/platform/app/workspace/payments">Set up Nigeria test payments</Link>
+            <Link className={styles.textLink} href="/platform/app/workspace/preview?market=NG">Choose a Nigeria product to test</Link>
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

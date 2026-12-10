@@ -3,9 +3,10 @@ import { ShoppingBag } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import styles from "./default-store-shop.module.css";
 
-export default function DefaultStoreMasthead({ home, brand, shop, search, marketSelector, bagCount, onBag, bagRef }: {
+export default function DefaultStoreMasthead({ home, brand, wordmark, shop, search, marketSelector, bagCount, onBag, bagRef }: {
   home: string;
   brand: [string, string];
+  wordmark?: ReactNode;
   shop: ReactNode;
   search?: ReactNode;
   marketSelector?: ReactNode;
@@ -15,7 +16,7 @@ export default function DefaultStoreMasthead({ home, brand, shop, search, market
 }) {
   return (
     <header className={styles.header}>
-      <Link className={styles.brand} href={home}>{brand[0]}<span>{brand[1]}</span></Link>
+      <Link className={styles.brand} href={home}>{wordmark ?? <>{brand[0]}<span>{brand[1]}</span></>}</Link>
       {shop}
       <div className={styles.headerActions}>
         {search}

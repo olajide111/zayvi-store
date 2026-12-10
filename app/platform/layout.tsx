@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import styles from "./platform.module.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
       <a className={styles.skip} href="#main-content">Skip to content</a>
       <header className={styles.header}>
         <div className={styles.nav}>
-          <Link className={styles.brand} href="/platform" aria-label="Zayvi platform home">zayvi<span>.</span></Link>
+          <Link className={styles.brand} href="/platform" aria-label="Zayvi platform home"><ZayviWordmark alt="" /></Link>
           <nav aria-label="Platform navigation" className={styles.links}>
             <Link href="/platform#features">Features</Link>
             <Link href="/platform#themes">Themes</Link>
@@ -23,7 +24,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
       </header>
       <main id="main-content">{children}</main>
       <footer className={styles.footer}>
-        <Link className={styles.brand} href="/platform">zayvi<span>.</span></Link>
+        <Link className={styles.brand} href="/platform"><ZayviWordmark /></Link>
         <nav aria-label="Footer navigation" className={styles.links}>
           <Link href="/platform#help">Help</Link>
           <Link href="/">Shop Zayvi</Link>

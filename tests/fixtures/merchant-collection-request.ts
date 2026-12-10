@@ -1,0 +1,26 @@
+export async function headers() {
+  return new Headers({ "x-vercel-ip-country": "GB" });
+}
+
+export async function getMerchantPreviewSession() {
+  return {
+    token: "merchant-test-session",
+    runtime: {
+      readStore: async () => ({ name: "Ola" }),
+      firstProduct: {
+        read: async () => null,
+        list: async () => [
+          { id: "ng-travel", category: "Travel", name: "Nigeria travel pouch", market: "NG", price: "3500.00" },
+          { id: "gb-home", category: "Home", name: "UK ceramic pot", market: "GB", price: "24.00" },
+        ],
+      },
+      content: { read: async () => ({ draft: { tabs: [{ id: "2486afec-eb31-4cf2-a851-6d02cc4d2430", title: "Draft tab", body: "This must stay private." }] },
+        published: {
+          menu: ["collection", "about", "contact"],
+          about: "Ola makes travel accessories.",
+          contactEmail: "support@example.test",
+          tabs: [{ id: "befc3f06-6dc0-4a97-860e-1d59009cf243", title: "Size guide", body: "Check the product measurements before buying." }],
+        } }) },
+    },
+  };
+}

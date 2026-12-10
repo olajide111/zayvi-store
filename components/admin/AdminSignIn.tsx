@@ -2,10 +2,16 @@
 
 import { ArrowDownRight, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import { type FormEvent, useState } from "react";
 import { adminSignInErrorMessage } from "@/lib/admin-sign-in";
 
-export default function AdminSignIn({ destination }: { destination: string }) {
+export default function AdminSignIn({ destination, staffEnabled, legacyEnabled = true, staffFailed }: {
+  destination: string;
+  staffEnabled?: boolean;
+  legacyEnabled?: boolean;
+  staffFailed?: boolean;
+}) {
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,9 +43,8 @@ export default function AdminSignIn({ destination }: { destination: string }) {
       <header className="relative isolate flex flex-col justify-between overflow-hidden bg-[#142e26] px-5 py-5 text-white sm:px-9 md:min-h-dvh md:p-10 lg:p-14">
         <div aria-hidden="true" className="pointer-events-none absolute -right-24 -bottom-48 -z-10 hidden size-[30rem] rounded-full border border-white/15 bg-[#254437] shadow-[0_0_0_3rem_#1d392e,0_0_0_6rem_#1a342a] md:block" />
         <Link href="/" className="flex w-fit items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white">
-          <span className="grid size-10 place-items-center rounded-xl bg-[#dce9d4] text-xl font-bold text-[#173a2e]" aria-hidden="true">Z</span>
           <span>
-            <span className="block text-base leading-tight font-semibold">Zayvi Store</span>
+            <ZayviWordmark alt="Zayvi Store" className="block h-auto w-24 brightness-0 invert" />
             <span className="block text-xs text-[#b9cfc1]">Admin workspace</span>
           </span>
         </Link>
@@ -52,9 +57,15 @@ export default function AdminSignIn({ destination }: { destination: string }) {
       <section aria-labelledby="admin-sign-in-title" className="flex flex-col justify-center px-5 py-9 sm:px-9 md:px-10 lg:px-16">
         <div className="mx-auto w-full max-w-sm">
           <h1 id="admin-sign-in-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">Admin sign in</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Enter your password to open the Zayvi workspace.</p>
-          <form onSubmit={signIn} className="mt-7">
-            <label htmlFor="admin-password" className="mb-2 block text-sm font-semibold">Admin password</label>
+          {staffEnabled && (
+            <form method="post" action="/api/admin/staff/start" className="mt-5">
+              <p className="text-sm text-[#52635b]">Use your invited staff or owner account.</p>
+              {staffFailed && <p role="alert" className="mt-2 text-sm text-red-800">Staff sign-in failed. Check your invitation and authenticator, then try again.</p>}
+              <button className="mt-3 min-h-12 w-full rounded-xl bg-[#215241] px-4 font-semibold text-white">Continue to staff sign-in</button>
+            </form>
+          )}
+          {legacyEnabled && <form onSubmit={signIn} className="mt-7">
+            <label htmlFor="admin-password" className="mb-2 block text-sm font-semibold">Owner password</label>
             <div className="relative">
               <input
                 id="admin-password"
@@ -78,7 +89,7 @@ export default function AdminSignIn({ destination }: { destination: string }) {
               {busy ? "Signing in…" : "Sign in"}
               <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </form>
+          </form>}
           <Link href="/" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-[#215241] hover:underline focus-visible:ring-2 focus-visible:ring-[#215241]">
             <ArrowLeft size={15} aria-hidden="true" /> Back to storefront
           </Link>

@@ -29,12 +29,17 @@ export async function saveMerchantKredalConnection(
     VALUES ($1, $2, 'kredal', $3, $4, CASE WHEN $4='active' THEN now() END,
       CASE WHEN $4='revoked' THEN now() END, jsonb_build_object('mode','test','approveUrl',$5::text))
     ON CONFLICT (tenant_id, store_id, platform) DO UPDATE
-      SET status=EXCLUDED.status, metadata=EXCLUDED.metadata, updated_at=now(),
-          approved_at=COALESCE(commerce_payment_connections.approved_at,EXCLUDED.approved_at),
+      SET external_connection_id=EXCLUDED.external_connection_id, status=EXCLUDED.status, metadata=EXCLUDED.metadata, updated_at=now(),
+          approved_at=CASE WHEN EXCLUDED.status='pending' THEN NULL
+            ELSE COALESCE(commerce_payment_connections.approved_at,EXCLUDED.approved_at) END,
           revoked_at=EXCLUDED.revoked_at
-      WHERE commerce_payment_connections.external_connection_id=EXCLUDED.external_connection_id
-        AND commerce_payment_connections.metadata->>'mode'='test'
-        AND (commerce_payment_connections.status='pending' OR EXCLUDED.status='revoked')
+      WHERE commerce_payment_connections.metadata->>'mode'='test'
+        AND (
+          (commerce_payment_connections.external_connection_id=EXCLUDED.external_connection_id
+            AND (commerce_payment_connections.status='pending' OR EXCLUDED.status='revoked'))
+          OR (commerce_payment_connections.external_connection_id<>EXCLUDED.external_connection_id
+            AND commerce_payment_connections.status='revoked' AND EXCLUDED.status='pending')
+        )
     RETURNING id
   `, [context.tenantId, context.store.id, connection.id, connection.status, connection.approvalUrl]);
   const saved = await readMerchantKredalSetup(client, context);

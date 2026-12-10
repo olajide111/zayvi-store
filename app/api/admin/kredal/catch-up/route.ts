@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
+import { loadActiveKredalTestConnection } from "@/lib/kredal-test-checkout";
 import {
   listKredalEvents,
   type KredalEventEnvelope,
@@ -29,8 +30,9 @@ function isEnvelope(event: unknown): event is KredalEventEnvelope {
     typeof value.id === "string" &&
     /^evt_[A-Za-z0-9._:-]{1,180}$/.test(value.id) &&
     typeof value.type === "string" &&
-    Number.isSafeInteger(Number(value.sequence)) &&
-    Number(value.sequence) >= 0 &&
+    typeof value.sequence === "number" &&
+    Number.isSafeInteger(value.sequence) &&
+    value.sequence >= 0 &&
     value.livemode === false &&
     !!value.data &&
     typeof value.data === "object" &&
@@ -46,24 +48,16 @@ export async function POST(request: NextRequest) {
   try {
     requireTestMode();
 
-    const local = await callZayviAwsApi("/payment-events/kredal");
-
-    if (!local.ok) {
-      throw new Error("Unable to read Zayvi's Kredal event ledger.");
+    const connectionId = await loadActiveKredalTestConnection();
+    const local = await callZayviAwsApi("/payment-events/kredal?connectionId=" + encodeURIComponent(connectionId));
+    const cursor = local.data as { connectionId?: string; lastSequence?: number } | null;
+    if (!local.ok || cursor?.connectionId !== connectionId ||
+        typeof cursor.lastSequence !== "number" || !Number.isSafeInteger(cursor.lastSequence) || cursor.lastSequence < 0) {
+      throw new Error("Unable to read this connection’s Kredal event cursor.");
     }
 
-    const localEvents = (local.data as {
-      events?: Array<{ sequence?: number | null }>;
-    }).events;
-
-    let after = 0;
-
-    if (Array.isArray(localEvents)) {
-      after = localEvents.reduce((max, event) => {
-        const sequence = Number(event.sequence);
-        return Number.isSafeInteger(sequence) && sequence > max ? sequence : max;
-      }, 0);
-    }
+    let after = cursor.lastSequence;
+    let lastSequence = after;
 
     let applied = 0;
     let duplicates = 0;
@@ -73,15 +67,15 @@ export async function POST(request: NextRequest) {
     let hasMore = true;
 
     while (hasMore && pages < 10) {
-      const page = await listKredalEvents(after || undefined);
-      const pageEvents = Array.isArray(page.events)
-        ? page.events
-        : Array.isArray(page.data)
-          ? page.data
-          : [];
-
-      for (const event of pageEvents) {
-        if (!isEnvelope(event)) continue;
+      const page = await listKredalEvents(connectionId, after || undefined);
+      if (!Array.isArray(page?.data) || typeof page.has_more !== "boolean") {
+        throw new Error("Kredal returned an invalid event page.");
+      }
+      for (const event of page.data) {
+        if (!isEnvelope(event)) throw new Error("Kredal returned a malformed event.");
+        const eventConnection = event.type === "connection.approved" || event.type === "connection.revoked"
+          ? event.data.id : event.data.connection_id;
+        if (eventConnection !== connectionId) throw new Error("Kredal returned an event for a different connection.");
 
         fetched += 1;
 
@@ -104,25 +98,25 @@ export async function POST(request: NextRequest) {
           duplicate?: boolean;
           ignored?: boolean;
           applied?: boolean;
+          retryable?: boolean;
         };
 
+        if (result.retryable) throw new Error("A Kredal event is waiting for its local payment attempt.");
         if (result.duplicate) duplicates += 1;
         else if (result.ignored) ignored += 1;
         else if (result.applied) applied += 1;
 
-        if (event.sequence > after) after = event.sequence;
+        lastSequence = Math.max(lastSequence, event.sequence);
       }
 
       pages += 1;
-      hasMore = page.has_more === true;
-
+      hasMore = page.has_more;
       if (hasMore) {
         const next = Number(page.next_after);
-        if (Number.isSafeInteger(next) && next > after) {
-          after = next;
-        } else if (pageEvents.length === 0) {
-          break;
+        if (!Number.isSafeInteger(next) || next <= after) {
+          throw new Error("Kredal’s next event cursor did not advance.");
         }
+        after = next;
       }
     }
 
@@ -132,7 +126,7 @@ export async function POST(request: NextRequest) {
       applied,
       duplicates,
       ignored,
-      lastSequence: after,
+      lastSequence,
       pages,
       hasMore,
       testMode: true,
