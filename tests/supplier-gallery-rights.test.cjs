@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { adminGalleryRights, approvedGalleryImages } = require("../infra/lambda/supplier-image-rights");
-const { storefrontGallery } = require("../infra/lambda/product-gallery");
+const { galleryFields, storefrontGallery } = require("../infra/lambda/product-gallery");
 
 const main = "https://cc.cjdropshipping.com/main.jpg";
 const a = "https://cc.cjdropshipping.com/a.jpg";
@@ -97,4 +97,20 @@ test("notes must be a plain object; arrays and strings give no approval", () => 
 test("products that did not come from a supplier feed are unchanged", () => {
   const own = { image: c, images: [c, "https://d1.cloudfront.net/products/d.png"] };
   assert.deepEqual(storefrontGallery(own, "GB"), own.images);
+});
+
+test("editing a shared gallery never removes another market's approval", () => {
+  const foreign = right(a, "NG");
+  const current = { ...base, galleryRights: [foreign] };
+  assert.throws(() => adminGalleryRights(current, [], {}, "GB"), { statusCode: 409 });
+  const next = adminGalleryRights(current, [a], { [a]: note }, "GB");
+  assert.equal(next.find(entry => entry.marketCode === "NG"), foreign);
+  assert.deepEqual(approvedGalleryImages({ ...current, galleryRights: next }, "GB"), [a]);
+  assert.deepEqual(approvedGalleryImages({ ...current, galleryRights: next }, "NG"), [a]);
+});
+
+test("empty supplier primary does not promote an extra or re-add a cleared primary", () => {
+  assert.deepEqual(galleryFields({ image: "", images: [a, b] }, base), { image: "", images: [a, b] });
+  assert.deepEqual(galleryFields({ image: "" }, base), { image: "", images: [a, b] });
+  assert.deepEqual(galleryFields({ image: "", images: [a, b] }, {}), { image: a, images: [a, b] });
 });

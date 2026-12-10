@@ -9,12 +9,19 @@ function galleryFields(input,current={}) {
  if(input.image===undefined&&input.images===undefined)return {image:current.image||'',images:Array.isArray(current.images)?current.images:[]};
  const image=input.image===undefined?current.image||'':input.image;
  if(typeof image!=='string'||(image&&!validImageUrl(image)))fail('Use an HTTPS or site-relative primary image URL.');
- const additional=input.images===undefined?(Array.isArray(current.images)?current.images:[]):input.images;
+ const currentImages = Array.isArray(current.images) ? current.images : [];
+ const additional = input.images === undefined
+  ? current.discoverySource === 'supplier_feed' && input.image !== undefined
+    ? currentImages.filter(url => url !== current.image)
+    : currentImages
+  : input.images;
  if(!Array.isArray(additional)||additional.length>MAX_PRODUCT_IMAGES)fail('Provide an image URL array with at most 20 images.');
  if(additional.some(value=>!validImageUrl(value)))fail('Gallery images must be HTTPS or site-relative URLs without credentials.');
  const images=[...new Set([image,...additional].filter(Boolean))];
  if(images.length>MAX_PRODUCT_IMAGES)fail('A product can have at most 20 images including its primary image.');
- return {image:images[0]||'',images};
+ // Supplier gallery entries have independent rights and cannot become the primary implicitly.
+ const primary = current.discoverySource === 'supplier_feed' ? image : images[0] || '';
+ return {image:primary,images};
 }
 function storefrontGallery(attributes,market) {
  const primary=storefrontImage(attributes,market);

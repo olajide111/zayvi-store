@@ -110,7 +110,13 @@ function adminGalleryRights(currentAttributes, extras, evidenceByUrl, marketCode
   const previous = Array.isArray(currentAttributes?.galleryRights) ? currentAttributes.galleryRights : [];
   const notes = evidenceByUrl && typeof evidenceByUrl === "object" && !Array.isArray(evidenceByUrl) ? evidenceByUrl : {};
   const unique = [...new Set((extras || []).filter(Boolean))];
-  return unique.map((url, index) => {
+  const otherMarkets = previous.filter(entry => entry?.scope === "storefront" && entry.marketCode !== marketCode);
+  // The underlying gallery is shared by markets. A save must not drop another market's approved photo.
+  if (otherMarkets.some(entry => !unique.includes(entry.sourceUrl))) {
+    throw Object.assign(new Error("This edit would remove a photo approved in another market."), { statusCode: 409 });
+  }
+
+  const currentMarket = unique.map((url, index) => {
     const kept = previous.find((entry) => galleryRightMatches(entry, url, marketCode));
     const note = Object.prototype.hasOwnProperty.call(notes, url) ? validNote(notes[url]) : "";
     if (!note && kept) return kept;
@@ -129,6 +135,7 @@ function adminGalleryRights(currentAttributes, extras, evidenceByUrl, marketCode
       setBy: "admin"
     };
   });
+  return [...currentMarket, ...otherMarkets];
 }
 
 module.exports = { reviewSupplierImage, storefrontImage, adminImageRights, approvedGalleryImages, adminGalleryRights };
