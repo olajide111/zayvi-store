@@ -167,12 +167,13 @@ async function call(token: string, path: string, fetchImpl: PrintfulFetch, init?
   return body;
 }
 
-/** Read-only check that the token works. Returns the store name and nothing else. */
+/**
+ * Read-only check that the token works. Uses the orders list (the scope the token has),
+ * because a single-store token is not allowed to list stores. Returns no order details.
+ */
 export async function checkPrintfulConnection(token: string, fetchImpl: PrintfulFetch): Promise<{ storeName: string }> {
-  const body = await call(token, "/store", fetchImpl);
-  const result = record(record(body).result);
-  const name = typeof result.name === "string" ? result.name.replace(/[\u0000-\u001f\u007f<>]/g, " ").slice(0, 100) : "";
-  return { storeName: name || "your Printful store" };
+  await call(token, "/orders?limit=1", fetchImpl);
+  return { storeName: "your Printful store" };
 }
 
 export async function createPrintfulDraft(token: string, order: PrintfulDraftInput, fetchImpl: PrintfulFetch): Promise<PrintfulDraft> {
