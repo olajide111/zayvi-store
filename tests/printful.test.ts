@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildPrintfulDraftBody, checkPrintfulConnection, cleanPrintfulDraft, createPrintfulDraft, parsePrintfulOrder} from '../lib/printful/printful';
+import {buildPrintfulDraftBody, checkPrintfulConnection, cleanPrintfulDraft, createPrintfulDraft, getPrintfulOrder, parsePrintfulOrder, parsePrintfulOrderView} from '../lib/printful/printful';
 
 const good = {
   externalId: 'ZV-2001',
@@ -69,9 +69,22 @@ test('errors never repeat the token', async () => {
 test('the connector has no confirm or pay function and the routes never return the token', () => {
   const lib = readFileSync('lib/printful/printful.ts', 'utf8');
   assert.equal(/confirm\s*[:=(]|\/confirm|payBalance/i.test(lib.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/`[^`]*`/g, '')) , false);
-  for (const f of ['app/api/admin/printful/status/route.ts', 'app/api/admin/printful/create-draft/route.ts']) {
+  for (const f of ['app/api/admin/printful/status/route.ts', 'app/api/admin/printful/create-draft/route.ts', 'app/api/admin/printful/order/route.ts']) {
     const src = readFileSync(f, 'utf8');
     assert.match(src, /hasAdminSession/);
     assert.equal(/json\([^)]*token/i.test(src.replace(/process\.env\.PRINTFUL_API_TOKEN/g, '')), false);
   }
+});
+
+test('looking up an order is a read-only GET and keeps only the review fields', async () => {
+  const calls: Array<{url: string; method?: string}> = [];
+  const fakeFetch = async (url: string, init?: {method?: string}) => { calls.push({url, method: init?.method}); return {ok: true, status: 200, json: async () => ({result: {id: 55, status: 'draft', external_id: 'ZV-1', secret: 'x', items: [{variant_id: 4012, name: 'Tee', quantity: 1, files: [{type: 'default', status: 'ok', filename: 'a.png', preview_url: 'https://files.example/p.png', position: {area_width: 1800, area_height: 2400, width: 1200, height: 1200, top: 300, left: 300}}]}]}})}; };
+  const view = await getPrintfulOrder('tok', 55, fakeFetch);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/orders/55'));
+  assert.ok(!calls[0].method || calls[0].method === 'GET');
+  assert.equal(view.items[0].files[0].position?.width, 1200);
+  assert.equal(JSON.stringify(view).includes('secret'), false);
+  assert.equal(parsePrintfulOrderView({result: {}}), null);
+  await assert.rejects(() => getPrintfulOrder('tok', 0, fakeFetch));
 });

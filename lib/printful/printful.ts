@@ -182,3 +182,51 @@ export async function createPrintfulDraft(token: string, order: PrintfulDraftInp
   if (!created) throw new PrintfulError("Printful did not return an order number.", 502);
   return created;
 }
+
+export type PrintfulOrderView = {
+  id: number;
+  status: string;
+  externalId: string | null;
+  items: Array<{
+    variantId: number | null;
+    name: string;
+    quantity: number;
+    files: Array<{ type: string; status: string; previewUrl: string | null; filename: string; position: { areaWidth: number; areaHeight: number; width: number; height: number; top: number; left: number } | null }>;
+  }>;
+};
+
+const safeText = (value: unknown, max = 120) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f<>]/g, " ").slice(0, max) : "");
+const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+
+/** Pure: shapes Printful's order reply into the few fields a reviewer needs. Drops everything else. */
+export function parsePrintfulOrderView(body: unknown): PrintfulOrderView | null {
+  const result = record(record(body).result);
+  const id = result.id;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) return null;
+  const items = (Array.isArray(result.items) ? result.items : []).slice(0, 20).map((raw) => {
+    const item = record(raw);
+    const files = (Array.isArray(item.files) ? item.files : []).slice(0, 10).map((f) => {
+      const file = record(f);
+      const pos = record(file.position);
+      const preview = typeof file.preview_url === "string" && /^https:\/\/[^\s]+$/.test(file.preview_url) ? file.preview_url : null;
+      return {
+        type: safeText(file.type, 40),
+        status: safeText(file.status, 40),
+        previewUrl: preview,
+        filename: safeText(file.filename, 120),
+        position: Object.keys(pos).length ? { areaWidth: num(pos.area_width), areaHeight: num(pos.area_height), width: num(pos.width), height: num(pos.height), top: num(pos.top), left: num(pos.left) } : null,
+      };
+    });
+    return { variantId: typeof item.variant_id === "number" ? item.variant_id : null, name: safeText(item.name), quantity: num(item.quantity), files };
+  });
+  return { id, status: safeText(result.status, 30), externalId: typeof result.external_id === "string" ? safeText(result.external_id, 64) : null, items };
+}
+
+/** Read-only: looks up one order so a draft can be checked. Cannot change, confirm or pay anything. */
+export async function getPrintfulOrder(token: string, orderId: number, fetchImpl: PrintfulFetch): Promise<PrintfulOrderView> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) throw new PrintfulError("Enter a valid Printful order number.", 400);
+  const body = await call(token, `/orders/${orderId}`, fetchImpl);
+  const view = parsePrintfulOrderView(body);
+  if (!view) throw new PrintfulError("Printful did not return that order.", 502);
+  return view;
+}
