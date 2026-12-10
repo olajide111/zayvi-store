@@ -85,3 +85,13 @@ test('when CJ limits requests the rest are reported as not checked, not retried'
   assert.ok(out.every((o) => !o.ok));
   assert.match((out[2] as {message: string}).message, /slow down/);
 });
+
+test('variant SKUs are listed for orders, and odd SKUs or tags are dropped', () => {
+  const c = parseCjProductCheck({data: {pid: 'P-1', sellPrice: 4, variants: [
+    {variantSku: 'CJ-HOOD-BLK-M', variantNameEn: 'Black M', variantSellPrice: 5.5},
+    {variantSku: 'bad sku<script>', variantNameEn: 'x'},
+    {variantNameEn: 'no sku'},
+  ]}}, 'P-1');
+  assert.deepEqual(c?.variants, [{sku: 'CJ-HOOD-BLK-M', name: 'Black M', usdCost: 5.5}]);
+  assert.equal(parseCjProductCheck({data: {pid: 'P-1', sellPrice: 4}}, 'P-1')?.variants, undefined);
+});
