@@ -32,9 +32,13 @@ test('unpaid, missing address, missing SKU or shipping method are named, with no
   assert.equal(buildCjOrder({...base, paymentStatus: 'failed'}).payload, null);
 });
 
-test('the preparation code never contacts CJ or reads the key', () => {
+test('the preparation code never reads the key, never talks to CJ directly and never pays', () => {
   for (const file of ['lib/discovery/cj-order.ts', 'components/admin/CjOrderPanel.tsx']) {
     const code = readFileSync(join(process.cwd(), file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.doesNotMatch(code, /fetch\(|process\.env|CJ-Access-Token|payType:\s*[12]\b/);
+    assert.doesNotMatch(code, /process\.env|CJ-Access-Token|payType:\s*[12]\b|cjdropshipping|payBalance/i);
+    // The only network call allowed is to Zayvi's own create-order route (unpaid orders only).
+    for (const call of code.match(/fetch\([^)]*/g) ?? []) {
+      assert.match(call, /\/api\/admin\/discovery\/connectors\/cj\/create-order/);
+    }
   }
 });
