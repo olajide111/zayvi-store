@@ -1,4 +1,5 @@
 const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
+const { recordCjTracking } = require("./cj-allocation-tracking");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -4512,6 +4513,8 @@ async function getFulfilmentPlan(orderId) {
             a.execution_status,
             a.carrier,
             a.tracking_number,
+            a.cj_order_id,
+            a.cj_tracking_observed_at,
             a.dispatched_at,
             a.delivered_at,
             oi.product_name,
@@ -4584,6 +4587,8 @@ async function getFulfilmentPlan(orderId) {
           executionStatus: row.execution_status,
           carrier: row.carrier,
           trackingNumber: row.tracking_number,
+          cjOrderId: row.cj_order_id,
+          cjTrackingObservedAt: row.cj_tracking_observed_at,
           dispatchedAt: row.dispatched_at,
           deliveredAt: row.delivered_at,
           onHand: row.on_hand === null ? null : Number(row.on_hand),
@@ -7390,6 +7395,12 @@ const schemaMigrationDefinitions = [
     description: "USD cost history and the exchange rate saved at import.",
     probe: { type: "column", table: "commerce_product_discovery_candidates", column: "cj_original_usd_unit_cost" }
   },
+  {
+    name: "0037_cj_allocation_tracking.sql",
+    feature: "CJ shipment tracking",
+    description: "Save CJ order references and observed tracking on supplier allocations.",
+    probe: { type: "column", table: "commerce_fulfilment_allocations", column: "cj_order_id" }
+  }
 ];
 
 async function probeSchemaMigration(client, definition) {
@@ -7608,6 +7619,17 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0013_fulfilment_planning.sql",
       "0014_fulfilment_execution.sql"
+    ];
+  }
+
+  if (/\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.test(routePath) ||
+      /\/orders\/[0-9a-f-]{36}\/fulfilment-plan$/i.test(routePath)) {
+    return [
+      "0011_inventory_ledger.sql",
+      "0012_supplier_registry.sql",
+      "0013_fulfilment_planning.sql",
+      "0014_fulfilment_execution.sql",
+      "0037_cj_allocation_tracking.sql"
     ];
   }
 
@@ -12366,6 +12388,26 @@ exports.handler = async (event, context) => {
             ? error.message
             : "fulfilment_execution_update_failed"
       });
+    }
+  }
+
+  const cjTrackingRoute = /\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.exec(routePath);
+  if (method === "PUT" && cjTrackingRoute) {
+    let client;
+    try {
+      const [, orderId, allocationId] = cjTrackingRoute;
+      const input = parseBody(event);
+      client = await getPool().connect();
+      const tracking = await withTenant(client, (tx, tenantId) =>
+        recordCjTracking(tx, tenantId, orderId, allocationId, input)
+      );
+      return response(200, { source: "postgresql", tracking });
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode < 500 ? error.message : "cj_tracking_update_failed"
+      });
+    } finally {
+      client?.release();
     }
   }
 
