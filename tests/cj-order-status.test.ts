@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanCjOrderId, getCjOrderStatus, parseCjOrderDetail} from '../lib/discovery/live/cj-order-status';
+import {cleanCjOrderId, getCjOrderStatus, parseCjOrderDetail, trackingObservation} from '../lib/discovery/live/cj-order-status';
 
 const shipped = {result: true, data: {orderId: '210711100018043276', orderStatus: 'SHIPPED', trackNumber: 'CJ123456789GB', logisticName: 'CJPacket Ordinary', trackingUrl: 'https://track.example.com/CJ123456789GB'}};
 
@@ -75,4 +75,17 @@ test('the lookup gets a token, then reads the order with a GET and never leaks t
 test('an order CJ cannot find gives a plain not-found error', async () => {
   const fake = async (url: string) => ({ok: true, status: 200, json: async () => (url.includes('getAccessToken') ? {result: true, data: {accessToken: 't'}} : {result: true, data: null})});
   await assert.rejects(() => getCjOrderStatus('k', 'ZV-1', fake as any, async () => {}), /did not find that order/);
+});
+
+test('only a shipped or delivered order with a tracking number becomes a recordable observation', () => {
+  const now = new Date('2026-12-10T17:30:00Z');
+  const shipped = parseCjOrderDetail({data: {orderStatus: 'SHIPPED', trackNumber: 'CJ1GB', logisticName: 'CJPacket'}}, 'a');
+  assert.ok(shipped);
+  assert.deepEqual(trackingObservation(shipped, now), {status: 'SHIPPED', observedAt: '2026-12-10T17:30:00.000Z', carrier: 'CJPacket', trackingNumber: 'CJ1GB'});
+  const delivered = parseCjOrderDetail({data: {orderStatus: 'DELIVERED', trackNumber: 'CJ1GB'}}, 'a');
+  assert.equal(trackingObservation(delivered!, now)?.status, 'DELIVERED');
+  assert.equal(trackingObservation(delivered!, now)?.carrier, null);
+  for (const raw of [{orderStatus: 'UNPAID'}, {orderStatus: 'UNSHIPPED', trackNumber: 'T1'}, {orderStatus: 'CANCELLED', trackNumber: 'T1'}, {orderStatus: 'SHIPPED'}]) {
+    assert.equal(trackingObservation(parseCjOrderDetail({data: raw}, 'a')!, now), null, JSON.stringify(raw));
+  }
 });

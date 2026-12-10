@@ -20,11 +20,13 @@ type Candidate = {
   marketCode?: string;
   unitCost?: number | null;
   approvedProductId?: string | null;
+  originalUnitCostUsd?: number | null;
 };
 type Row = {
   product: WatchedProduct;
   externalProductId: string;
   savedCost: number | null;
+  originalUsdCost: number | null;
   outcome: CjProductCheckOutcome | null;
   watch: WatchResult | null;
   stockTotal: number | null;
@@ -103,6 +105,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
           product,
           externalProductId: candidate.externalProductId,
           savedCost: typeof candidate.unitCost === "number" ? candidate.unitCost : null,
+          originalUsdCost: typeof candidate.originalUnitCostUsd === "number" ? candidate.originalUnitCostUsd : null,
           outcome: null,
           watch: null,
           stockTotal: null,
@@ -123,7 +126,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ externalProductIds: batch.map((row) => row.externalProductId) }),
+          body: JSON.stringify({ externalProductIds: batch.map((row) => row.externalProductId), recordCosts: true }),
         });
         const body = await check.json().catch(() => ({}));
         if (check.status === 401) {
@@ -137,6 +140,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
           const watch = outcome && outcome.ok
             ? watchProduct({
                 savedCost: row.savedCost,
+                originalUsdCost: row.originalUsdCost,
                 liveUsdCost: outcome.check.usdCost,
                 onSale: outcome.check.onSale,
                 stockTotal: outcome.check.stockTotal,
@@ -231,7 +235,10 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                       <tr key={row.product.id} className="border-b border-[#eef2ef] align-top">
                         <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{row.product.name}</th>
                         <td className="py-2 pr-3 tabular-nums">£{row.product.price.toFixed(2)}</td>
-                        <td className="py-2 pr-3 tabular-nums">{row.savedCost === null ? "Not saved" : `£${row.savedCost.toFixed(2)}`}</td>
+                        <td className="py-2 pr-3 tabular-nums">
+                          {row.savedCost === null ? "Not saved" : `£${row.savedCost.toFixed(2)}`}
+                          {row.originalUsdCost !== null && <span className="block text-xs text-[#52635b]">${row.originalUsdCost.toFixed(2)} at import</span>}
+                        </td>
                         <td className="py-2 pr-3 tabular-nums">
                           {row.watch?.liveCost == null ? "Unknown" : `£${row.watch.liveCost.toFixed(2)}`}
                           {row.watch?.costChangePercent != null && (
@@ -263,7 +270,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                 </table>
               </div>
               <p className="mt-3 text-xs text-[#52635b]">
-                Margin counts the cost, shipping, packing and payment fee from Cost settings. It leaves out customs, marketing and returns, so real profit is lower. To change a price, use Edit on the product.
+                Where the import price in US dollars was recorded, the cost change compares dollars with dollars; otherwise it uses the saved rate, so part of a change may be the rate moving. Each check also saves CJ&apos;s latest price on the product. Margin counts the cost, shipping, packing and payment fee from Cost settings. It leaves out customs, marketing and returns, so real profit is lower. To change a price, use Edit on the product.
               </p>
             </>
           )}
