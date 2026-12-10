@@ -1,4 +1,4 @@
-const { cjTrackingMigration, recordCjTracking } = require("./cj-allocation-tracking");
+const { recordCjTracking } = require("./cj-allocation-tracking");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -7360,7 +7360,7 @@ const schemaMigrationDefinitions = [
 ,
  {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}},
   {
-    name: cjTrackingMigration,
+    name: "0037_cj_allocation_tracking.sql",
     feature: "CJ shipment tracking",
     description: "Save CJ order references and observed tracking on supplier allocations.",
     probe: { type: "column", table: "commerce_fulfilment_allocations", column: "cj_order_id" }
@@ -7591,7 +7591,7 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0013_fulfilment_planning.sql",
       "0014_fulfilment_execution.sql",
-      cjTrackingMigration
+      "0037_cj_allocation_tracking.sql"
     ];
   }
 

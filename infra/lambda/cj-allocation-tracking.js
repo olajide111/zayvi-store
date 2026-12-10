@@ -1,4 +1,3 @@
-const cjTrackingMigration = "0037_cj_allocation_tracking.sql";
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const cjId = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -90,4 +89,4 @@ async function recordCjTracking(tx, tenantId, orderId, allocationId, input) {
   return trackingResult(updated.rows[0]);
 }
 
-module.exports = { cjTrackingMigration, recordCjTracking };
+module.exports = { recordCjTracking };
