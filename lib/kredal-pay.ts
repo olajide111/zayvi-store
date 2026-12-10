@@ -1,4 +1,5 @@
 import "server-only";
+import type { KredalConnectionStatus } from "./kredal-connect-state";
 
 type KredalRequestOptions = {
   method?: "GET" | "POST" | "DELETE";
@@ -10,8 +11,13 @@ type KredalRequestOptions = {
 
 export type KredalConnection = {
   id: string;
-  status?: "pending" | "active" | "revoked";
+  status?: KredalConnectionStatus;
   approve_url?: string;
+  return_url?: string | null;
+  state?: string | null;
+  expires_at?: string | null;
+  declined_at?: string | null;
+  business_name?: string | null;
 };
 
 type KredalPaymentMethod = "card" | "transfer" | "ussd" | "nqr";
@@ -118,6 +124,8 @@ export function createKredalStoreConnection(input: {
   sellerRef: string;
   sellerName: string;
   idempotencyKey?: string;
+  returnUrl?: string;
+  state?: string;
 }) {
   if (!input.sellerRef.trim() || !input.sellerName.trim()) {
     throw new Error("Kredal seller reference and name are required.");
@@ -129,6 +137,8 @@ export function createKredalStoreConnection(input: {
     body: {
       seller_ref: input.sellerRef.trim(),
       seller_name: input.sellerName.trim(),
+      return_url: input.returnUrl,
+      state: input.state,
     },
   });
 }

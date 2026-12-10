@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { resolveKredalReturnRefund } from "../lib/kredal-test-refund";
+import { kredalConnectStateHash, matchesKredalConnectState, newKredalConnectState } from "../lib/kredal-connect-state";
 import { PGlite } from "@electric-sql/pglite";
 
 test("Kredal retries one early Preview payment without replaying terminal events", async () => {
@@ -20,8 +21,13 @@ test("Kredal retries one early Preview payment without replaying terminal events
         updated_at timestamptz, provider_reference text, provider_payload jsonb, idempotency_key text,
         UNIQUE (tenant_id, provider, idempotency_key)
       );
+      CREATE TABLE stores (id text, tenant_id text, slug text, status text);
+      INSERT INTO stores VALUES ('store', 'tenant', 'main', 'active');
       CREATE TABLE commerce_payment_connections (
-        id text PRIMARY KEY, tenant_id text, store_id text, platform text, external_connection_id text, status text
+        id text PRIMARY KEY DEFAULT gen_random_uuid()::text, tenant_id text, store_id text, platform text,
+        external_connection_id text, status text CHECK (status IN ('pending','active','revoked')),
+        approved_at timestamptz, revoked_at timestamptz, updated_at timestamptz, metadata jsonb DEFAULT '{}',
+        created_at timestamptz DEFAULT now(), UNIQUE(tenant_id, store_id, platform)
       );
       CREATE TABLE commerce_payment_events (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id text, platform text,
@@ -33,17 +39,18 @@ test("Kredal retries one early Preview payment without replaying terminal events
       );
       INSERT INTO commerce_orders VALUES
         ('9c576c83-9202-4e51-96d6-9c04378d4aa8', 'tenant', 'ZV-TEST', 'draft', 'unpaid', 325, 'store', now(), 'preview', 'NG', 'NGN');
-      INSERT INTO commerce_payment_connections VALUES ('connection', 'tenant', 'store', 'kredal', 'kc_preview', 'active');
+      INSERT INTO commerce_payment_connections (id, tenant_id, store_id, platform, external_connection_id, status) VALUES ('connection', 'tenant', 'store', 'kredal', 'kc_preview', 'active');
       INSERT INTO commerce_payment_events (tenant_id, platform, external_event_id, provider_sequence,
         provider_reference, provider_connection_id, processing_status)
         VALUES ('tenant', 'kredal', 'evt_other_order', 100, 'ZV-OTHER', 'kc_preview', 'applied'),
           ('tenant', 'kredal', 'evt_other_connection', 200, 'ZV-OTHER', 'kc_other', 'applied');
     `);
 
+    await db.exec(readFileSync("database/migrations/0033_kredal_connection_outcomes.sql", "utf8"));
     const source = readFileSync("infra/lambda/index.js", "utf8");
-    const functionCode = source.slice(source.indexOf("async function createKredalPaymentAttempt("), source.indexOf("async function listKredalEvents("));
+    const functionCode = source.slice(source.indexOf("async function saveKredalConnection("), source.indexOf("async function listKredalEvents("));
     const { mapKredalPaymentState, isKredalRefundRegression } = require(process.cwd() + "/infra/lambda/kredal-payment-state.js");
-    const { store, cursor, create, currentAttempt } = runInNewContext(functionCode + "\n({ store: storeKredalEvent, cursor: getKredalConnectionCursor, create: createKredalPaymentAttempt, currentAttempt: getKredalPaymentAttempt })", {
+    const { store, cursor, create, currentAttempt, saveConnection } = runInNewContext(functionCode + "\n({ store: storeKredalEvent, cursor: getKredalConnectionCursor, create: createKredalPaymentAttempt, currentAttempt: getKredalPaymentAttempt, saveConnection: saveKredalConnection })", {
       mapKredalPaymentState,
       isKredalRefundRegression,
       getPool: () => ({ connect: async () => ({ release() {} }) }),
@@ -56,8 +63,19 @@ test("Kredal retries one early Preview payment without replaying terminal events
         }, "tenant")),
     });
 
+    const hash = "1".repeat(64);
+    await db.query("UPDATE commerce_payment_connections SET metadata = jsonb_build_object('connectStateHash', $1::text) WHERE id = 'connection'",[hash]);
+    const confirmation = { externalConnectionId: "kc_preview", status: "active", metadata: { businessName: "Seller" },
+      expected: { id: "kc_preview", status: "active", connectStateHash: hash, lastKredalSequence: null } };
+    assert.equal((await saveConnection(confirmation)).connection.metadata.businessName, "Seller");
+    await assert.rejects(saveConnection(confirmation), /connection changed/);
     assert.equal(await cursor("kc_preview"), 100);
     assert.equal(await cursor("kc_other"), 200);
+    await db.exec("INSERT INTO commerce_payment_connections (id, tenant_id, store_id, platform, external_connection_id, status) VALUES ('declined', 'tenant', 'store2', 'kredal', 'kc_declined', 'pending')");
+    const declined = { id: "evt_declined", type: "connection.declined", livemode: false, sequence: 1, data: { id: "kc_declined" } };
+    assert.equal((await store({ payload: declined })).applied, true);
+    assert.equal((await store({ payload: declined })).duplicate, true);
+    assert.deepEqual((await db.query("SELECT status FROM commerce_payment_connections WHERE id = 'declined'")).rows, [{ status: "declined" }]);
 
     const event = {
       id: "evt_early", livemode: false, type: "payment.paid", sequence: 12,
@@ -163,4 +181,17 @@ test("Kredal refund retries reuse one return ID and separate equal-value refunds
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, orderSource: "storefront" }, first, orderId), null);
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, refundStatus: "refunded" }, first, orderId), null);
   assert.equal(resolveKredalReturnRefund({ ...record, id: first, requestedRefundAmount: 13.451 }, first, orderId), null);
+});
+
+
+test("Kredal connect state is bound to the initiating admin session, store and connection", () => {
+  const state = newKredalConnectState();
+  assert.match(state, /^[A-Za-z0-9_-]{32}$/);
+  assert.notEqual(state, newKredalConnectState());
+  const expected = kredalConnectStateHash(state, "admin-session", "store", "kc_connection");
+  assert.equal(matchesKredalConnectState(expected, expected), true);
+  assert.equal(matchesKredalConnectState(expected, kredalConnectStateHash(state, "other-session", "store", "kc_connection")), false);
+  assert.equal(matchesKredalConnectState(expected, kredalConnectStateHash(state, "admin-session", "other-store", "kc_connection")), false);
+  assert.equal(matchesKredalConnectState(expected, kredalConnectStateHash(state, "admin-session", "store", "kc_other")), false);
+  assert.equal(matchesKredalConnectState(expected, kredalConnectStateHash("bad state", "admin-session", "store", "kc_connection")), false);
 });

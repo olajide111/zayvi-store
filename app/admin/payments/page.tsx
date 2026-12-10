@@ -4,6 +4,7 @@ import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeadi
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 import { returnedKredalOrderId } from "@/lib/kredal-test-return";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -87,10 +88,11 @@ function PaymentsReturn() {
   const params = useSearchParams();
   const returnedOrder = params.get("kredal_return") === "1" ? returnedKredalOrderId(params.get("order_id")) : "";
   const selectedOrder=returnedKredalOrderId(params.get("order_id"));
-  return <PaymentsWorkspace key={returnedOrder||selectedOrder} returnedOrder={returnedOrder} initialOrder={selectedOrder} />;
+  const connectResult = params.get("kredalConnect");
+  return <PaymentsWorkspace key={returnedOrder||selectedOrder} returnedOrder={returnedOrder} initialOrder={selectedOrder} connectResult={connectResult} />;
 }
 
-function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: string;initialOrder:string }) {
+function PaymentsWorkspace({ returnedOrder,initialOrder,connectResult }: { returnedOrder: string;initialOrder:string;connectResult:string|null }) {
   const [connection, setConnection] = useState<ConnectionResponse | null>(null);
   const [events, setEvents] = useState<KredalEvent[]>([]);
   const [nigeriaOrders, setNigeriaOrders] = useState<OrderSummary[]>([]);
@@ -194,19 +196,10 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
 
       setConnection(payload);
 
-      const approveUrl =
-        payload?.approveUrl ||
-        payload?.connection?.metadata?.approveUrl;
-
-      if (typeof approveUrl === "string" && approveUrl) {
-        setNotice(
-          payload?.reused
-            ? "Existing Kredal test connection loaded."
-            : "Kredal test connection created. Complete approval in Kredal."
-        );
-        window.open(approveUrl, "_blank", "noopener,noreferrer");
-      } else {
-        setNotice("Kredal connection is already available.");
+      if (checkoutUrlIsValid(payload?.approveUrl)) {
+        window.location.assign(payload.approveUrl);
+      } else if (payload?.connection?.status === "active") {
+        setNotice("Kredal connection verified.");
       }
     } catch (err) {
       setError(
@@ -395,11 +388,14 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
     !selectedOrder || ["paid", "partially_refunded"].includes(selectedOrder.paymentStatus)
   );
   const connectionStatus = connection?.connection?.status || "not_connected";
-  const approvalUrl =
-    connection?.approveUrl ||
-    (typeof connection?.connection?.metadata?.approveUrl === "string"
-      ? connection.connection.metadata.approveUrl
-      : "");
+  const businessName = connection?.connection?.metadata?.businessName;
+  const connectFeedback = connectResult === "approved" && connectionStatus === "active"
+    ? typeof businessName === "string" && businessName ? `Connected to ${businessName}.` : "Kredal is connected."
+    : connectResult === "declined" ? "Kredal is not connected. You can try again."
+    : connectResult === "cancelled" ? "Approval was not finished. You can open the same Kredal link again."
+    : connectResult === "renewed" ? "The previous link expired. A new Kredal approval link is ready."
+    : connectResult === "expired" ? "The Kredal link expired. Request a new approval link."
+    : connectResult && !loading ? "We couldn’t confirm this. Check the connection below." : "";
 
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
@@ -429,7 +425,8 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
           </div>
         )}
 
-        <details className="mt-5 rounded-xl border border-[#dfe6e1] bg-white p-4"><summary className="min-h-11 cursor-pointer text-sm font-semibold">Payment providers & connection settings · {connectionStatus}</summary><div className="mt-4 grid gap-4 xl:grid-cols-3">
+        {connectFeedback && <p role="status" className="mt-5 rounded-xl border border-[#dfe6e1] bg-white p-4 text-sm">{connectFeedback}</p>}
+        <details open={connectResult ? true : undefined} className="mt-5 rounded-xl border border-[#dfe6e1] bg-white p-4"><summary className="min-h-11 cursor-pointer text-sm font-semibold">Payment providers & connection settings · {connectionStatus}</summary><div className="mt-4 grid gap-4 xl:grid-cols-3">
           <div className="rounded-2xl border border-gray-200 bg-white p-6">
             <div className="text-xs font-semibold uppercase tracking-wide text-gray-400">
               Kredal Pay
@@ -441,6 +438,9 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
                 {loading ? "Loading..." : connectionStatus}
               </span>
             </div>
+            {connectionStatus === "active" && typeof businessName === "string" && businessName && (
+              <p className="mt-2 text-sm text-[#52635b]">{businessName}</p>
+            )}
             {connection?.connection?.externalConnectionId && (
               <div className="mt-3 break-all text-xs text-[#52635b]">
                 {connection.connection.externalConnectionId}
@@ -457,20 +457,11 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
                   ? "Connecting..."
                   : connectionStatus === "active"
                     ? "Refresh connection"
-                    : "Connect test store"}
+                    : connectionStatus === "pending" ? "Open Kredal approval"
+                    : connectionStatus === "expired" ? "Get a new approval link"
+                    : connectionStatus === "declined" ? "Try again" : "Connect test store"}
               </button>
-              {approvalUrl && connectionStatus === "pending" && (
-                <a
-                  href={approvalUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-lg border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700"
-                >
-                  Open approval
-                </a>
-              )}
-              {connectionStatus !== "not_connected" &&
-                connectionStatus !== "revoked" && (
+              {(connectionStatus === "pending" || connectionStatus === "active") && (
                   <button
                     type="button"
                     disabled={Boolean(working)}
