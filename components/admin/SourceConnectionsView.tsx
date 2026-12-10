@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import CjFulfilmentCheck from "./CjFulfilmentCheck";
 
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
@@ -411,7 +412,9 @@ export default function SourceConnectionsView() {
                           }}
                         />
                       </td>
-                      <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{item.name}<span className="block text-xs font-normal text-[#52635b]">{item.category}</span></th>
+                      <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{item.name}<span className="block text-xs font-normal text-[#52635b]">{item.category}</span>
+                        <CjFulfilmentCheck productId={item.externalProductId} market={market} />
+                      </th>
                       <td className="py-2 pr-3">{item.originalUnitCost === null ? "No price" : `USD ${item.originalUnitCost.toFixed(2)}`}</td>
                       <td className="py-2 pr-3">{money(item.unitCost, item.currency)}</td>
                       <td className="py-2 pr-3">{item.listedCount === null ? "Not stated" : item.listedCount.toLocaleString("en-GB")}</td>
