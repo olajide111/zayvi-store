@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import { redirect } from "next/navigation";
 import { getStaffSourcing, readSourcingCandidates } from "@/lib/admin-sourcing-web";
 import { sourceCurrency, sourcingPage, sourcingPageSize, type SourceRequest } from "@/lib/merchant-sourcing";
@@ -19,7 +20,9 @@ export default async function SellerSourcingQueue({ searchParams }: { searchPara
   const requests = Array.isArray(raw) ? raw as StaffRequest[] : null;
   return (
     <main className={styles.innerPage}>
-      <Link className={styles.textLink} href="/admin/staff">Staff workspace</Link>
+      <Link className={styles.textLink} href="/admin/staff" aria-label="Zayvi staff workspace">
+        <ZayviWordmark alt="" />
+      </Link>
       <h1>Seller sourcing requests</h1>
       {result === "saved" && <p role="status">Seller request updated.</p>}
       {result === "unavailable" && <p role="alert">We couldn’t update the request. Check the budget, fields and current status.</p>}
