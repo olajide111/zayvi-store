@@ -22,8 +22,8 @@
   gap: 20px;
   min-height: 76px;
 }
-.brand { font-size: 32px; font-weight: 760; letter-spacing: -.085em; line-height: 1; }
-.brand span, .hero h1 span, .innerPage h1 span { color: #657a36; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; flex-shrink: 0; }
+.hero h1 span, .innerPage h1 span { color: #657a36; }
 .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; font-size: .87rem; }
 .links a:hover, .textLink:hover { text-decoration: underline; }
 .navApp { border: 1px solid #b8bdac; padding: 10px 15px; font-size: .86rem; font-weight: 600; white-space: nowrap; }
@@ -237,3 +237,8 @@
 .artCaption { border-radius: 5px; }
 
 .merchantCheckout { width: min(100%, 640px); margin: 24px auto 0; }
+
+.shell:has([data-merchant-workspace]) > .header,
+.shell:has([data-merchant-workspace]) > .footer {
+  display: none;
+}

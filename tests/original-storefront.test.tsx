@@ -15,7 +15,8 @@ const p:StorefrontProduct={id:'one',name:'Handmade bowl',slug:'bowl',canonicalCo
 const noop=()=>{};
 test('hero and categories use actual products and do not invent empty departments',()=>{
  const hero=renderToStaticMarkup(<Hero products={[p]} onShopAll={noop} onBestSellers={noop}/>);
- assert.match(hero,/Handmade bowl/);assert.doesNotMatch(hero,/unsplash.com/);
+ assert.match(hero,/handmade bowl/i);assert.match(hero,/href="[^"]*one/);assert.doesNotMatch(hero,/unsplash.com/);
+ assert.doesNotMatch(renderToStaticMarkup(<Hero products={[]} onShopAll={noop} onBestSellers={noop}/>),/Featured:/);
  const cats=renderToStaticMarkup(<CategoryGrid products={[p]} onSelect={noop}/>);
  assert.match(cats,/Ceramics/);assert.match(cats,/1 product/);assert.doesNotMatch(cats,/Recovery/);
  assert.equal(renderToStaticMarkup(<CategoryGrid products={[]} onSelect={noop}/>),'');

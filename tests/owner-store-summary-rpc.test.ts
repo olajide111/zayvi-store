@@ -1,4 +1,9 @@
+import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
+import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
+import { kredalSellerBinding } from "../lib/kredal-seller-binding";
+import { merchantCollections } from "../lib/merchant-preview-collections";
 import test from 'node:test';
+import { merchantPreviewMenu, parseMerchantPreviewCopy, type MerchantPreviewCopy } from "../lib/merchant-preview-content";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
@@ -119,16 +124,32 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.deepEqual(rows,[{lifecycle_status:'draft',status:'draft',store_id:storeId,publication_status:'not_listed'}]);
    }finally{await db.exec('SET ROLE zayvi_app');}
    const requestId = "09e3a663-d96c-410e-860d-b900636ec7ed";
-   const second = {...draft,name:"Linen bag",market:"NG",price:"3500.00"} as const;
+   const second = {...draft,name:"Linen bag",category:"Everyday bags",market:"NG",price:"3500.00"} as const;
    assert.equal(await products.add(token,{requestId,product:second}),true);
    assert.equal(await products.add(token,{requestId,product:{...second,name:"Retry"}}),true);
    const catalogue=await products.list(token);
    assert.deepEqual(catalogue.map(item=>[item.name,item.market,item.isFirst]),[
     ["Travel pouch","GB",true],["Linen bag","NG",false],
    ]);
+   assert.equal(catalogue[1].category,"Everyday bags");
+   const collectionsFor = (market: "GB" | "NG") => merchantCollections(catalogue
+    .filter(product=>product.market===market)
+    .map(product=>({category:product.category??product.industry})));
+   assert.deepEqual(collectionsFor("NG").map(item=>item.name),["Everyday bags"]);
+   assert.equal(collectionsFor("GB").some(item=>item.name==="Everyday bags"),false);
+   const categories = merchantCollections([{category:"Café"}, {category:"Cafe"}, {category:"Café"}, {category:"手工"}]);
+   assert.equal(categories.length,3);
+   assert.equal(new Set(categories.map(item=>item.slug)).size,3);
+   assert(categories.every(item=>/^[a-z0-9-]+$/.test(item.slug)));
    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"A linen bag for everyday carry."}),true);
    assert.equal(await products.describe(token,{id:requestId,description:"No matching product"}),false);
    assert.equal((await products.list(token))[1].description,"A linen bag for everyday carry.");
+   assert.equal((await products.list(token))[1].category,"Everyday bags");
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:" Travel bags "}),true);
+   assert.equal((await products.list(token))[1].category,"Travel bags");
+   await assert.rejects(async()=>products.describe(token,{id:catalogue[1].id,description:"Updated",category:"a".repeat(65)}),OwnerOperationUnavailable);
+   assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:""}),true);
+   assert.equal((await products.list(token))[1].category,undefined);
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
@@ -142,7 +163,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const token=await login();
    assert.deepEqual(await content.read(token),{draft:null,published:null,revision:null});
-   const copy={headline:'Meet Hammy',intro:'Clothes for everyday life.'};
+   const copy:MerchantPreviewCopy={headline:'Meet Hammy',intro:'Clothes for everyday life.',about:'Made for short trips.',
+    contactEmail:'support@example.test',deliveryAndReturns:'Contact us for return instructions.',
+    menu:['contact','collection','about'],
+    tabs:[{id:'befc3f06-6dc0-4a97-860e-1d59009cf243',title:'Size guide',body:'Check the measurements.'}]};
    const draft=await content.save(token,{copy,revision:null,publish:false});
    assert(!('conflict' in draft));
    assert.deepEqual(draft.draft,copy);
@@ -151,6 +175,30 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const published=await content.save(token,{copy,revision:draft.revision,publish:true});
    assert(!('conflict' in published));
    assert.deepEqual((await content.read(token)).published,copy);
+   assert.deepEqual(merchantPreviewMenu(published.published,true).map(item=>item.label),['Contact Us','All products','About Us','Size guide']);
+   assert.deepEqual(merchantPreviewMenu(published.published,false).map(item=>item.label),['Contact Us','About Us','Size guide']);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:[],tabs:undefined},true),[]);
+   assert.deepEqual(merchantPreviewMenu({...copy,menu:undefined},true).map(item=>item.label),['About Us','Contact Us','Delivery and returns','Size guide']);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['about','about']}),null);
+   assert.equal(parseMerchantPreviewCopy({...copy,menu:['https://example.test']}),null);
+   const tab = copy.tabs![0];
+   assert.equal(parseMerchantPreviewCopy({...copy,tabs:[tab,{...tab,title:'FAQs'}]}),null);
+   assert.equal(parseMerchantPreviewCopy({...copy,tabs:[{...tab,title:'  contact us ' }]}),null);
+   const editedCopy = {...copy,tabs:[{...tab,title:'Fit guide',body:'Updated measurements.'}]};
+   const edited = await content.save(token,{copy:editedCopy,revision:published.revision,publish:false});
+   assert(!('conflict' in edited));
+   assert.deepEqual(edited.draft,editedCopy);
+   assert.deepEqual(edited.published,copy);
+   const republished = await content.save(token,{copy:editedCopy,revision:edited.revision,publish:true});
+   assert(!('conflict' in republished));
+   assert.deepEqual((await content.read(token)).published,editedCopy);
+   const fresh=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:republished.revision,publish:false});
+   assert(!('conflict' in fresh));
+   assert.deepEqual(fresh.published,editedCopy);
+   assert.equal(fresh.draft?.about,undefined);
+   const removed=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:fresh.revision,publish:true});
+   assert(!('conflict' in removed));
+   assert.deepEqual((await content.read(token)).published,{headline:copy.headline,intro:copy.intro});
   });
   await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{
@@ -248,6 +296,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.ok(nigeriaProduct&&ukProduct);
    assert.equal(ukProduct.market,"GB");
    assert.equal((await checkout.read(token,ukProduct.id)).quote,null);
+   assert.equal((await checkout.read(token)).quote?.product,"Linen bag");
    assert.equal((await checkout.read(token,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")).quote,null);
    assert.deepEqual((await checkout.read(token,nigeriaProduct.id)).quote,
     {product:"Linen bag",area:"London",priceMinor:350000,deliveryMinor:250});
@@ -291,19 +340,29 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const webhook=createPrivateMerchantCheckoutConfirmation(secret,client,adapters);
    const background=createRemoteMerchantCheckoutConfirmation(secret,webhook);
    const event={id:'evt_ola',type:'payment.paid',sequence:7,livemode:false,
-    data:{reference:order.reference,id:'rq_ola',connection_id:'kc_ola'}};
+    data:{reference:order.reference,id:'rq_ola',connection_id:'kc_ola',seller_ref:storeId}};
+   const verifiedConnection={id:'kc_ola',status:'active',seller_ref:storeId,business_name:'Hammy Store'};
+   assert.equal(kredalSellerBinding(verifiedConnection,order.connectionId,{id:storeId,name:" Hammy Store "}),"active");
+   assert.equal(kredalSellerBinding({...verifiedConnection,business_name:"Zayna’s Market place"},order.connectionId,{id:storeId,name:"Hammy Store"}),"different_payee");
    const identity=readMerchantCheckoutPaidEvent(event);
    assert.ok(identity);
    assert.equal(readMerchantCheckoutPaidEvent({...event,livemode:true}),null);
    assert.equal(readMerchantCheckoutPaidEvent({...event,type:'payment.failed'}),null);
-   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,payment_state:'pending'}),null);
-   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,id:'rq_other'}),null);
-   const confirmed=confirmMerchantCheckoutProviderPayment(identity,response);
+   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,payment_state:'pending'},verifiedConnection),null);
+   assert.equal(confirmMerchantCheckoutProviderPayment(identity,{...response,id:'rq_other'},verifiedConnection),null);
+   const confirmed=confirmMerchantCheckoutProviderPayment(identity,response,verifiedConnection);
    assert.ok(confirmed);
    await sessions.revoke(token);
    await assert.rejects(checkout.start(token),OwnerOperationUnavailable);
    await assert.rejects(createRemoteMerchantCheckoutConfirmation(randomBytes(32),webhook)(confirmed));
    assert.equal(await background({...confirmed,amountMinor:1539}),'ignored');
+   assert.equal(await background({...confirmed,payee:'Another Store'}),'ignored');
+   await admin(`UPDATE stores SET setup_profile=setup_profile #- '{merchantTestCheckout,payeeVerified}' WHERE id='${storeId}'`);
+   assert.equal(await background(confirmed),'ignored');
+   const oldPending=await login();
+   assert.equal((await checkout.read(oldPending)).order,null);
+   await sessions.revoke(oldPending);
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantTestCheckout,payeeVerified}','true') WHERE id='${storeId}'`);
    assert.equal(await background({...confirmed,connectionId:'kc_other'}),'ignored');
    assert.equal(await background({...confirmed,paymentId:'rq_other'}),'ignored');
    assert.equal(await background({...confirmed,reference:'zayvi-test-00000000-0000-0000-0000-000000000000'}),'ignored');
@@ -329,6 +388,21 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
+   const kredalService=createPrivateMerchantKredal(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const management=createRemoteMerchantKredal(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:request=>request.operation==='merchant.kredal.read'?kredalService.read(request):kredalService.save(request),
+   });
+   await management.save(signedInAgain,{id:order.connectionId,status:'revoked',approvalUrl:null});
+   await management.save(signedInAgain,{id:'kc_replacement',status:'pending',approvalUrl:'https://pay.kredal.africa/approve/test'});
+   await management.save(signedInAgain,{id:'kc_replacement',status:'active',approvalUrl:null});
+   assert.equal((await checkout.read(signedInAgain)).order,null);
+   const replacement=await checkout.start(signedInAgain,nigeriaProduct.id);
+   assert.equal(replacement.order?.connectionId,'kc_replacement');
+   assert.notEqual(replacement.order?.reference,newTest.order.reference);
+   assert.equal(await background(confirmed),'ignored');
    await sessions.revoke(signedInAgain);
   });
   await t.test('seller orders isolate store-specific shipments and open returns',async()=>{
@@ -459,6 +533,70 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await admin(`UPDATE stores SET status='draft' WHERE id='${storeId}'`);
    await sessions.revoke(token);
    await assert.rejects(orders(token),OwnerOperationUnavailable);
+  });
+  await t.test('seller sourcing isolates stores and lets named sourcing staff send an auditable offer',async()=>{
+   await admin("CREATE ROLE zayvi_merchant_registrar NOLOGIN NOBYPASSRLS");
+   await admin(readFileSync("database/migrations/0033_merchant_sourcing.sql","utf8"));
+   const merchant=createPrivateMerchantSourcing(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const seller=createRemoteMerchantSourcing(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:event=>event.operation==="merchant.sourcing.read"?merchant.read(event):merchant.write(event),
+   });
+   const staffService=createPrivateStaffSourcing(secret,{connect:async()=>client});
+   const staff=createRemoteStaffSourcing(secret,async event=>{
+    await db.exec("RESET ROLE; SET ROLE zayvi_merchant_registrar");
+    try {return await staffService(event);} finally {await db.exec("RESET ROLE; SET ROLE zayvi_app");}
+   });
+   const sourcing={subject,name:"Sourcing colleague",role:"sourcing"} as const;
+   const viewer={...sourcing,role:"viewer"} as const;
+   const ops={...sourcing,subject:"89999999-9999-4999-9999-999999999999",role:"operations"} as const;
+   const owner={...sourcing,role:"owner"} as const;
+   const requestId="b8888888-8888-4888-8888-888888888888";
+   const candidateId="a8888888-8888-4888-8888-888888888888";
+   const token=await login();
+   const request={action:"request",id:requestId,product:"Canvas bags",details:"Black, 20 units",market:"GB",budgetMinor:1500} as const;
+   assert.equal(await seller.write(token,request),true);
+   assert.equal(await seller.write(token,request),true);
+   assert.equal((await seller.read(token)).length,1);
+   assert.equal(await seller.write(token,{action:"accept",id:requestId,price:"20"}),false);
+   // An application transaction for a different tenant cannot see the request.
+   await db.exec("BEGIN");
+   try {
+    await db.query("SELECT set_config('app.tenant_id',$1,true)",[candidateId]);
+    assert.deepEqual((await db.query("SELECT id FROM public.merchant_sourcing_requests")).rows,[]);
+   } finally {await db.exec("ROLLBACK");}
+   await assert.rejects(staff(viewer,{action:"list"}),/access denied/);
+   await assert.rejects(staff(ops,{action:"read",id:requestId}),/access denied/);
+   const offer={candidateId,name:"Black canvas bag",category:"Bags",supplier:"Fitted",landedMinor:1250,minimumUnits:20,leadDays:5,terms:"Stock confirmed"};
+   assert.equal(await staff(sourcing,{action:"offer",id:requestId,offer:{...offer,landedMinor:1600}}),false);
+   assert.equal(await staff(sourcing,{action:"offer",id:requestId,offer}),true);
+   assert.equal(await staff(sourcing,{action:"decline",id:requestId,note:"Retry"}),false);
+   assert.equal((await seller.read(token))[0].offer?.supplier,"Fitted");
+   assert.equal(await seller.write(token,{action:"accept",id:requestId,price:"22.50"}),true);
+   assert.equal(await seller.write(token,{action:"accept",id:requestId,price:"25"}),true);
+   const accepted=(await seller.read(token))[0];
+   assert.equal(accepted.status,"accepted");
+   assert.ok(accepted.draftId);
+   await db.exec("RESET ROLE");
+   try {
+    const products=await db.query(`SELECT tcp.id, status, name, customer_price FROM tenant_catalogue_products tcp
+     JOIN catalogue_products p ON p.id=tcp.product_id JOIN tenant_product_markets m ON m.tenant_catalogue_product_id=tcp.id
+     WHERE tcp.store_id=$1 AND p.name='Black canvas bag'`,[storeId]);
+    assert.deepEqual(products.rows,[{id:accepted.draftId,status:"draft",name:"Black canvas bag",customer_price:"22.5000"}]);
+   } finally {await db.exec("SET ROLE zayvi_app");}
+   const task={action:"task.review",taskKey:"return:"+candidateId,note:"Confirmed the parcel was received"} as const;
+   await assert.rejects(staff(viewer,task),/access denied/);
+   await assert.rejects(staff(sourcing,task),/access denied/);
+   assert.equal(await staff(ops,task),true);
+   assert.equal(await staff(ops,{...task,note:"Duplicate submit"}),true);
+   const audit=await staff(owner,{action:"task.list"});
+   assert.ok(Array.isArray(audit));
+   assert.equal(audit.length,1);
+   assert.equal(audit[0].actor,ops.subject);
+   assert.equal(audit[0].note,task.note);
+   assert.deepEqual(await staff(sourcing,{action:"task.list"}),[]);
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

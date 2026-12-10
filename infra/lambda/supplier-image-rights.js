@@ -47,7 +47,11 @@ function storefrontImage(attributes, marketCode) {
  * (the photo was cleared). The admin must say where the photo came from, because the
  * storefront shows a supplier-feed photo only when imageRights names that exact link.
  */
-function adminImageRights(currentAttributes, nextImage, evidenceInput, now = new Date()) {
+function adminImageRights(currentAttributes, nextImage, evidenceInput, marketCode, now = new Date()) {
+  const previous = currentAttributes?.imageRights;
+  if (!marketCode || (previous?.marketCode && previous.marketCode !== marketCode)) {
+    throw Object.assign(new Error("Edit this supplier image in its catalogue market."), { statusCode: 409 });
+  }
   if (!nextImage) return null;
   const evidence = typeof evidenceInput === "string" ? evidenceInput.trim() : "";
   if (evidence.length < 10 || evidence.length > 1000 || evidence.includes("\u0000")) {
@@ -56,11 +60,10 @@ function adminImageRights(currentAttributes, nextImage, evidenceInput, now = new
       { statusCode: 400 }
     );
   }
-  const previous = currentAttributes?.imageRights;
   return {
     supplierId: previous?.supplierId ?? null,
     sourceUrl: nextImage,
-    marketCode: previous?.marketCode || "GB",
+    marketCode,
     scope: "storefront",
     evidence,
     reviewedAt: now.toISOString(),

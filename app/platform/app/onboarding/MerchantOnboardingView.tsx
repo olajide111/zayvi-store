@@ -33,7 +33,7 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
         <div className={styles.onboardingGrid}>
           <section className={styles.onboardingForm} aria-labelledby="merchant-sign-in-heading">
             <h2 id="merchant-sign-in-heading">Already have a store?</h2>
-            <p>Use the email and authenticator you set up for your merchant account.</p>
+            <p>Use your merchant email and password. Have your authenticator ready.</p>
             <MerchantAccountAction action={MERCHANT_SIGN_IN_START} label="Sign in to your merchant account"
               pendingLabel="Opening secure sign-in…" primary />
           </section>

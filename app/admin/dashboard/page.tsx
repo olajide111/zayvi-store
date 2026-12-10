@@ -433,7 +433,10 @@ export default function AdminDashboard() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
           <div>
             <h1 className="text-[clamp(1.75rem,4vw,2.75rem)] leading-tight font-semibold tracking-[-0.045em]">Store overview</h1>
-            <p className="mt-1 text-sm text-[#52635b]">Orders, stock and outstanding work.</p>
+            <p className="mt-1 text-sm text-[#52635b]">Orders, stock and outstanding work for this admin store.</p>
+            <Link href="/platform/app" prefetch={false} className={quietLink}>
+              Open merchant app <ArrowUpRight size={14} aria-hidden="true" />
+            </Link>
           </div>
           <Link href="/admin/operations-audit" prefetch={false} className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#dbe5dd] bg-white px-3 text-sm font-semibold text-[#215241] hover:bg-[#eaf2ec] sm:inline-flex">
             Operations audit <ArrowUpRight size={16} aria-hidden="true" />

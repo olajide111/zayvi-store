@@ -12,7 +12,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
-const { reviewSupplierImage, storefrontImage, adminImageRights } = require("./supplier-image-rights");
+const { adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
@@ -507,6 +507,7 @@ async function updateProduct(productId, input) {
             tcp.id AS tenant_product_id,
             tcp.status AS tenant_status,
             tpm.id AS market_id,
+            tpm.market_code,
             tpm.customer_price,
             tpm.publication_status
           FROM tenant_catalogue_products tcp
@@ -519,6 +520,7 @@ async function updateProduct(productId, input) {
           WHERE tcp.tenant_id = $1
             AND cp.id = $2
           LIMIT 1
+          FOR UPDATE OF cp
         `,
         [tenantId, productId]
       );
@@ -589,12 +591,15 @@ async function updateProduct(productId, input) {
         longDesc
       };
 
-      if (currentAttributes.discoverySource === "supplier_feed" && image !== (currentAttributes.image || "")) {
-        const rights = adminImageRights(currentAttributes, image, input?.imageEvidence);
+      const hasImageEvidence = typeof input?.imageEvidence === "string" && input.imageEvidence.trim() !== "";
+      if (currentAttributes.discoverySource === "supplier_feed" && (
+        image !== (currentAttributes.image || "") ||
+        (hasImageEvidence && storefrontImage(currentAttributes, row.market_code) !== image)
+      )) {
+        const rights = adminImageRights(currentAttributes, image, input?.imageEvidence, row.market_code);
         if (rights === null) delete nextAttributes.imageRights;
         else nextAttributes.imageRights = rights;
       }
-
 
       if (input?.emoji !== undefined) {
         nextAttributes.emoji = String(input.emoji || "").trim();
@@ -672,6 +677,7 @@ async function updateProduct(productId, input) {
             tcp.status AS tenant_status,
             tpm.customer_price,
             tpm.currency_code,
+            tpm.market_code,
             tpm.publication_status,
             tpm.availability_status,
             tcp.updated_at
@@ -9646,6 +9652,7 @@ async function saveKredalConnection(input) {
 async function createKredalPaymentAttempt(input) {
   const orderId = String(input?.orderId || "").trim();
   const idempotencyKey = String(input?.idempotencyKey || "").trim();
+  const previousAttemptId = input?.previousAttemptId ?? null;
   const providerReference = String(input?.providerReference || "").trim();
   const providerPayload =
     input?.providerPayload &&
@@ -9685,7 +9692,8 @@ async function createKredalPaymentAttempt(input) {
             currency_code,
             total,
             order_status,
-            payment_status
+            payment_status,
+            source
           FROM commerce_orders
           WHERE tenant_id = $1
             AND id = $2
@@ -9707,11 +9715,33 @@ async function createKredalPaymentAttempt(input) {
         row.market_code !== "NG" ||
         row.currency_code !== "NGN" ||
         !["draft", "pending_payment"].includes(row.order_status) ||
-        !["unpaid", "pending"].includes(row.payment_status)
+        !["unpaid", "pending", "failed"].includes(row.payment_status)
       ) {
         const error = new Error(
           "Kredal test payments require an unpaid Nigeria NGN order."
         );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const existing = await tx.query(
+        `SELECT id, idempotency_key, status, provider_reference, provider_payload
+         FROM commerce_payment_attempts WHERE tenant_id = $1 AND order_id = $2 AND provider = 'kredal'
+         ORDER BY created_at DESC, id DESC LIMIT 1`,
+        [tenantId, orderId]
+      );
+      const latest = existing.rows[0];
+      if (latest?.idempotency_key === idempotencyKey && latest.provider_reference === providerReference) {
+        return { id: latest.id, orderId, orderNumber: row.order_number, idempotencyKey, providerReference,
+          status: latest.status, amount: Number(row.total), currency: row.currency_code };
+      }
+      if (latest ? (
+        !previousAttemptId || row.source !== "preview" || row.payment_status !== "failed" ||
+        latest.id !== previousAttemptId || latest.status !== "failed" ||
+        latest.provider_payload?.payment_state !== "expired" || latest.provider_reference === providerReference ||
+        providerPayload.previous_attempt_id !== latest.provider_reference
+      ) : (previousAttemptId !== null || row.payment_status !== "unpaid" || row.order_status !== "draft")) {
+        const error = new Error("Kredal checkout requires a new unpaid order or its latest verified expired attempt.");
         error.statusCode = 409;
         throw error;
       }
@@ -9734,7 +9764,11 @@ async function createKredalPaymentAttempt(input) {
 
       if (
         connection.rowCount === 0 ||
-        connection.rows[0].status !== "active"
+        connection.rows[0].status !== "active" ||
+        (providerPayload.zayvi_kredal_connection !== undefined &&
+          providerPayload.zayvi_kredal_connection !== connection.rows[0].external_connection_id) ||
+        (latest && (latest.provider_payload?.zayvi_kredal_connection ?? latest.provider_payload?.connection_id) !==
+          connection.rows[0].external_connection_id)
       ) {
         const error = new Error(
           "The Zayvi store does not have an active Kredal connection."
@@ -9760,9 +9794,7 @@ async function createKredalPaymentAttempt(input) {
             $1, $2, 'kredal', $3, $4, 'pending', $5, 'NGN', $6::jsonb
           )
           ON CONFLICT (tenant_id, provider, idempotency_key)
-          DO UPDATE SET
-            provider_payload = EXCLUDED.provider_payload,
-            updated_at = now()
+          DO NOTHING
           RETURNING
             id,
             order_id,
@@ -9783,6 +9815,12 @@ async function createKredalPaymentAttempt(input) {
           JSON.stringify(providerPayload)
         ]
       );
+
+      if (!attempt.rows[0]) {
+        const error = new Error("A Kredal payment already uses this attempt key.");
+        error.statusCode = 409;
+        throw error;
+      }
 
       await tx.query(
         `
@@ -9839,6 +9877,7 @@ async function getKredalPaymentAttempt(orderId) {
         `
           SELECT
             pa.id,
+            count(*) OVER () AS attempt_count,
             pa.order_id,
             pa.idempotency_key,
             pa.provider_reference,
@@ -9863,7 +9902,7 @@ async function getKredalPaymentAttempt(orderId) {
           WHERE pa.tenant_id = $1
             AND pa.order_id = $2
             AND pa.provider = 'kredal'
-          ORDER BY pa.created_at DESC
+          ORDER BY pa.created_at DESC, pa.id DESC
           LIMIT 1
         `,
         [tenantId, normalizedOrderId]
@@ -9877,6 +9916,7 @@ async function getKredalPaymentAttempt(orderId) {
 
       return {
         id: row.id,
+        attemptCount: Number(row.attempt_count),
         orderId: row.order_id,
         orderNumber: row.order_number,
         idempotencyKey: row.idempotency_key,
@@ -9946,6 +9986,8 @@ async function applyVerifiedKredalPayment(input) {
         `
           SELECT
             pa.id,
+            pa.provider_reference,
+            count(*) OVER () AS attempt_count,
             pa.status AS attempt_status,
             o.payment_status,
             o.order_status
@@ -9956,7 +9998,7 @@ async function applyVerifiedKredalPayment(input) {
           WHERE pa.tenant_id = $1
             AND pa.order_id = $2
             AND pa.provider = 'kredal'
-          ORDER BY pa.created_at DESC
+          ORDER BY pa.created_at DESC, pa.id DESC
           LIMIT 1
         `,
         [tenantId, orderId]
@@ -9969,6 +10011,9 @@ async function applyVerifiedKredalPayment(input) {
       }
 
       const state = current.rows[0];
+      if (Number(state.attempt_count) > 1 && providerPayload.id !== state.provider_reference) {
+        return { ignored: true, reason: "The verified payment does not match the latest attempt." };
+      }
       if (isKredalRefundRegression(state.payment_status, state.attempt_status, mapped.orderPaymentStatus)) {
         return {
           ignored: true,
@@ -9981,7 +10026,7 @@ async function applyVerifiedKredalPayment(input) {
           UPDATE commerce_payment_attempts
           SET
             status = $1,
-            provider_payload = $2::jsonb,
+            provider_payload = COALESCE(provider_payload, '{}'::jsonb) || $2::jsonb,
             updated_at = now()
           WHERE tenant_id = $3
             AND id = $4
@@ -10071,6 +10116,7 @@ async function storeKredalEvent(input) {
     "payment.refunded",
     "payment.cancelled",
     "payment.failed",
+    "payment.expired",
     "payment.arrival_chosen",
     "transfer.received",
     "connection.approved",
@@ -10223,13 +10269,13 @@ async function storeKredalEvent(input) {
             AND id <> $2
             AND provider_sequence IS NOT NULL
             AND (
-              ($3::text IS NOT NULL AND provider_reference = $3)
+              ($3::text IS NOT NULL AND provider_reference = $3 AND provider_connection_id = $4 AND provider_object_id = $5)
               OR
               ($3::text IS NULL AND $4::text IS NOT NULL AND provider_reference IS NULL AND provider_connection_id = $4)
             )
             AND processing_status IN ('verified','applied','ignored')
         `,
-        [tenantId, eventRowId, providerReference, providerConnectionId]
+        [tenantId, eventRowId, providerReference, providerConnectionId, providerObjectId]
       );
 
       const lastSequence =
@@ -10423,6 +10469,11 @@ async function storeKredalEvent(input) {
         `
           SELECT
             pa.id AS payment_attempt_id,
+            pa.id = (
+              SELECT latest.id FROM commerce_payment_attempts latest
+              WHERE latest.tenant_id = pa.tenant_id AND latest.order_id = pa.order_id AND latest.provider = 'kredal'
+              ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+            ) AS is_latest_attempt,
             pa.status AS attempt_status,
             pa.amount,
             pa.currency_code,
@@ -10445,10 +10496,19 @@ async function storeKredalEvent(input) {
            AND c.platform = 'kredal'
           WHERE o.tenant_id = $1
             AND o.order_number = $2
-          ORDER BY pa.created_at DESC
+            AND (
+              pa.provider_reference = $3
+              OR ((pa.provider_reference IS NULL OR pa.provider_reference = o.order_number)
+                AND NOT EXISTS (
+                  SELECT 1 FROM commerce_payment_attempts other
+                  WHERE other.tenant_id = pa.tenant_id AND other.order_id = pa.order_id
+                    AND other.provider = 'kredal' AND other.id <> pa.id
+                ))
+            )
+          ORDER BY (pa.provider_reference = $3) DESC NULLS LAST, pa.created_at DESC
           LIMIT 1
         `,
-        [tenantId, providerReference]
+        [tenantId, providerReference, providerObjectId]
       );
 
       if (payment.rowCount === 0) {
@@ -10524,6 +10584,19 @@ async function storeKredalEvent(input) {
         };
       }
 
+      if (!row.is_latest_attempt) {
+        const financial = ["paid", "partially_refunded", "refunded"].includes(mapped.orderPaymentStatus);
+        await tx.query(
+          `UPDATE commerce_payment_events SET payment_attempt_id = $1, connection_id = $2,
+             processing_status = $3, processing_note = $4, processed_at = now()
+           WHERE tenant_id = $5 AND id = $6`,
+          [row.payment_attempt_id, row.connection_row_id, financial ? "failed" : "ignored",
+            financial ? "Payment update on an earlier Kredal attempt requires reconciliation." : "Ignored update on an earlier Kredal attempt.",
+            tenantId, eventRowId]
+        );
+        return { eventId: externalEventId, eventType, sequence, applied: false, ignored: !financial, reason: "earlier_attempt" };
+      }
+
       if (isKredalRefundRegression(row.payment_status, row.attempt_status, mapped.orderPaymentStatus)) {
         await tx.query(
           `
@@ -10563,7 +10636,7 @@ async function storeKredalEvent(input) {
           SET
             provider_reference = $1,
             status = $2,
-            provider_payload = $3::jsonb,
+            provider_payload = COALESCE(provider_payload, '{}'::jsonb) || $3::jsonb,
             updated_at = now()
           WHERE tenant_id = $4
             AND id = $5
@@ -10648,6 +10721,24 @@ async function storeKredalEvent(input) {
         orderStatus: nextOrderStatus,
         storedAt: eventRow.received_at
       };
+    });
+  } finally {
+    client.release();
+  }
+}
+
+async function getKredalConnectionCursor(connectionId) {
+  const client = await getPool().connect();
+  try {
+    return await withTenant(client, async (tx, tenantId) => {
+      const result = await tx.query(
+        `SELECT max(provider_sequence) AS sequence FROM commerce_payment_events
+         WHERE tenant_id = $1 AND platform = 'kredal' AND provider_connection_id = $2
+           AND (processing_status <> 'failed'
+             OR processing_note IS DISTINCT FROM 'Awaiting a matching Zayvi Preview payment attempt.')`,
+        [tenantId, connectionId]
+      );
+      return Number(result.rows[0]?.sequence ?? 0);
     });
   } finally {
     client.release();
@@ -12092,6 +12183,13 @@ exports.handler = async (event, context) => {
 
   if (method === "GET" && routePath.endsWith("/payment-events/kredal")) {
     try {
+      const connectionId = event?.queryStringParameters?.connectionId;
+      if (connectionId !== undefined) {
+        if (typeof connectionId !== "string" || !/^kc_[A-Za-z0-9._:-]{1,180}$/.test(connectionId)) {
+          return response(400, { error: "invalid_kredal_connection" });
+        }
+        return response(200, { connectionId, lastSequence: await getKredalConnectionCursor(connectionId) });
+      }
       const events = await listKredalEvents();
       return response(200, {
         source: "postgresql",

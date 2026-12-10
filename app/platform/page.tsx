@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 };
 
 const features = [
-  { icon: PanelsTopLeft, title: "Design your storefront", detail: "Explore layouts and preview how your catalogue looks on desktop and mobile." },
-  { icon: Package, title: "Run the day-to-day", detail: "Review orders, fulfilment, stock and returns from your merchant dashboard." },
-  { icon: BarChart3, title: "See how each market sells", detail: "Review order volume and sales trends, with GBP and NGN reported separately." },
+  { icon: PanelsTopLeft, title: "Test changes before buyers see them", detail: "Edit your shop pages and test a checkout in a private storefront preview." },
+  { icon: Package, title: "Know what needs your attention", detail: "See which recent orders are ready to dispatch and which have open returns in your seller workspace." },
+  { icon: BarChart3, title: "Sell in two markets from one workspace", detail: "Manage products and delivery by country. Review UK orders in GBP and Nigeria orders in NGN." },
 ];
 
 export default function PlatformHome() {
@@ -24,8 +24,8 @@ export default function PlatformHome() {
           <h1 id="platform-title">Open your shop.<br />Run it in one place<span>.</span></h1>
           <p className={styles.lead}>Set up your online storefront, manage orders and stock, and see how each market sells.</p>
           <div className={styles.actions}>
-            <Link className={styles.primary} href="/platform/app">Start your store <ArrowRight size={17} aria-hidden /></Link>
-            <Link className={styles.textLink} href="/">Explore the storefront <ArrowRight size={16} aria-hidden /></Link>
+            <Link className={styles.primary} href="/platform/app">Open merchant app <ArrowRight size={17} aria-hidden /></Link>
+            <Link className={styles.textLink} href="#how-it-works">See how setup works <ArrowRight size={16} aria-hidden /></Link>
           </div>
         </div>
         <figure className={styles.heroArt}>
@@ -62,11 +62,11 @@ export default function PlatformHome() {
       <section id="how-it-works" className={styles.section}>
         <h2>How the pilot works</h2>
         <ol className={styles.steps}>
-          <li><h3>Tell us about your business</h3><p>Share your catalogue, market and how you fulfil orders.</p></li>
+          <li><h3>Open your merchant workspace</h3><p>Sign in as a returning merchant, create a Preview account when available or request pilot access.</p></li>
           <li><h3>Set up your shop</h3><p>Add products, configure delivery and preview a theme.</p></li>
-          <li><h3>Test your selling workflow</h3><p>Review a test order, its fulfilment and the sales report before launch.</p></li>
+          <li><h3>Test a checkout</h3><p>Check the order total and payment status with Square Sandbox for GBP or Kredal Pay test mode for NGN.</p></li>
         </ol>
-        <Link className={styles.textLink} href="/platform/app#store-setup">See the store setup steps <ArrowRight size={17} aria-hidden /></Link>
+        <div className={styles.actions}><Link className={styles.primary} href="/platform/app">Continue to merchant app <ArrowRight size={17} aria-hidden /></Link></div>
       </section>
       <section id="help" className={styles.faq}>
         <h2>Pilot questions</h2>

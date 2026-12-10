@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection } from "@/lib/kredal-pay";
+import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
+import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
@@ -26,16 +27,16 @@ export async function updateTestConnection(_state: { error?: string }, form: For
   }
 
   const intent = form.get("intent");
-  if (intent !== "connect" && intent !== "refresh") return { error: "Choose a connection action." };
+  if (intent !== "connect" && intent !== "refresh" && intent !== "disconnect") return { error: "Choose a connection action." };
   try {
     const current = await session.runtime.kredal.read(session.token);
     if (!current.ready) return { error: "Save delivery settings for Nigeria before connecting Kredal Pay." };
 
+    const store = await session.runtime.readStore(session.token);
     if (intent === "connect") {
-      if (!current.connection) {
-        const store = await session.runtime.readStore(session.token);
+      if (!current.connection || current.connection.status === "revoked") {
         const provider = await createKredalStoreConnection({
-          sellerRef: store.id, sellerName: store.name, idempotencyKey: "zayvi-test-connection-" + store.id,
+          sellerRef: store.id, sellerName: store.name, idempotencyKey: "zayvi-test-connection-" + (current.connection?.id ?? store.id),
         });
         // New stores must complete approval before using the connection.
         const connection = parseMerchantKredalConnection({
@@ -49,10 +50,20 @@ export async function updateTestConnection(_state: { error?: string }, form: For
     } else {
       if (!current.connection) return { error: "Start a test connection before checking its status." };
       const provider = await getKredalStoreConnection(current.connection.id);
-      if (provider.id !== current.connection.id) throw new Error("Kredal returned a different connection.");
+      const binding = kredalSellerBinding(provider, current.connection.id, store);
+      if (intent === "disconnect") {
+        if (binding === "different_payee") await disconnectKredalStore(current.connection.id);
+        else if (binding !== "different_store" && binding !== "revoked") return { error: "This connection is unavailable for replacement." };
+        await session.runtime.kredal.save(session.token, { id: current.connection.id, status: "revoked", approvalUrl: null });
+        refreshPaymentPages();
+        return {};
+      }
+      if (binding !== "active" && binding !== "pending" && binding !== "revoked") {
+        return { error: "Kredal could not confirm the payee for this store. Check which business approved the connection." };
+      }
       const connection = parseMerchantKredalConnection({
-        id: provider.id, status: provider.status,
-        approvalUrl: provider.status === "pending" ? current.connection.approvalUrl : null,
+        id: provider.id, status: binding,
+        approvalUrl: binding === "pending" ? current.connection.approvalUrl : null,
       });
       if (!connection) throw new Error("Kredal returned an invalid status.");
       if (connection.status !== current.connection.status) await session.runtime.kredal.save(session.token, connection);
@@ -88,12 +99,21 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
 
   let checkoutUrl: string | undefined;
   try {
+    const [store, setup] = await Promise.all([
+      session.runtime.readStore(session.token), session.runtime.kredal.read(session.token),
+    ]);
+    const connection = setup.connection;
+    if (!setup.ready || connection?.status !== "active" ||
+      kredalSellerBinding(await getKredalStoreConnection(connection.id), connection.id, store) !== "active") {
+      return { error: "Confirm the Kredal payee in Payments before running this checkout." };
+    }
     const checkout = session.runtime.checkout;
     if (intent !== "verify") {
       const { order } = intent === "restart" && typeof previousReference === "string"
         ? await checkout.restart(session.token, previousReference, productId)
         : await checkout.start(session.token, productId);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
+      if (order.connectionId !== connection.id) return { error: "Reopen Payments to refresh your test checkout." };
       let current = order.payment;
       if (!current) {
         const callback = new URL(checkoutPath, merchantPreviewOrigin);
@@ -109,6 +129,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
           callbackUrl: callback.href,
           metadata: { mode: "test", zayvi_merchant_test_reference: order.reference },
           expiresInHours: 2,
+          preferredMethod: "card",
         });
         const payment = acceptKredalTestPayment(order, provider, true);
         if (!payment) throw new Error("Kredal did not return a valid checkout.");
@@ -122,7 +143,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
       checkoutUrl = current.checkoutUrl;
     } else {
       const { order } = await checkout.read(session.token);
-      if (!order?.payment || order.reference !== previousReference) return { error: "Reload the current test order before verifying payment." };
+      if (!order?.payment || order.connectionId !== connection.id || order.reference !== previousReference) return { error: "Reload the current test order before verifying payment." };
       const provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
       const verified = acceptKredalTestPayment(order, provider);
       if (!verified) throw new Error("Kredal payment verification did not match the test order.");

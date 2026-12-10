@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import MerchantOnboardingPage from "../app/platform/app/onboarding/page";
 import FirstProductDraft from "../app/platform/app/workspace/FirstProductDraft";
 import MerchantOnboardingView from "../app/platform/app/onboarding/MerchantOnboardingView";
+import StoreOperations from "../app/platform/app/workspace/StoreOperations";
+import type { MerchantOrderSummary } from "../lib/merchant-orders";
 
 test("signup recovery shows a generic message and preserves the store brief form", async () => {
   const page = await MerchantOnboardingPage({
@@ -66,4 +68,22 @@ test("a saved first product shows an explicit unpublished confirmation and a pri
   assert.match(markup, /£12\.90/);
   assert.match(markup, /Preview product in Default Store/);
   assert.doesNotMatch(markup, /Save product draft/);
+});
+
+test("seller operations excludes preview orders and reports missing shipment data", () => {
+  const customerOrder: MerchantOrderSummary = {
+    orderNumber: "ORDER-1", market: "NG", currency: "NGN", total: "100",
+    orderStatus: "confirmed", paymentStatus: "paid", fulfilmentStatus: "processing",
+    createdAt: "2026-12-05T00:00:00Z", preview: false, openReturns: 1, returns: [],
+    shipments: [{ productName: "Travel pouch", quantity: 1, status: "pending", nextAction: "dispatch",
+      carrier: null, trackingNumber: null, dispatchedAt: null, deliveredAt: null }],
+  };
+  const previewOrder = { ...customerOrder, preview: true, openReturns: 9 };
+  const markup = renderToStaticMarkup(<StoreOperations orders={[customerOrder, previewOrder]} />);
+  assert.match(markup, /1 ready to dispatch · 1 open return/);
+  assert.match(markup, /href="\/platform\/app\/workspace\/payments#test-checkout"/);
+  assert.match(renderToStaticMarkup(<StoreOperations orders={[{ ...customerOrder, shipments: null }]} />),
+    /Dispatch count unavailable · 1 open return/);
+  assert.match(renderToStaticMarkup(<StoreOperations orders={[previewOrder]} />), /No customer orders/);
+  assert.match(renderToStaticMarkup(<StoreOperations orders={null} />), /Order activity is temporarily unavailable/);
 });

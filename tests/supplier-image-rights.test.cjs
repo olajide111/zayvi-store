@@ -9,12 +9,12 @@ const supplierProduct = {
 };
 const own = "https://d1.cloudfront.net/products/x.png";
 
-test("today a new photo on a supplier product is hidden (the bug)", () => {
+test("a replacement stays hidden until the exact image is approved", () => {
   assert.equal(storefrontImage({ ...supplierProduct, image: own }, "GB"), "");
 });
 
 test("with an evidence note the new photo is recorded and shown", () => {
-  const rights = adminImageRights(supplierProduct, own, "Own photo taken 5 Dec 2026");
+  const rights = adminImageRights(supplierProduct, own, "Own photo taken 5 Dec 2026", "GB");
   assert.equal(rights.sourceUrl, own);
   assert.equal(rights.supplierId, "s1");
   assert.equal(rights.setBy, "admin");
@@ -22,17 +22,23 @@ test("with an evidence note the new photo is recorded and shown", () => {
 });
 
 test("a missing or short note is refused", () => {
-  assert.throws(() => adminImageRights(supplierProduct, own, ""), /where this photo came from/);
-  assert.throws(() => adminImageRights(supplierProduct, own, "photo"), (e) => e.statusCode === 400);
-  assert.throws(() => adminImageRights(supplierProduct, own, "x".repeat(1001)), (e) => e.statusCode === 400);
+  assert.throws(() => adminImageRights(supplierProduct, own, "", "GB"), /where this photo came from/);
+  assert.throws(() => adminImageRights(supplierProduct, own, "photo", "GB"), (e) => e.statusCode === 400);
+  assert.throws(() => adminImageRights(supplierProduct, own, "x".repeat(1001), "GB"), (e) => e.statusCode === 400);
 });
 
 test("clearing the photo removes the old record", () => {
-  assert.equal(adminImageRights(supplierProduct, "", undefined), null);
+  assert.equal(adminImageRights(supplierProduct, "", undefined, "GB"), null);
 });
 
-test("a product with no earlier record still gets a GB record", () => {
-  const rights = adminImageRights({ discoverySource: "supplier_feed", image: "" }, own, "Own photo, taken by Ola");
-  assert.equal(rights.marketCode, "GB");
+test("a product with no earlier record uses its actual market", () => {
+  const rights = adminImageRights({ discoverySource: "supplier_feed", image: "" }, own, "Own photo, taken by Ola", "NG");
+  assert.equal(rights.marketCode, "NG");
   assert.equal(rights.supplierId, null);
+});
+
+test("updating or clearing an image cannot replace another market's authorisation", () => {
+  assert.throws(() => adminImageRights(supplierProduct, own, "Photographed in house", "NG"), (error) => error.statusCode === 409);
+  assert.throws(() => adminImageRights(supplierProduct, "", undefined, "NG"), (error) => error.statusCode === 409);
+  assert.throws(() => adminImageRights(supplierProduct, own, "Photographed in house", null), (error) => error.statusCode === 409);
 });

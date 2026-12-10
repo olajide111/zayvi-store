@@ -1,10 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
+import { ADMIN_STAFF_COOKIE, readAdminStaffSession } from "./admin-staff";
 
 export const ADMIN_COOKIE = "zayvi_admin_session";
 export const ADMIN_SESSION_MAX_AGE = 12 * 60 * 60;
 
 function sign(timestamp: string) {
+  if (!legacyAdminSignInEnabled()) return null;
   const secret = process.env.ZAYVI_UPLOAD_SECRET;
   const password = process.env.ZAYVI_ADMIN_PASSWORD;
   if (!secret || !password) return null;
@@ -24,8 +26,18 @@ export function createAdminSession() {
 }
 
 export function hasAdminSession(request: NextRequest) {
-  const sessions = request.cookies.getAll(ADMIN_COOKIE);
+  return canUseCommerceAdmin(request.cookies);
+}
+
+export function canUseCommerceAdmin(cookies: { getAll(name: string): { value: string }[] }) {
+  const staffCookie = cookies.getAll(ADMIN_STAFF_COOKIE);
+  if (staffCookie.length) return readAdminStaffSession(cookies)?.role === "owner";
+  const sessions = cookies.getAll(ADMIN_COOKIE);
   return sessions.length === 1 && isAdminSessionCookieValid(sessions[0].value);
+}
+
+export function legacyAdminSignInEnabled() {
+  return process.env.ZAYVI_ADMIN_LEGACY_DISABLED !== "true";
 }
 
 export function isAdminSessionCookieValid(value: string | undefined) {

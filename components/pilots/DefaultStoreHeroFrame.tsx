@@ -10,7 +10,8 @@ export default function DefaultStoreHeroFrame({ headingId, intro, actions, colle
   return (
     <section className={`${styles.hero} ${styles.homeHero}`} aria-labelledby={headingId}>
       <div className={styles.heroCopy}>
-        <h1 id={headingId}>Every kind<br />of <em>you.</em></h1>
+        <p className={styles.eyebrow}>The Zayvi Edit</p>
+        <h1 id={headingId}>Made for<br /><em>every day.</em></h1>
         <p>{intro}</p>
         <div>{actions}</div>
       </div>

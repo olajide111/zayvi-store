@@ -390,6 +390,7 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
   const isUnpaidOrder = hasOrder && (
     !selectedOrder || ["unpaid", "pending"].includes(selectedOrder.paymentStatus)
   );
+  const canStartCheckout = isUnpaidOrder || selectedOrder?.paymentStatus === "failed";
   const isRefundableOrder = hasOrder && (
     !selectedOrder || ["paid", "partially_refunded"].includes(selectedOrder.paymentStatus)
   );
@@ -582,11 +583,11 @@ function PaymentsWorkspace({ returnedOrder,initialOrder }: { returnedOrder: stri
           <div className="mt-5 grid gap-3 border-t border-[#dfe6e1] pt-5 sm:grid-cols-2 xl:grid-cols-4">
             <button
               type="button"
-              disabled={Boolean(working) || connectionStatus !== "active" || !isUnpaidOrder}
+              disabled={Boolean(working) || connectionStatus !== "active" || !canStartCheckout}
               onClick={() => void paymentAction("POST", "create")}
               className="rounded-xl bg-[#17251e] px-4 py-3 text-xs font-semibold text-white disabled:opacity-40"
             >
-              {working === "create" ? "Creating..." : "Create test checkout"}
+              {working === "create" ? "Creating..." : selectedOrder?.paymentStatus === "failed" ? "Retry expired checkout" : "Create test checkout"}
             </button>
             <button
               type="button"
