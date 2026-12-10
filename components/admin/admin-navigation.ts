@@ -1,7 +1,7 @@
 import type {LucideIcon} from "lucide-react";
 import {
   Activity, Archive, BarChart3, Boxes, ClipboardList, CreditCard, FileText, Globe2,
-  House, ImagePlus, Inbox, Layers3, Link2, Package, Palette, RotateCcw, ScanSearch, Settings,
+  House, ImagePlus, Inbox, Layers3, Link2, Package, Palette, RotateCcw, ScanSearch, Settings, Store,
   ShieldCheck, Truck, Users, Warehouse, Calculator, TrendingUp,
 } from "lucide-react";
 
@@ -54,6 +54,7 @@ export const adminGroups = [
   {
     label: "Stores",
     items: [
+      { title: "Store pilots", href: "/admin/pilots", icon: Store },
       { title: "Store Templates", href: "/admin/pilots/default", icon: Layers3 },
       { title: "My Store — Hammy", href: "/admin/pilots/hammy", icon: House },
     ],
@@ -86,6 +87,7 @@ export const adminDestinations=[
 ];
 
 const adminKeywords:Record<string,string>={
+ '/admin/pilots':'pilot management ola launch catalogue seller merchant preview',
  '/admin/pilots/default':'default store starter baseline template templates version reference',
  '/admin/pilots/hammy':'hammy my store custom fashion workspace launch departments',
  '/admin/settings/social-links':'facebook instagram tiktok youtube social profiles footer',
