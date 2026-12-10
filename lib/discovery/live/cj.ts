@@ -101,7 +101,7 @@ function numbersIn(value: unknown): number[] {
 }
 
 /** The higher end of a range, so a cost is never understated. */
-function highest(value: unknown): number | null {
+export function highest(value: unknown): number | null {
   const all = numbersIn(value);
   return all.length ? Math.max(...all) : null;
 }
