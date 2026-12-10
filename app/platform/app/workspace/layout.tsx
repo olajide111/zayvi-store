@@ -8,6 +8,7 @@ const sections = [
   ["/catalogue", "Catalogue"],
   ["/sourcing", "Sourcing"],
   ["/content", "Storefront"],
+  ["/themes", "Themes"],
   ["/orders", "Orders"],
   ["/delivery", "Delivery"],
   ["/payments", "Payments"],

@@ -17,7 +17,7 @@ const themeDescriptions: Record<string, string> = {
   soho: "Rounded product cards with violet accents.",
 };
 
-export default function ContentEditor({ content }: { content: MerchantPreviewContent }) {
+export default function ContentEditor({ content, selectedThemeId }: { content: MerchantPreviewContent; selectedThemeId?: string }) {
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
   const [headline, setHeadline] = useState(content.draft?.headline ?? "");
   const [intro, setIntro] = useState(content.draft?.intro ?? "");
@@ -26,7 +26,10 @@ export default function ContentEditor({ content }: { content: MerchantPreviewCon
   const [deliveryAndReturns, setDeliveryAndReturns] = useState(content.draft?.deliveryAndReturns ?? "");
   const [customMenu, setCustomMenu] = useState(content.draft?.menu !== undefined);
   const [menu, setMenu] = useState(() => [...(content.draft?.menu ?? defaultMerchantMenu), "", "", "", ""].slice(0, 4));
-  const [design, setDesign] = useState(content.draft?.design ?? content.published?.design ?? defaultMerchantStorefrontDesign);
+  const [design, setDesign] = useState(() => {
+    const saved = content.draft?.design ?? content.published?.design ?? defaultMerchantStorefrontDesign;
+    return selectedThemeId ? { ...saved, themeId: selectedThemeId } : saved;
+  });
   const selectedTheme = merchantStorefrontThemes.find(theme => theme.id === design.themeId);
   const publishedTheme = resolveMerchantStorefrontDesign(state.content.published?.design)?.theme.name;
   const preview = "/platform/app/workspace/preview";
