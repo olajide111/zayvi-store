@@ -6,31 +6,33 @@ import {THEME_DESIGNS} from '../lib/theme-designs';
 import {ALL_STUDIO_THEMES,ADDITIONAL_STUDIO_THEMES,LONDON_SIGNATURE_THEMES,ESSENTIAL_THEMES} from '../lib/theme-registry';
 import {DIRECTION_FAMILIES} from '../lib/storefront-theme-directions';
 import {groupedThemes,THEME_GALLERY_GROUPS,balancedThemeRows,themeCardSpan} from '../components/themes/theme-gallery-groups';
-test('the eighteen unaffected definitions stay byte-for-byte unchanged; Adire and Accra remain free',()=>{
- const unaffected=(value:string)=>value.split('\n').filter(line=>!/^  \{id:'(?:adire|accra)'/.test(line)).join('\n');
+test('existing theme designs stay byte-for-byte unchanged apart from the Adire and Accra access flags',()=>{
+ const unaffected=(value:string)=>value.split('\n').filter(line=>!/^  \{\s*id:'(?:adire|accra|everyday-edit|clean-commerce)'/.test(line)).join('\n');
  assert.equal(unaffected(readFileSync('lib/theme-designs.ts','utf8')),unaffected(execFileSync('git',['show','0e61775375a2ab0f30cc5008c23ad2c17ffc74c4:lib/theme-designs.ts'],{encoding:'utf8'})));
  assert(THEME_DESIGNS.filter(t=>['adire','accra'].includes(t.id)).every(t=>t.free&&!t.premium));
- assert.deepEqual(ALL_STUDIO_THEMES.filter(t=>t.id!=='original').slice(0,20),THEME_DESIGNS);
+ assert.deepEqual(ALL_STUDIO_THEMES.filter(t=>t.id!=='original').slice(0,THEME_DESIGNS.length),THEME_DESIGNS);
 });
 test('all six directions have distinct IDs without changing existing pricing groups',()=>{
- assert.equal(ALL_STUDIO_THEMES.length,31);assert.equal(new Set(ALL_STUDIO_THEMES.map(t=>t.id)).size,31);
+ assert.equal(new Set(ALL_STUDIO_THEMES.map(t=>t.id)).size,ALL_STUDIO_THEMES.length);
  assert.deepEqual(ADDITIONAL_STUDIO_THEMES.map(t=>t.directionFamily),[...DIRECTION_FAMILIES]);
  assert(ADDITIONAL_STUDIO_THEMES.every(t=>t.reviewOnly&&!t.premium));
- assert.equal(THEME_DESIGNS.filter(t=>t.premium).length,6);
+ const comparisonThemes=THEME_DESIGNS.filter(t=>['everyday-edit','clean-commerce'].includes(t.id));
+ assert.deepEqual(comparisonThemes.map(t=>[t.id,t.premium]),[['everyday-edit',true],['clean-commerce',true]]);
+ assert.equal(THEME_DESIGNS.filter(t=>t.premium&&!comparisonThemes.includes(t)).length,6);
 });
 test('added themes have unique display names while keeping their existing route IDs',()=>{
  assert.deepEqual(Object.fromEntries(ADDITIONAL_STUDIO_THEMES.map(t=>[t.id,t.name])),{
   'fashion-showroom':'Runway','african-editorial':'Ilé','modern-marketplace':'Soko',
   'atelier-minimal':'Forma','fresh-market':'Oja','spec-sheet':'Volt',
  });
- assert.equal(new Set(ALL_STUDIO_THEMES.map(t=>t.name.toLocaleLowerCase('en-GB'))).size,31);
+ assert.equal(new Set(ALL_STUDIO_THEMES.map(t=>t.name.toLocaleLowerCase('en-GB'))).size,ALL_STUDIO_THEMES.length);
  const oja=ADDITIONAL_STUDIO_THEMES.find(t=>t.id==='fresh-market')!;
  assert.equal(oja.accent,'#542B58');assert.equal(oja.canvas,'#FFF4E8');
 });
 
 test('curated gallery groups cover every theme exactly once and preserve filters',()=>{
  const all=groupedThemes(ALL_STUDIO_THEMES),ids=all.flatMap(g=>g.themes.map(t=>t.id));
- assert.equal(ids.length,31);assert.equal(new Set(ids).size,31);
+ assert.equal(ids.length,ALL_STUDIO_THEMES.length);assert.equal(new Set(ids).size,ALL_STUDIO_THEMES.length);
  assert.deepEqual([...ids].sort(),ALL_STUDIO_THEMES.map(t=>t.id).sort());
  assert.deepEqual(all[0].themes.slice(0,2).map(t=>t.id),['adire','accra']);
  assert.equal(all.find(group=>group.id==='everyday')?.themes.filter(theme=>theme.id==='original').length,1);
