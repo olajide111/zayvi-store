@@ -9,6 +9,7 @@ import { PAYMENT_PROVIDER_TEMPLATES } from "@/lib/cost/payment-fees";
 import {
   calculateProfit, PROFIT_PROVIDER_KEYS, rateSourceNote, templateRateFor, type ProfitInput,
 } from "@/lib/cost/profit-calculator";
+import { suggestPrice } from "@/lib/cost/price-suggestion";
 import { COST_INPUT_TEMPLATE } from "@/lib/cost/template";
 
 export const PRICE_NEEDED = "Price needed (Team One / owner)";
@@ -39,6 +40,12 @@ export default function CostProfitView({ initial = EMPTY_PROFIT_INPUT }: { initi
   const [input, setInput] = useState<ProfitInput>(initial);
   const set = (patch: Partial<ProfitInput>) => setInput((current) => ({ ...current, ...patch }));
   const result = calculateProfit(input);
+  const [targetMargin, setTargetMargin] = useState("30");
+  const [tiktokPosted, setTiktokPosted] = useState("");
+  const suggestion = suggestPrice({
+    supplierCost: input.supplierCost, deliveryCost: input.deliveryCost, feePercent: input.feePercent, feeFixed: input.feeFixed,
+    targetMarginPercent: targetMargin, tiktokPostedPrice: tiktokPosted,
+  });
   const currency = MARKET_CURRENCY[input.market] as "GBP" | "NGN";
   const rate = templateRateFor(input.providerKey, input.market);
   const typedRate = input.feePercent.trim() !== "" || input.feeFixed.trim() !== "";
@@ -143,6 +150,43 @@ export default function CostProfitView({ initial = EMPTY_PROFIT_INPUT }: { initi
                 <p className="mt-1 text-xs text-[#52635b]">VAT: not included (owner decision). Monthly running costs: not included, see the template below.</p>
               </div>
             )}
+          </div>
+        </section>
+
+        <section aria-labelledby="suggest-heading" className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+          <h2 id="suggest-heading" className="text-base font-semibold">Suggest a selling price</h2>
+          <p className="mt-1 max-w-3xl text-sm text-[#52635b]">
+            Uses the supplier cost, delivery cost and payment fee typed above. Enter the margin you want and the price that reaches it
+            appears. For a TikTok product, also enter the TikTok posted price: the rule is posted price x 1.25, and the supplier cost must be
+            below the posted price. Nothing is saved.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field id="cost-target-margin" label="Target margin (%)" hint="Profit as a share of the selling price, for example 30." value={targetMargin} onChange={setTargetMargin} />
+            <Field id="cost-tiktok-price" label={`TikTok posted price (${currency}), optional`} hint="Leave empty if the product is not from TikTok." value={tiktokPosted} onChange={setTiktokPosted} />
+          </div>
+          <div aria-live="polite" className="mt-4">
+            {suggestion.status === "invalid" && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <ul className="list-disc pl-5">{suggestion.errors.map((e) => <li key={e}>{e}</li>)}</ul>
+              </div>
+            )}
+            {suggestion.status === "empty" && (
+              <p className="rounded-xl border border-dashed border-gray-300 p-5 text-sm text-[#52635b]">Still needed: {suggestion.missing.join(", ")}.</p>
+            )}
+            {suggestion.status === "ready" && suggestion.suggestedPrice !== null && (
+              <dl className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-gray-200 p-4"><dt className="text-xs text-[#52635b]">Price for your target margin</dt><dd className="mt-1 text-lg font-semibold">{money(suggestion.suggestedPrice, currency)}</dd></div>
+                {suggestion.tiktokPrice !== null && (
+                  <div className="rounded-xl border border-gray-200 p-4"><dt className="text-xs text-[#52635b]">TikTok rule price (posted x 1.25)</dt><dd className="mt-1 text-lg font-semibold">{money(suggestion.tiktokPrice, currency)}</dd></div>
+                )}
+                {suggestion.tiktokMarginPercent !== null && (
+                  <div className="rounded-xl border border-gray-200 p-4"><dt className="text-xs text-[#52635b]">Margin at the TikTok rule price</dt><dd className="mt-1 text-lg font-semibold">{suggestion.tiktokMarginPercent}%</dd></div>
+                )}
+              </dl>
+            )}
+            {suggestion.warnings.map((warning) => (
+              <p key={warning} role="alert" className="mt-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-900">{warning}</p>
+            ))}
           </div>
         </section>
 
