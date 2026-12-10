@@ -1,3 +1,5 @@
+const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
+const { recordCjTracking } = require("./cj-allocation-tracking");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -12,7 +14,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
-const { adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
+const { adminGalleryRights, adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { reserveOrVerifyKredalRefund } = require("./kredal-refund-cap");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
@@ -600,6 +602,14 @@ async function updateProduct(productId, input) {
         const rights = adminImageRights(currentAttributes, image, input?.imageEvidence, row.market_code);
         if (rights === null) delete nextAttributes.imageRights;
         else nextAttributes.imageRights = rights;
+      }
+
+      // Extra photos of a supplier product each need their own source note, tied to the exact link and market.
+      if (currentAttributes.discoverySource === "supplier_feed" && input?.images !== undefined) {
+        const extras = gallery.images.filter((url) => url !== image);
+        const galleryRights = adminGalleryRights(currentAttributes, extras, input?.galleryEvidence, row.market_code);
+        if (galleryRights.length) nextAttributes.galleryRights = galleryRights;
+        else delete nextAttributes.galleryRights;
       }
 
       if (input?.emoji !== undefined) {
@@ -4504,6 +4514,8 @@ async function getFulfilmentPlan(orderId) {
             a.execution_status,
             a.carrier,
             a.tracking_number,
+            a.cj_order_id,
+            a.cj_tracking_observed_at,
             a.dispatched_at,
             a.delivered_at,
             oi.product_name,
@@ -4576,6 +4588,8 @@ async function getFulfilmentPlan(orderId) {
           executionStatus: row.execution_status,
           carrier: row.carrier,
           trackingNumber: row.tracking_number,
+          cjOrderId: row.cj_order_id,
+          cjTrackingObservedAt: row.cj_tracking_observed_at,
           dispatchedAt: row.dispatched_at,
           deliveredAt: row.delivered_at,
           onHand: row.on_hand === null ? null : Number(row.on_hand),
@@ -6494,6 +6508,7 @@ async function ingestSupplierFeed(input) {
           continue;
         }
 
+        const cjCosts = cjImportCosts(raw, sourceType, sourceReference);
         const candidateResult = await tx.query(
           `
             INSERT INTO commerce_product_discovery_candidates (
@@ -6513,11 +6528,14 @@ async function ingestSupplierFeed(input) {
               stock_status,
               external_stock_quantity,
               status,
-              raw_payload
+              raw_payload,
+              cj_original_usd_unit_cost,
+              cj_import_usd_rate,
+              cj_latest_usd_unit_cost
             )
             VALUES (
               $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
-              'pending_review',$16::jsonb
+              'pending_review',$16::jsonb,$17,$18,$17
             )
             ON CONFLICT (tenant_id, supplier_id, external_product_id)
             DO UPDATE SET
@@ -6534,6 +6552,11 @@ async function ingestSupplierFeed(input) {
               stock_status = EXCLUDED.stock_status,
               external_stock_quantity = EXCLUDED.external_stock_quantity,
               raw_payload = EXCLUDED.raw_payload,
+              cj_latest_usd_unit_cost = COALESCE(EXCLUDED.cj_latest_usd_unit_cost, commerce_product_discovery_candidates.cj_latest_usd_unit_cost),
+              cj_last_cost_refreshed_at = CASE
+                WHEN EXCLUDED.cj_latest_usd_unit_cost IS NOT NULL THEN clock_timestamp()
+                ELSE commerce_product_discovery_candidates.cj_last_cost_refreshed_at
+              END,
               status = CASE
                 WHEN commerce_product_discovery_candidates.status = 'approved'
                   THEN 'approved'
@@ -6558,7 +6581,9 @@ async function ingestSupplierFeed(input) {
             leadTimeDays,
             stockStatus,
             externalStockQuantity,
-            JSON.stringify(raw)
+            JSON.stringify(raw),
+            cjCosts?.usdUnitCost ?? null,
+            cjCosts?.usdRate ?? null
           ]
         );
 
@@ -6702,6 +6727,10 @@ async function listDiscoveryCandidates(status = "pending_review") {
             c.image_url,
             c.currency_code,
             c.unit_cost,
+            c.cj_original_usd_unit_cost,
+            c.cj_import_usd_rate,
+            c.cj_latest_usd_unit_cost,
+            c.cj_last_cost_refreshed_at,
             c.minimum_order_quantity,
             c.lead_time_days,
             c.stock_status,
@@ -6782,6 +6811,12 @@ async function listDiscoveryCandidates(status = "pending_review") {
         imageUrl: row.image_url,
         currency: row.currency_code,
         unitCost: row.unit_cost === null ? null : Number(row.unit_cost),
+        ...(row.status === "approved" ? {
+          originalUnitCostUsd: row.cj_original_usd_unit_cost === null ? null : Number(row.cj_original_usd_unit_cost),
+          importUsdRate: row.cj_import_usd_rate === null ? null : Number(row.cj_import_usd_rate),
+          latestUnitCostUsd: row.cj_latest_usd_unit_cost === null ? null : Number(row.cj_latest_usd_unit_cost),
+          lastCostRefreshedAt: row.cj_last_cost_refreshed_at
+        } : {}),
         minimumOrderQuantity: Number(row.minimum_order_quantity),
         leadTimeDays:
           row.lead_time_days === null ? null : Number(row.lead_time_days),
@@ -7354,8 +7389,19 @@ const schemaMigrationDefinitions = [
     probe: { type: "theme_draft_access" }
   }
 ,
- {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}}
-
+ {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}},
+  {
+    name: "0036_cj_discovery_costs.sql",
+    feature: "CJ discovery costs",
+    description: "USD cost history and the exchange rate saved at import.",
+    probe: { type: "column", table: "commerce_product_discovery_candidates", column: "cj_original_usd_unit_cost" }
+  },
+  {
+    name: "0037_cj_allocation_tracking.sql",
+    feature: "CJ shipment tracking",
+    description: "Save CJ order references and observed tracking on supplier allocations.",
+    probe: { type: "column", table: "commerce_fulfilment_allocations", column: "cj_order_id" }
+  }
 ];
 
 async function probeSchemaMigration(client, definition) {
@@ -7558,11 +7604,13 @@ function requiredSchemaMigrationsForRoute(routePath) {
 
   if (
     routePath.endsWith("/supplier-feed/ingest") ||
-    routePath.endsWith("/discovery-candidates")
+    routePath.endsWith("/discovery-candidates") ||
+    routePath.endsWith("/discovery-candidates/cj-cost-refresh")
   ) {
     return [
       "0012_supplier_registry.sql",
-      "0017_supplier_feed_discovery.sql"
+      "0017_supplier_feed_discovery.sql",
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
@@ -7572,6 +7620,17 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0013_fulfilment_planning.sql",
       "0014_fulfilment_execution.sql"
+    ];
+  }
+
+  if (/\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.test(routePath) ||
+      /\/orders\/[0-9a-f-]{36}\/fulfilment-plan$/i.test(routePath)) {
+    return [
+      "0011_inventory_ledger.sql",
+      "0012_supplier_registry.sql",
+      "0013_fulfilment_planning.sql",
+      "0014_fulfilment_execution.sql",
+      "0037_cj_allocation_tracking.sql"
     ];
   }
 
@@ -7599,7 +7658,8 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
-      "0019_vendor_portal_access.sql"
+      "0019_vendor_portal_access.sql",
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
@@ -7622,7 +7682,8 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
-      "0020_supplier_api_credentials.sql"
+      "0020_supplier_api_credentials.sql",
+      "0036_cj_discovery_costs.sql"
     ];
   }
 
@@ -11633,6 +11694,22 @@ exports.handler = async (event, context) => {
     }
   }
 
+  if (method === "POST" && routePath.endsWith("/discovery-candidates/cj-cost-refresh")) {
+    let client;
+    try {
+      const input = parseBody(event);
+      client = await getPool().connect();
+      const updates = await withTenant(client, (tx, tenantId) => recordCjCostRefresh(tx, tenantId, input));
+      return response(200, { updates });
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode === 400 ? error.message : "cj_cost_refresh_failed"
+      });
+    } finally {
+      client?.release();
+    }
+  }
+
   if (method === "GET" && routePath.endsWith("/discovery-candidates")) {
     try {
       const status = event?.queryStringParameters?.status || "pending_review";
@@ -12330,6 +12407,26 @@ exports.handler = async (event, context) => {
             ? error.message
             : "fulfilment_execution_update_failed"
       });
+    }
+  }
+
+  const cjTrackingRoute = /\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.exec(routePath);
+  if (method === "PUT" && cjTrackingRoute) {
+    let client;
+    try {
+      const [, orderId, allocationId] = cjTrackingRoute;
+      const input = parseBody(event);
+      client = await getPool().connect();
+      const tracking = await withTenant(client, (tx, tenantId) =>
+        recordCjTracking(tx, tenantId, orderId, allocationId, input)
+      );
+      return response(200, { source: "postgresql", tracking });
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode < 500 ? error.message : "cj_tracking_update_failed"
+      });
+    } finally {
+      client?.release();
     }
   }
 

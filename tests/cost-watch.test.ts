@@ -63,3 +63,21 @@ test('a cost fall is never flagged', () => {
   assert.equal(r.level, 'ok');
   assert.equal(r.costChangePercent, -20);
 });
+
+test('with the import price in dollars recorded, a moving exchange rate is not a cost change', () => {
+  // Saved cost was 4 pounds at 0.8. The rate is now 0.9 and CJ still charges 5 dollars.
+  const moved = watchProduct({...base, savedCost: 4, originalUsdCost: 5, liveUsdCost: 5, settings: {...settings, usdRate: 0.9}});
+  assert.equal(moved.costChangePercent, 0);
+  assert.equal(moved.level, 'ok');
+  // Without the dollar price the same data looks like a rise caused only by the rate.
+  const guess = watchProduct({...base, savedCost: 4, liveUsdCost: 5, settings: {...settings, usdRate: 0.9}});
+  assert.equal(guess.costChangePercent, 12.5);
+  assert.equal(guess.level, 'watch');
+});
+
+test('a real dollar rise is flagged whatever the rate', () => {
+  const r = watchProduct({...base, originalUsdCost: 5, liveUsdCost: 6});
+  assert.equal(r.costChangePercent, 20);
+  assert.equal(r.level, 'watch');
+  assert.match(r.reasons[0], /up 20%/);
+});

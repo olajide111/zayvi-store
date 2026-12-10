@@ -50,6 +50,7 @@ type ProductForm = {
   image: string;
   gallery: string;
   imageEvidence: string;
+  galleryNotes: Record<string, string>;
   desc: string;
   status: Product["status"];
   publicationStatus: Product["publicationStatus"];
@@ -62,10 +63,21 @@ const emptyForm: ProductForm = {
   image: "",
   gallery: "",
   imageEvidence: "",
+  galleryNotes: {},
   desc: "",
   status: "active",
   publicationStatus: "pending_review",
 };
+
+/** Gallery links in the box that are not already showing on the product, so each can take its own source note. */
+function newGalleryUrls(gallery: string, shown: string[] | undefined): string[] {
+  const seen = new Set<string>();
+  for (const line of gallery.split(/\r?\n/)) {
+    const url = line.trim();
+    if (/^https:\/\//i.test(url) && !(shown ?? []).includes(url)) seen.add(url);
+  }
+  return [...seen];
+}
 
 /** Whether a product is in the UK product feed, and if not, why. Text only. */
 function feedNote(product: Product): string {
@@ -150,6 +162,7 @@ export default function AdminProductsPage() {
       image: product.image,
       gallery: (product.images||[]).filter(url=>url!==product.image).join("\n"),
       imageEvidence: "",
+      galleryNotes: {},
       desc: product.desc,
       status: product.status,
       publicationStatus: product.publicationStatus,
@@ -169,9 +182,12 @@ export default function AdminProductsPage() {
     setError("");
 
     try {
-      const { gallery, imageEvidence, ...fields } = form;
+      const { gallery, imageEvidence, galleryNotes, ...fields } = form;
       const images=gallery.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
       if(data?.productGalleryVersion===1&&new Set([form.image,...images].filter(Boolean)).size>20)throw new Error("Use at most 20 images including the primary image.");
+      // A source note for each extra photo being added. The server decides which products need them.
+      const galleryEvidence: Record<string, string> = {};
+      if (editing) for (const url of images) if (!editing.images?.includes(url) && galleryNotes[url]?.trim()) galleryEvidence[url] = galleryNotes[url].trim();
       const response = await fetch("/api/admin/products", {
         method: editing ? "PATCH" : "POST",
         credentials: "include",
@@ -180,6 +196,7 @@ export default function AdminProductsPage() {
           ...(editing ? { id: editing.id } : {}),
           ...fields,
           ...(data?.productGalleryVersion===1?{images}:{}),
+          ...(editing && Object.keys(galleryEvidence).length ? { galleryEvidence } : {}),
           ...(editing && imageEvidence.trim() ? { imageEvidence: imageEvidence.trim() } : {}),
           price: Number(form.price),
         }),
@@ -371,6 +388,19 @@ export default function AdminProductsPage() {
                 <textarea value={form.gallery} disabled={saving||data?.productGalleryVersion!==1} onChange={event=>setForm(current=>({...current,gallery:event.target.value}))} rows={4} placeholder="One HTTPS image URL per line" className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm disabled:bg-gray-100"/>
                 <span className="text-xs text-slate-600">{data?.productGalleryVersion===1?'Up to 20 images including the primary image, in the order entered. Upload your own product photos from Product images, then paste their URLs here.':'Gallery editing requires the updated Preview commerce API. Existing single-image editing remains available.'}</span>
               </label>
+              {editing && data?.productGalleryVersion===1 && newGalleryUrls(form.gallery, editing.images).map((url, index) => (
+                <label key={url} className="md:col-span-2 grid gap-2 text-sm">
+                  Source and permission for new gallery photo {index + 1}
+                  <span className="break-all text-xs text-slate-600">{url}</span>
+                  <input
+                    value={form.galleryNotes[url] ?? ""}
+                    onChange={(event) => setForm((current) => ({ ...current, galleryNotes: { ...current.galleryNotes, [url]: event.target.value } }))}
+                    maxLength={1000}
+                    className="rounded-xl border border-gray-200 px-4 py-3 text-sm"
+                  />
+                  <span className="text-xs text-slate-600">Required on a supplier product, 10 to 1,000 characters. Each photo needs its own note. Replacing or removing a photo removes its approval. Leave blank for your own photos on other products.</span>
+                </label>
+              ))}
               <select
                 value={form.status}
                 onChange={(event) =>

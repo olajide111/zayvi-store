@@ -2,9 +2,9 @@
  * Compares a live supplier product's saved cost with what CJ charges now, and says what that does
  * to the margin at the price the shop charges. Pure, so it can be tested.
  *
- * Costs are compared in the market currency using the exchange rate saved in Cost settings. When
- * that rate differs from the one used at import, part of a change is only the rate moving; the
- * panel says which rate it used.
+ * When the import price in US dollars was recorded, the change is dollar to dollar. Otherwise costs are
+ * compared in the market currency using the exchange rate saved in Cost settings, and part of a change
+ * may be only the rate moving. Margins always use the rate saved in Cost settings.
  */
 import type { MarketCostSettings } from "./cost-settings";
 import { priceBreakdown, pricingInputsFor } from "./pricing";
@@ -21,6 +21,8 @@ export type WatchInput = {
   savedCost: number | null;
   /** What CJ charges now, in US dollars, or null when CJ sent no price. */
   liveUsdCost: number | null;
+  /** The US dollar price CJ had when the product was imported, when the server recorded it. Null for older imports. */
+  originalUsdCost?: number | null;
   /** True/false/null as CJ said it. */
   onSale: boolean | null;
   /** Units CJ lists, or null when unknown. */
@@ -67,13 +69,17 @@ export function watchProduct(input: WatchInput): WatchResult {
     raise("watch");
   }
 
+  // Dollar to dollar when the import price was recorded, so a moving exchange rate cannot look like a cost change.
   let costChangePercent: number | null = null;
-  if (liveCost !== null && input.savedCost !== null && input.savedCost > 0) {
+  const original = input.originalUsdCost;
+  if (input.liveUsdCost !== null && typeof original === "number" && original > 0) {
+    costChangePercent = round1(((input.liveUsdCost - original) / original) * 100);
+  } else if (liveCost !== null && input.savedCost !== null && input.savedCost > 0) {
     costChangePercent = round1(((liveCost - input.savedCost) / input.savedCost) * 100);
-    if (costChangePercent >= COST_RISE_ALERT_PERCENT) {
-      reasons.push(`CJ's cost is up ${costChangePercent}% since this product was imported.`);
-      raise("watch");
-    }
+  }
+  if (costChangePercent !== null && costChangePercent >= COST_RISE_ALERT_PERCENT) {
+    reasons.push(`CJ's cost is up ${costChangePercent}% since this product was imported.`);
+    raise("watch");
   }
 
   let marginBefore: number | null = null;
