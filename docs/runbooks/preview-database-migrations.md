@@ -4,7 +4,16 @@ This runbook applies Zayvi schema migrations to the **Preview** PostgreSQL datab
 
 It is intentionally limited to Preview. Do not reuse these commands against Production.
 
-## Current target
+## Migration order and gaps
+
+1. Pin the reviewed release commit. List its numbered SQL files and compare them with the Preview migration ledger before preparing the rollout.
+2. Apply pending migrations included in that release in ascending filename order. A missing number is expected when its SQL exists only in a draft or a branch outside the release. Record the gap and its pull request in the rollout notes. Investigate any lower-numbered migration that is present in the release package but missing from the planned batch.
+3. Review any earlier-numbered migration that joins a later release against the schema already applied in Preview. Verify its dependencies and the expected ledger additions before applying it. Preserve the filenames, contents and ledger rows of applied migrations.
+4. Confirm the exact additions in the ledger before deploying code that depends on them.
+
+For the CJ rollout, `0036_cj_discovery_costs.sql` preceded `0037_cj_allocation_tracking.sql`. The release excluded the draft storefront interest migration `0034` (#210) and the draft Kredal connection outcomes migration `0035` (#197).
+
+## Historical example: storefront social links
 
 Storefront social links require migration `0028_storefront_social_links.sql` and the API Lambda from the same commit. On Preview at 0027, only 0028 should apply. Existing storefronts start with no social links. The package includes earlier migrations for Preview environments that are catching up:
 
