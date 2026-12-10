@@ -1,3 +1,4 @@
+const { cjImportCosts, recordCjCostRefresh, cjCostMigration } = require("./cj-discovery-costs");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -6493,6 +6494,7 @@ async function ingestSupplierFeed(input) {
           continue;
         }
 
+        const cjCosts = cjImportCosts(raw, sourceType, sourceReference);
         const candidateResult = await tx.query(
           `
             INSERT INTO commerce_product_discovery_candidates (
@@ -6512,11 +6514,14 @@ async function ingestSupplierFeed(input) {
               stock_status,
               external_stock_quantity,
               status,
-              raw_payload
+              raw_payload,
+              cj_original_usd_unit_cost,
+              cj_import_usd_rate,
+              cj_latest_usd_unit_cost
             )
             VALUES (
               $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,
-              'pending_review',$16::jsonb
+              'pending_review',$16::jsonb,$17,$18,$17
             )
             ON CONFLICT (tenant_id, supplier_id, external_product_id)
             DO UPDATE SET
@@ -6533,6 +6538,11 @@ async function ingestSupplierFeed(input) {
               stock_status = EXCLUDED.stock_status,
               external_stock_quantity = EXCLUDED.external_stock_quantity,
               raw_payload = EXCLUDED.raw_payload,
+              cj_latest_usd_unit_cost = COALESCE(EXCLUDED.cj_latest_usd_unit_cost, commerce_product_discovery_candidates.cj_latest_usd_unit_cost),
+              cj_last_cost_refreshed_at = CASE
+                WHEN EXCLUDED.cj_latest_usd_unit_cost IS NOT NULL THEN clock_timestamp()
+                ELSE commerce_product_discovery_candidates.cj_last_cost_refreshed_at
+              END,
               status = CASE
                 WHEN commerce_product_discovery_candidates.status = 'approved'
                   THEN 'approved'
@@ -6557,7 +6567,9 @@ async function ingestSupplierFeed(input) {
             leadTimeDays,
             stockStatus,
             externalStockQuantity,
-            JSON.stringify(raw)
+            JSON.stringify(raw),
+            cjCosts?.usdUnitCost ?? null,
+            cjCosts?.usdRate ?? null
           ]
         );
 
@@ -6701,6 +6713,10 @@ async function listDiscoveryCandidates(status = "pending_review") {
             c.image_url,
             c.currency_code,
             c.unit_cost,
+            c.cj_original_usd_unit_cost,
+            c.cj_import_usd_rate,
+            c.cj_latest_usd_unit_cost,
+            c.cj_last_cost_refreshed_at,
             c.minimum_order_quantity,
             c.lead_time_days,
             c.stock_status,
@@ -6781,6 +6797,12 @@ async function listDiscoveryCandidates(status = "pending_review") {
         imageUrl: row.image_url,
         currency: row.currency_code,
         unitCost: row.unit_cost === null ? null : Number(row.unit_cost),
+        ...(row.status === "approved" ? {
+          originalUnitCostUsd: row.cj_original_usd_unit_cost === null ? null : Number(row.cj_original_usd_unit_cost),
+          importUsdRate: row.cj_import_usd_rate === null ? null : Number(row.cj_import_usd_rate),
+          latestUnitCostUsd: row.cj_latest_usd_unit_cost === null ? null : Number(row.cj_latest_usd_unit_cost),
+          lastCostRefreshedAt: row.cj_last_cost_refreshed_at
+        } : {}),
         minimumOrderQuantity: Number(row.minimum_order_quantity),
         leadTimeDays:
           row.lead_time_days === null ? null : Number(row.lead_time_days),
@@ -7353,8 +7375,13 @@ const schemaMigrationDefinitions = [
     probe: { type: "theme_draft_access" }
   }
 ,
- {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}}
-
+ {name:"0031_preview_theme_release_access.sql",feature:"Preview theme releases",description:"Preview release pointer and append-only release history access.",probe:{type:"theme_release_access"}},
+  {
+    name: cjCostMigration,
+    feature: "CJ discovery costs",
+    description: "USD cost history and the exchange rate saved at import.",
+    probe: { type: "column", table: "commerce_product_discovery_candidates", column: "cj_original_usd_unit_cost" }
+  },
 ];
 
 async function probeSchemaMigration(client, definition) {
@@ -7557,11 +7584,13 @@ function requiredSchemaMigrationsForRoute(routePath) {
 
   if (
     routePath.endsWith("/supplier-feed/ingest") ||
-    routePath.endsWith("/discovery-candidates")
+    routePath.endsWith("/discovery-candidates") ||
+    routePath.endsWith("/discovery-candidates/cj-cost-refresh")
   ) {
     return [
       "0012_supplier_registry.sql",
-      "0017_supplier_feed_discovery.sql"
+      "0017_supplier_feed_discovery.sql",
+      cjCostMigration
     ];
   }
 
@@ -7598,7 +7627,8 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
-      "0019_vendor_portal_access.sql"
+      "0019_vendor_portal_access.sql",
+      cjCostMigration
     ];
   }
 
@@ -7621,7 +7651,8 @@ function requiredSchemaMigrationsForRoute(routePath) {
       "0012_supplier_registry.sql",
       "0017_supplier_feed_discovery.sql",
       "0018_supplier_feed_observability.sql",
-      "0020_supplier_api_credentials.sql"
+      "0020_supplier_api_credentials.sql",
+      cjCostMigration
     ];
   }
 
@@ -11629,6 +11660,22 @@ exports.handler = async (event, context) => {
             ? error.message
             : "supplier_feed_ingest_failed"
       });
+    }
+  }
+
+  if (method === "POST" && routePath.endsWith("/discovery-candidates/cj-cost-refresh")) {
+    let client;
+    try {
+      const input = parseBody(event);
+      client = await getPool().connect();
+      const updates = await withTenant(client, (tx, tenantId) => recordCjCostRefresh(tx, tenantId, input));
+      return response(200, { updates });
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode === 400 ? error.message : "cj_cost_refresh_failed"
+      });
+    } finally {
+      client?.release();
     }
   }
 
