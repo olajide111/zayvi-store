@@ -10,7 +10,7 @@ const [{ slug }] = merchantCollections([{ category: "Travel" }]);
 test("private collection route carries the market and sends the All products link back to all products", async () => {
   const element = await Page({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ market: "NG" }) });
   assert.equal(element.type, MerchantStorefrontPreview);
-  assert.deepEqual(element.props, { requestedMarket: "NG", collectionSlug: slug });
+  assert.deepEqual(element.props, { query: { market: "NG" }, collectionSlug: slug });
   const markup = renderToStaticMarkup(await MerchantStorefrontPreview(element.props));
   assert.match(markup, /Nigeria travel pouch/);
   assert.doesNotMatch(markup, /UK ceramic pot/);
@@ -24,7 +24,20 @@ test("private collection route carries the market and sends the All products lin
 
 test("a collection missing from the selected market returns notFound", async () => {
   await assert.rejects(
-    MerchantStorefrontPreview({ requestedMarket: "GB", collectionSlug: slug }),
+    MerchantStorefrontPreview({ query: { market: "GB" }, collectionSlug: slug }),
     { digest: "NEXT_HTTP_ERROR_FALLBACK;404" },
   );
+});
+
+test("a theme trial keeps the real collection and published copy in the private preview", async () => {
+  const markup = renderToStaticMarkup(await MerchantStorefrontPreview({
+    query: { market: "NG", theme: "soho", palette: "night", font: "serif" },
+    collectionSlug: slug,
+  }));
+  assert.match(markup, /data-theme="soho"/);
+  assert.match(markup, /Theme trial/);
+  assert.match(markup, /Nigeria travel pouch/);
+  assert.match(markup, /market=NG&amp;theme=soho&amp;palette=night&amp;font=serif#merchant-preview-collection/);
+  assert.match(markup, /View published Preview/);
+  assert.doesNotMatch(markup, /Draft tab|This must stay private/);
 });
