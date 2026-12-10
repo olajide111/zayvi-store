@@ -13,7 +13,7 @@ import {
   CjError,
   type FetchLike,
 } from '../lib/discovery/live/cj';
-import {parseCjRequest} from '../lib/discovery/live/cj-request';
+import {matchReviewedCjItems, parseCjRequest} from '../lib/discovery/live/cj-request';
 
 const OPTIONS = {currency: 'GBP' as const, usdRate: 0.8, rateNote: '1 USD = 0.8 GBP, typed by an admin on 2026-12-04'};
 const KEY = 'test-api-key-should-never-appear';
@@ -139,7 +139,7 @@ test('errors are plain and never contain the key or a token', async () => {
 });
 
 test('the request check accepts good input and explains bad input', () => {
-  const good = parseCjRequest({mode: 'import', market: 'GB', usdRate: '0.79', keyword: 'bottle', supplierId: '123e4567-e89b-12d3-a456-426614174000'});
+  const good = parseCjRequest({mode: 'import', market: 'GB', usdRate: '0.79', keyword: 'bottle', supplierId: '123e4567-e89b-12d3-a456-426614174000', reviewedItems: [{externalProductId: '1001', originalUnitCost: 4}]});
   assert.equal(good.ok, true);
   if (good.ok) {
     assert.equal(good.value.page, 1);
@@ -196,4 +196,22 @@ test('listing count is a popularity hint read safely, and the most-listed sort i
 test('descriptions from CJ show real characters, not HTML entities, and stay plain text', () => {
   const mapped = cjProductToFeedItem({id: '1', nameEn: 'Cup', sellPrice: 2, description: '<p>Not easy to Leak&amp;Anti-scald &quot;food grade&quot; it&#39;s 5 &gt; 3</p><script>x</script>&amp;lt;b&amp;gt;'}, {currency: 'GBP', usdRate: 0.8, rateNote: 'x'});
   assert.equal(mapped.item?.description, `Not easy to Leak&Anti-scald "food grade" it's 5 > 3 x &lt;b&gt;`);
+});
+
+test('CJ import requires a valid, unique selection from a preview', () => {
+  const input = {mode: 'import', market: 'GB', usdRate: 0.79, supplierId: '123e4567-e89b-12d3-a456-426614174000'};
+  const item = {externalProductId: '1001', originalUnitCost: 4};
+  assert.equal(parseCjRequest(input).ok, false);
+  assert.equal(parseCjRequest({...input, reviewedItems: [item, item]}).ok, false);
+  assert.equal(parseCjRequest({...input, reviewedItems: [{...item, originalUnitCost: '4'}]}).ok, false);
+  assert.equal(parseCjRequest({...input, reviewedItems: [item]}).ok, true);
+});
+
+test('CJ import keeps the exact selection when results are reordered or new products appear', () => {
+  const first = {externalProductId: '1001', originalUnitCost: 4};
+  const second = {externalProductId: '1002', originalUnitCost: 8};
+  const added = {externalProductId: '1003', originalUnitCost: 3};
+  assert.deepEqual(matchReviewedCjItems([first, second], [added, second, first]), [first, second]);
+  assert.equal(matchReviewedCjItems([first, second], [added, first]), null);
+  assert.equal(matchReviewedCjItems([first, second], [first, {...second, originalUnitCost: 9}]), null);
 });
