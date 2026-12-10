@@ -87,7 +87,7 @@ export const adminDestinations=[
 ];
 
 const adminKeywords:Record<string,string>={
- '/admin/pilots':'pilot stores ola hammy starter launch catalogue seller merchant preview',
+ '/admin/pilots':'pilot management ola launch catalogue seller merchant preview',
  '/admin/pilots/default':'default store starter baseline template templates version reference',
  '/admin/pilots/hammy':'hammy my store custom fashion workspace launch departments',
  '/admin/settings/social-links':'facebook instagram tiktok youtube social profiles footer',
