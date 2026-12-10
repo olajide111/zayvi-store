@@ -44,6 +44,24 @@ export function feedItems(input: { origin: string; market: SeoMarket; products: 
   });
 }
 
+/**
+ * Plain-language reasons a product is not in the feed for a market. Empty when it is. Uses the same
+ * rules as feedItems (isPublicLiveProduct and a real https photo), so the Products page cannot
+ * disagree with the download. Tests keep the two in step.
+ */
+export function feedBlockers(product: SeoProduct, market: SeoMarket): string[] {
+  const reasons: string[] = [];
+  if (!product.id || !product.name?.trim()) reasons.push("no name");
+  if (product.status !== "active" || product.lifecycleStatus !== "active") reasons.push("not active");
+  if (product.publicationStatus !== "published") reasons.push("not published");
+  if (product.availabilityStatus !== "available") reasons.push("not marked available");
+  if (!Number.isFinite(product.price) || product.price <= 0) reasons.push("no price");
+  if (product.marketCode && product.marketCode !== market) reasons.push("different market");
+  if (product.currency && product.currency !== marketCurrency(market)) reasons.push("wrong currency");
+  if (!https(product.image)) reasons.push("no photo the shop can show");
+  return reasons;
+}
+
 export function buildProductFeedXml(input: { origin: string; market: SeoMarket; products: SeoProduct[] }): string {
   const items = feedItems(input);
   const body = items.map((item) => [
