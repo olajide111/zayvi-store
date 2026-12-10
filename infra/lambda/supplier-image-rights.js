@@ -71,4 +71,64 @@ function adminImageRights(currentAttributes, nextImage, evidenceInput, marketCod
   };
 }
 
-module.exports = { reviewSupplierImage, storefrontImage, adminImageRights };
+function validNote(value) {
+  const note = typeof value === "string" ? value.trim() : "";
+  return note.length >= 10 && note.length <= 1000 && !note.includes("\u0000") ? note : "";
+}
+
+function galleryRightMatches(entry, url, marketCode) {
+  return Boolean(entry) && entry.scope === "storefront" && entry.marketCode === marketCode && entry.sourceUrl === url;
+}
+
+/**
+ * The extra (non-primary) photos of a supplier-feed product that the storefront may show in this
+ * market: only those named, by exact link, in attributes.galleryRights. The primary photo keeps its
+ * own record in attributes.imageRights.
+ */
+function approvedGalleryImages(attributes, marketCode) {
+  const rights = Array.isArray(attributes?.galleryRights) ? attributes.galleryRights : [];
+  const primary = attributes?.image || "";
+  const extras = Array.isArray(attributes?.images) ? attributes.images : [];
+  return extras.filter((url, index) =>
+    url && url !== primary && extras.indexOf(url) === index && rights.some((entry) => galleryRightMatches(entry, url, marketCode))
+  );
+}
+
+/**
+ * An admin saves the extra photos of a supplier-feed product (Products > Edit). Returns the
+ * galleryRights to store, one record per extra photo in gallery order:
+ *  - a photo that already has a record for this exact link and market keeps it (a new note replaces it);
+ *  - a new photo needs its own source note of 10 to 1000 characters, given in evidenceByUrl[link];
+ *  - a photo that was removed or replaced loses its record, because the record is only built from the
+ *    photos that remain.
+ * extras must not include the primary photo.
+ */
+function adminGalleryRights(currentAttributes, extras, evidenceByUrl, marketCode, now = new Date()) {
+  if (!marketCode) {
+    throw Object.assign(new Error("Edit these supplier photos in their catalogue market."), { statusCode: 409 });
+  }
+  const previous = Array.isArray(currentAttributes?.galleryRights) ? currentAttributes.galleryRights : [];
+  const notes = evidenceByUrl && typeof evidenceByUrl === "object" && !Array.isArray(evidenceByUrl) ? evidenceByUrl : {};
+  const unique = [...new Set((extras || []).filter(Boolean))];
+  return unique.map((url, index) => {
+    const kept = previous.find((entry) => galleryRightMatches(entry, url, marketCode));
+    const note = Object.prototype.hasOwnProperty.call(notes, url) ? validNote(notes[url]) : "";
+    if (!note && kept) return kept;
+    if (!note) {
+      throw Object.assign(
+        new Error(`Say where gallery photo ${index + 1} came from (10 to 1,000 characters) to use it on a supplier product.`),
+        { statusCode: 400 }
+      );
+    }
+    return {
+      sourceUrl: url,
+      marketCode,
+      scope: "storefront",
+      evidence: note,
+      reviewedAt: now.toISOString(),
+      setBy: "admin"
+    };
+  });
+}
+
+module.exports = { reviewSupplierImage, storefrontImage, adminImageRights, approvedGalleryImages, adminGalleryRights };

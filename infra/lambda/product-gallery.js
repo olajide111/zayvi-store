@@ -1,4 +1,4 @@
-const { storefrontImage } = require('./supplier-image-rights');
+const { storefrontImage, approvedGalleryImages } = require('./supplier-image-rights');
 const MAX_PRODUCT_IMAGES = 20;
 function validImageUrl(value) {
  if(typeof value !== 'string' || !value || value.length>2048 || /[\s\\\u0000-\u001f]/.test(value))return false;
@@ -18,9 +18,9 @@ function galleryFields(input,current={}) {
 }
 function storefrontGallery(attributes,market) {
  const primary=storefrontImage(attributes,market);
- // Supplier-feed rights currently authorise one exact image for one market.
- // Extra images never inherit that approval implicitly.
- const values=attributes.discoverySource==='supplier_feed'?[primary]:[primary,...(Array.isArray(attributes.images)?attributes.images:[])];
+ // Supplier-feed rights authorise exact images for one market: the primary photo through imageRights,
+ // each extra photo through its own galleryRights record. An extra photo never inherits an approval.
+ const values=attributes.discoverySource==='supplier_feed'?[primary,...approvedGalleryImages(attributes,market)]:[primary,...(Array.isArray(attributes.images)?attributes.images:[])];
  return [...new Set(values.filter(validImageUrl))].slice(0,MAX_PRODUCT_IMAGES);
 }
 module.exports={MAX_PRODUCT_IMAGES,validImageUrl,galleryFields,storefrontGallery};

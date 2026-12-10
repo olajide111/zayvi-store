@@ -12,7 +12,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
-const { adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
+const { adminGalleryRights, adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
 const { mapKredalPaymentState, isKredalRefundRegression } = require("./kredal-payment-state");
 
@@ -599,6 +599,14 @@ async function updateProduct(productId, input) {
         const rights = adminImageRights(currentAttributes, image, input?.imageEvidence, row.market_code);
         if (rights === null) delete nextAttributes.imageRights;
         else nextAttributes.imageRights = rights;
+      }
+
+      // Extra photos of a supplier product each need their own source note, tied to the exact link and market.
+      if (currentAttributes.discoverySource === "supplier_feed" && input?.images !== undefined) {
+        const extras = gallery.images.filter((url) => url !== image);
+        const galleryRights = adminGalleryRights(currentAttributes, extras, input?.galleryEvidence, row.market_code);
+        if (galleryRights.length) nextAttributes.galleryRights = galleryRights;
+        else delete nextAttributes.galleryRights;
       }
 
       if (input?.emoji !== undefined) {
