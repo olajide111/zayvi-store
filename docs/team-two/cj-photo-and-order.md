@@ -28,3 +28,14 @@ Safety: the lookup is read only (no create, no pay, no change at CJ), needs the 
 Status words from CJ: CREATED, IN_CART, UNPAID, UNSHIPPED (PENDING or PROCESSING), SHIPPED, DELIVERED, CANCELLED. Anything else is shown as "CJ status: WORD".
 
 Not built (needs Team One or your sign-off): Zayvi placing or paying the CJ order, and CJ telling Zayvi automatically when it ships (needs a webhook and a backend field).
+
+## CJ cost and stock check (read only)
+
+Products page > "Check CJ cost and stock". For each live UK product that came from CJ, it asks CJ for today's price and stock (`GET product/query?pid=`, one call per second, up to 40 products a run) and compares them with the cost saved at import.
+
+- It flags a cost rise of 5% or more, a margin below the owner's minimum (default 15%, remembered in the browser), a loss at today's cost, no stock, low stock (under 10) and a product CJ no longer lists as on sale (`status` other than "3").
+- Margins use the UK Cost settings saved in the browser, including the US dollar rate. If that rate differs from the one used at import, part of a cost change is only the rate moving.
+- It changes no price, publishes nothing and orders nothing. To act, edit the product's price in Products.
+- The link from a live product to its CJ product comes from the approved candidate (`approvedProductId`, `externalProductId`), so no backend change is needed. Only candidates whose supplier name contains "CJ" and whose market is GB are checked.
+- CJ stock here is the total across warehouses. Per-country stock is returned by the route but not yet shown.
+- Not yet done: a scheduled run, and an automatic price change. Both need the owner's decision.
