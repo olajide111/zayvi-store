@@ -13,7 +13,9 @@ import {
   CjError,
   type FetchLike,
 } from '../lib/discovery/live/cj';
-import {parseCjRequest} from '../lib/discovery/live/cj-request';
+import {matchReviewedCjItems, parseCjRequest, parseReviewedCjItems} from '../lib/discovery/live/cj-request';
+
+import { checkCjFulfilment, parseCjFulfilmentRequest } from '../lib/discovery/live/cj-fulfilment';
 
 const OPTIONS = {currency: 'GBP' as const, usdRate: 0.8, rateNote: '1 USD = 0.8 GBP, typed by an admin on 2026-12-04'};
 const KEY = 'test-api-key-should-never-appear';
@@ -196,4 +198,61 @@ test('listing count is a popularity hint read safely, and the most-listed sort i
 test('descriptions from CJ show real characters, not HTML entities, and stay plain text', () => {
   const mapped = cjProductToFeedItem({id: '1', nameEn: 'Cup', sellPrice: 2, description: '<p>Not easy to Leak&amp;Anti-scald &quot;food grade&quot; it&#39;s 5 &gt; 3</p><script>x</script>&amp;lt;b&amp;gt;'}, {currency: 'GBP', usdRate: 0.8, rateNote: 'x'});
   assert.equal(mapped.item?.description, `Not easy to Leak&Anti-scald "food grade" it's 5 > 3 x &lt;b&gt;`);
+});
+
+test('CJ import requires a valid, unique selection from a preview', () => {
+  const item = {externalProductId: '1001', originalUnitCost: 4};
+  assert.equal(parseReviewedCjItems(undefined, 20), null);
+  assert.equal(parseReviewedCjItems([item, item], 20), null);
+  assert.equal(parseReviewedCjItems([item], 0), null);
+  assert.equal(parseReviewedCjItems([{...item, originalUnitCost: '4'}], 20), null);
+  assert.deepEqual(parseReviewedCjItems([item], 20), [item]);
+});
+
+
+test('CJ import keeps the exact selection when results are reordered or new products appear', () => {
+  const first = {externalProductId: '1001', originalUnitCost: 4};
+  const second = {externalProductId: '1002', originalUnitCost: 8};
+  const added = {externalProductId: '1003', originalUnitCost: 3};
+  assert.deepEqual(matchReviewedCjItems([first, second], [added, second, first]), [first, second]);
+  assert.equal(matchReviewedCjItems([first, second], [added, first]), null);
+  assert.equal(matchReviewedCjItems([first, second], [first, {...second, originalUnitCost: 9}]), null);
+});
+
+test('variant stock joins documented inventory by variant ID without inheriting aggregate product stock', async () => {
+  const replies = [
+    { data: { accessToken: 'test-token' } },
+    { data: [{ vid: '1', variantKey: 'Red', variantSku: 'SKU-1', variantSellPrice: '2.45' }, { vid: '2', variantSku: 'SKU-2' }] },
+    { success: true, code: 200, data: {
+      inventories: [{ countryCode: 'GB', totalInventoryNum: 800 }],
+      variantInventories: [{ vid: '1', inventory: [{ countryCode: 'CN', totalInventory: 4 }, { countryCode: 'GB', totalInventory: 0 }] }],
+    } },
+  ];
+  const fetch: FetchLike = async () => ({ ok: true, status: 200, json: async () => replies.shift() });
+  assert.deepEqual(await checkCjFulfilment(KEY, { action: 'variants', productId: 'product-1' }, fetch, async () => {}), {
+    variants: [
+      { id: '1', label: 'Red', sku: 'SKU-1', unitUsd: 2.45, warehouses: [{ country: 'CN', quantity: 4 }, { country: 'GB', quantity: 0 }] },
+      { id: '2', label: 'SKU-2', sku: 'SKU-2', unitUsd: null, warehouses: [] },
+    ],
+  });
+});
+
+test('shipping requires fresh exact-variant stock and sends a one-unit freight estimate only', async () => {
+  const calls: Array<{ url: string; body?: string }> = [];
+  let stock = 0;
+  const fetch: FetchLike = async (url, init) => {
+    calls.push({ url, body: init?.body });
+    const data = url.endsWith('getAccessToken') ? { accessToken: 'test-token' }
+      : url.includes('queryByVid') ? [{ countryCode: 'CN', totalInventoryNum: stock }]
+      : [{ logisticName: 'CJ Packet', logisticPrice: '4.71', logisticAging: '2-5' }, { logisticName: 'Unknown' }];
+    return { ok: true, status: 200, json: async () => ({ code: 200, data }) };
+  };
+  const input = { action: 'quote', variantId: '1', origin: 'CN', market: 'GB' } as const;
+  await assert.rejects(checkCjFulfilment(KEY, input, fetch, async () => {}), /no longer reports stock/);
+  assert.equal(calls.some(call => call.url.includes('freightCalculate')), false);
+  stock = 3;
+  assert.deepEqual(await checkCjFulfilment(KEY, input, fetch, async () => {}), { freight: [{ name: 'CJ Packet', priceUsd: 4.71, transit: '2-5' }] });
+  assert.deepEqual(JSON.parse(calls.at(-1)!.body!), { startCountryCode: 'CN', endCountryCode: 'GB', products: [{ quantity: 1, vid: '1' }] });
+  assert.equal(parseCjFulfilmentRequest({ ...input, variantId: '../order' }), null);
+  assert.equal(parseCjFulfilmentRequest({ ...input, market: 'US' }), null);
 });

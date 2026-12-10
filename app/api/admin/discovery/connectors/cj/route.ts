@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { CjError, cjListedCount, cjProductToFeedItem, searchCjProducts, type FeedItem, type FetchLike } from "@/lib/discovery/live/cj";
-import { parseCjRequest } from "@/lib/discovery/live/cj-request";
+import { matchReviewedCjItems, parseCjRequest, parseReviewedCjItems } from "@/lib/discovery/live/cj-request";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +42,10 @@ export async function POST(request: NextRequest) {
   const parsed = parseCjRequest(body);
   if (!parsed.ok) return noStore({ error: parsed.error }, 400);
   const input = parsed.value;
+  const reviewedItems = input.mode === "import"
+    ? parseReviewedCjItems((body as Record<string, unknown>).reviewedItems, input.size)
+    : [];
+  if (!reviewedItems) return noStore({ error: "Preview CJ products and select which ones to send for review." }, 400);
   const currency = input.market === "NG" ? "NGN" : "GBP";
 
   let result;
@@ -100,8 +104,9 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  if (items.length === 0) {
-    return noStore({ error: "CJ returned no products that can be imported.", skipped }, 422);
+  const reviewed = matchReviewedCjItems(reviewedItems, items);
+  if (!reviewed) {
+    return noStore({ error: "CJ changed a selected product or its price. Run a fresh preview before importing." }, 409);
   }
 
   const reference = [
@@ -115,7 +120,7 @@ export async function POST(request: NextRequest) {
 
   const ingest = await callZayviAwsApi("/supplier-feed/ingest", {
     method: "POST",
-    body: { supplierId: input.supplierId, sourceType: "connector", sourceReference: reference, items },
+    body: { supplierId: input.supplierId, sourceType: "connector", sourceReference: reference, items: reviewed },
   });
 
   if (!ingest.ok) {

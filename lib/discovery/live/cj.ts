@@ -101,7 +101,7 @@ function numbersIn(value: unknown): number[] {
 }
 
 /** The higher end of a range, so a cost is never understated. */
-function highest(value: unknown): number | null {
+export function highest(value: unknown): number | null {
   const all = numbersIn(value);
   return all.length ? Math.max(...all) : null;
 }
@@ -263,14 +263,14 @@ export function parseCjSearchResponse(body: Record<string, unknown>): CjSearchRe
   return { products, totalRecords: Number.isFinite(total) && total >= 0 ? total : products.length };
 }
 
-const pauseOneSecond = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
+export const waitForCjRateLimit = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
 
 export async function searchCjProducts(
   apiKey: string,
   params: CjSearchParams,
   fetchImpl: FetchLike,
   /** CJ allows one call per second, so the search waits a moment after the token call. Tests pass a no-op. */
-  wait: () => Promise<void> = pauseOneSecond,
+  wait: () => Promise<void> = waitForCjRateLimit,
 ): Promise<CjSearchResult> {
   const token = await getCjAccessToken(apiKey, fetchImpl);
   await wait();
@@ -314,7 +314,7 @@ export async function checkCjWarehouseFilter(
   apiKey: string,
   params: { keyword: string; country: string },
   fetchImpl: FetchLike,
-  wait: () => Promise<void> = pauseOneSecond,
+  wait: () => Promise<void> = waitForCjRateLimit,
 ): Promise<WarehouseCheckResult> {
   const token = await getCjAccessToken(apiKey, fetchImpl);
   const headers = { "CJ-Access-Token": token };

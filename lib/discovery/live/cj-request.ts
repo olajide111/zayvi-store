@@ -1,3 +1,5 @@
+import type { FeedItem } from "./cj";
+
 /** Checks what the admin typed for a CJ search or import. Pure, so it can be tested without a server. */
 
 export type CjRequest = {
@@ -69,4 +71,34 @@ export function parseCjRequest(body: unknown): CjRequestResult {
       stockedInMarket: input.stockedInMarket === true,
     },
   };
+}
+
+export type ReviewedCjItem = Pick<FeedItem, "externalProductId" | "originalUnitCost">;
+
+export function parseReviewedCjItems(input: unknown, limit: number): ReviewedCjItem[] | null {
+  if (!Array.isArray(input) || input.length < 1 || input.length > limit) return null;
+
+  const result: ReviewedCjItem[] = [];
+  const seen = new Set<string>();
+  for (const item of input) {
+    const id = typeof item?.externalProductId === "string" ? item.externalProductId.trim() : "";
+    const cost = item?.originalUnitCost;
+    if (!id || id.length > 200 || seen.has(id) || typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) {
+      return null;
+    }
+    seen.add(id);
+    result.push({ externalProductId: id, originalUnitCost: cost });
+  }
+  return result;
+}
+
+export function matchReviewedCjItems<T extends ReviewedCjItem>(reviewed: ReviewedCjItem[], current: T[]): T[] | null {
+  const byId = new Map(current.map(item => [item.externalProductId, item]));
+  const matched: T[] = [];
+  for (const selection of reviewed) {
+    const item = byId.get(selection.externalProductId);
+    if (!item || item.originalUnitCost !== selection.originalUnitCost) return null;
+    matched.push(item);
+  }
+  return matched;
 }

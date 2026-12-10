@@ -3,6 +3,7 @@
 import Link from "next/link";
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 
+import CjCostWatchPanel from "@/components/admin/CjCostWatchPanel";
 import ProductProfitPanel from "@/components/admin/ProductProfitPanel";
 import SupplierPhotoPanel from "@/components/admin/SupplierPhotoPanel";
 import { photoSource, PHOTO_SOURCE_LABEL } from "@/lib/discovery/supplier-photo";
@@ -419,6 +420,11 @@ export default function AdminProductsPage() {
             <div className="mt-2 text-lg font-semibold text-[#31543b]">Preview</div>
           </div>
         </div>
+
+        <CjCostWatchPanel
+          products={(data?.products ?? []).map((product) => ({ id: product.id, name: product.name, price: product.price }))}
+          settings={costSettings}
+        />
 
         <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 md:flex-row">
           <input

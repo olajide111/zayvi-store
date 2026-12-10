@@ -20,7 +20,7 @@ test('page renders headings, labelled fields and the review-first message', () =
   for (const id of ['cj-market', 'cj-supplier', 'cj-keyword', 'cj-rate']) {
     assert.match(html, new RegExp(`<label for="${id}"`), `${id} has a label`);
   }
-  assert.match(html, /Send these to the review queue/);
+  assert.match(html, /Send selected products to review/);
   assert.match(html, /Where products come from/);
   assert.match(html, /Where products could be sold later/);
 });

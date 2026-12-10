@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import CjFulfilmentCheck from "./CjFulfilmentCheck";
 
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 import { loadSavedCostSettings } from "@/lib/discovery/cost-settings-storage";
@@ -142,6 +143,7 @@ export default function SourceConnectionsView() {
   const [trendingOnly, setTrendingOnly] = useState(false);
   const [mostListedFirst, setMostListedFirst] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -213,6 +215,7 @@ export default function SourceConnectionsView() {
   }
 
   async function run(mode: "preview" | "import") {
+    if (mode === "preview") setPreview(null);
     setBusy(true);
     setError("");
     setNotice("");
@@ -221,17 +224,28 @@ export default function SourceConnectionsView() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, keyword, market, usdRate: Number(usdRate), supplierId, stockedInMarket: false, trendingOnly, mostListedFirst, page: 1, size: 20 }),
+        body: JSON.stringify({
+          mode, keyword, market, usdRate: Number(usdRate), supplierId,
+          stockedInMarket: false, trendingOnly, mostListedFirst, page: 1, size: 20,
+          reviewedItems: mode === "import" ? preview?.items
+            .filter(item => selectedIds.has(item.externalProductId))
+            .map(({ externalProductId, originalUnitCost }) => ({ externalProductId, originalUnitCost })) : undefined,
+        }),
       });
       if (response.status === 401) {
         window.location.href = "/admin";
         return;
       }
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.error || "CJ Dropshipping request failed.");
+      if (!response.ok) {
+        if (mode === "import" && response.status === 409) setPreview(null);
+        throw new Error(payload?.error || "CJ Dropshipping request failed.");
+      }
       if (mode === "preview") {
-        setPreview(payload as PreviewResponse);
-        const found = (payload as PreviewResponse).items.length;
+        const result = payload as PreviewResponse;
+        setPreview(result);
+        setSelectedIds(new Set(result.items.map(item => item.externalProductId)));
+        const found = result.items.length;
         setNotice(
           found === 0
             ? "0 products found. Try broader words. Nothing has been saved yet."
@@ -250,7 +264,7 @@ export default function SourceConnectionsView() {
 
   const rateValid = Number(usdRate) > 0;
   const canPreview = configured === true && rateValid && !busy;
-  const canImport = canPreview && Boolean(supplierId) && preview !== null && preview.items.length > 0;
+  const canImport = canPreview && Boolean(supplierId) && preview !== null && selectedIds.size > 0;
 
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
@@ -281,7 +295,8 @@ export default function SourceConnectionsView() {
             </p>
           )}
 
-          <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); if (canPreview) void run("preview"); }}>
+          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); if (canPreview) void run("preview"); }}>
+            <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="cj-market" className={label}>Market</label>
               <select id="cj-market" className={field} value={market} onChange={(event) => { setMarket(event.target.value as Market); setPreview(null); }}>
@@ -315,8 +330,9 @@ export default function SourceConnectionsView() {
             </div>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <button type="submit" className={adminAction} disabled={!canPreview}>{busy ? "Working..." : "Preview from CJ"}</button>
-              <button type="button" className={adminPrimaryAction} disabled={!canImport} onClick={() => void run("import")}>Send these to the review queue</button>
+              <button type="button" className={adminPrimaryAction} disabled={!canImport} onClick={() => void run("import")}>Send selected products to review{preview ? ` (${selectedIds.size})` : ""}</button>
             </div>
+            </fieldset>
           </form>
 
           <div className="mt-3">
@@ -367,6 +383,7 @@ export default function SourceConnectionsView() {
                 <caption className="sr-only">Products found on CJ Dropshipping</caption>
                 <thead>
                   <tr className="border-b border-[#dbe5dd] text-xs text-[#52635b]">
+                    <th scope="col" className="py-2 pr-3 font-semibold">Select</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">Product</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">CJ price (USD)</th>
                     <th scope="col" className="py-2 pr-3 font-semibold">Cost in {preview.currency}</th>
@@ -378,7 +395,26 @@ export default function SourceConnectionsView() {
                 <tbody>
                   {preview.items.map((item) => (
                     <tr key={item.externalProductId} className="border-b border-[#eef2ef] align-top">
-                      <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{item.name}<span className="block text-xs font-normal text-[#52635b]">{item.category}</span></th>
+                      <td className="py-2 pr-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${item.name}`}
+                          checked={selectedIds.has(item.externalProductId)}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelectedIds(current => {
+                              const next = new Set(current);
+                              if (checked) next.add(item.externalProductId);
+                              else next.delete(item.externalProductId);
+                              return next;
+                            });
+                          }}
+                        />
+                      </td>
+                      <th scope="row" className="py-2 pr-3 font-medium text-[#172a21]">{item.name}<span className="block text-xs font-normal text-[#52635b]">{item.category}</span>
+                        <CjFulfilmentCheck productId={item.externalProductId} market={market} />
+                      </th>
                       <td className="py-2 pr-3">{item.originalUnitCost === null ? "No price" : `USD ${item.originalUnitCost.toFixed(2)}`}</td>
                       <td className="py-2 pr-3">{money(item.unitCost, item.currency)}</td>
                       <td className="py-2 pr-3">{item.listedCount === null ? "Not stated" : item.listedCount.toLocaleString("en-GB")}</td>
