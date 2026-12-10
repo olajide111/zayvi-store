@@ -13,7 +13,7 @@ import {
   CjError,
   type FetchLike,
 } from '../lib/discovery/live/cj';
-import {matchReviewedCjItems, parseCjRequest} from '../lib/discovery/live/cj-request';
+import {matchReviewedCjItems, parseCjRequest, parseReviewedCjItems} from '../lib/discovery/live/cj-request';
 
 const OPTIONS = {currency: 'GBP' as const, usdRate: 0.8, rateNote: '1 USD = 0.8 GBP, typed by an admin on 2026-12-04'};
 const KEY = 'test-api-key-should-never-appear';
@@ -139,7 +139,7 @@ test('errors are plain and never contain the key or a token', async () => {
 });
 
 test('the request check accepts good input and explains bad input', () => {
-  const good = parseCjRequest({mode: 'import', market: 'GB', usdRate: '0.79', keyword: 'bottle', supplierId: '123e4567-e89b-12d3-a456-426614174000', reviewedItems: [{externalProductId: '1001', originalUnitCost: 4}]});
+  const good = parseCjRequest({mode: 'import', market: 'GB', usdRate: '0.79', keyword: 'bottle', supplierId: '123e4567-e89b-12d3-a456-426614174000'});
   assert.equal(good.ok, true);
   if (good.ok) {
     assert.equal(good.value.page, 1);
@@ -199,13 +199,14 @@ test('descriptions from CJ show real characters, not HTML entities, and stay pla
 });
 
 test('CJ import requires a valid, unique selection from a preview', () => {
-  const input = {mode: 'import', market: 'GB', usdRate: 0.79, supplierId: '123e4567-e89b-12d3-a456-426614174000'};
   const item = {externalProductId: '1001', originalUnitCost: 4};
-  assert.equal(parseCjRequest(input).ok, false);
-  assert.equal(parseCjRequest({...input, reviewedItems: [item, item]}).ok, false);
-  assert.equal(parseCjRequest({...input, reviewedItems: [{...item, originalUnitCost: '4'}]}).ok, false);
-  assert.equal(parseCjRequest({...input, reviewedItems: [item]}).ok, true);
+  assert.equal(parseReviewedCjItems(undefined, 20), null);
+  assert.equal(parseReviewedCjItems([item, item], 20), null);
+  assert.equal(parseReviewedCjItems([item], 0), null);
+  assert.equal(parseReviewedCjItems([{...item, originalUnitCost: '4'}], 20), null);
+  assert.deepEqual(parseReviewedCjItems([item], 20), [item]);
 });
+
 
 test('CJ import keeps the exact selection when results are reordered or new products appear', () => {
   const first = {externalProductId: '1001', originalUnitCost: 4};

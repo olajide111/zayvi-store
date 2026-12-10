@@ -2,8 +2,6 @@ import type { FeedItem } from "./cj";
 
 /** Checks what the admin typed for a CJ search or import. Pure, so it can be tested without a server. */
 
-export type ReviewedCjItem = Pick<FeedItem, "externalProductId" | "originalUnitCost">;
-
 export type CjRequest = {
   mode: "preview" | "import";
   keyword: string;
@@ -12,7 +10,6 @@ export type CjRequest = {
   market: "GB" | "NG";
   usdRate: number;
   supplierId: string | null;
-  reviewedItems: ReviewedCjItem[];
   trendingOnly: boolean;
   mostListedFirst: boolean;
   stockedInMarket: boolean;
@@ -52,25 +49,11 @@ export function parseCjRequest(body: unknown): CjRequestResult {
   if (size === null) return { ok: false, error: "Results per page must be a whole number from 1 to 100." };
 
   let supplierId: string | null = null;
-  const reviewedItems: ReviewedCjItem[] = [];
   if (mode === "import") {
     if (typeof input.supplierId !== "string" || !UUID.test(input.supplierId)) {
       return { ok: false, error: "Choose the verified supplier these products belong to." };
     }
     supplierId = input.supplierId;
-    if (!Array.isArray(input.reviewedItems) || input.reviewedItems.length < 1 || input.reviewedItems.length > size) {
-      return { ok: false, error: "Preview CJ products and select which ones to send for review." };
-    }
-    const seen = new Set<string>();
-    for (const item of input.reviewedItems) {
-      const id = typeof item?.externalProductId === "string" ? item.externalProductId.trim() : "";
-      const cost = item?.originalUnitCost;
-      if (!id || id.length > 200 || seen.has(id) || typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) {
-        return { ok: false, error: "The selected CJ products are invalid. Run a fresh preview." };
-      }
-      seen.add(id);
-      reviewedItems.push({ externalProductId: id, originalUnitCost: cost });
-    }
   }
 
   return {
@@ -83,12 +66,30 @@ export function parseCjRequest(body: unknown): CjRequestResult {
       market,
       usdRate,
       supplierId,
-      reviewedItems,
       trendingOnly: input.trendingOnly === true,
       mostListedFirst: input.mostListedFirst === true,
       stockedInMarket: input.stockedInMarket === true,
     },
   };
+}
+
+export type ReviewedCjItem = Pick<FeedItem, "externalProductId" | "originalUnitCost">;
+
+export function parseReviewedCjItems(input: unknown, limit: number): ReviewedCjItem[] | null {
+  if (!Array.isArray(input) || input.length < 1 || input.length > limit) return null;
+
+  const result: ReviewedCjItem[] = [];
+  const seen = new Set<string>();
+  for (const item of input) {
+    const id = typeof item?.externalProductId === "string" ? item.externalProductId.trim() : "";
+    const cost = item?.originalUnitCost;
+    if (!id || id.length > 200 || seen.has(id) || typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) {
+      return null;
+    }
+    seen.add(id);
+    result.push({ externalProductId: id, originalUnitCost: cost });
+  }
+  return result;
 }
 
 export function matchReviewedCjItems<T extends ReviewedCjItem>(reviewed: ReviewedCjItem[], current: T[]): T[] | null {
