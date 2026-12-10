@@ -10,6 +10,13 @@ import { THEME_FONTS, themePalettes } from "@/lib/theme-appearance";
 import editor from "./content-editor.module.css";
 import styles from "../../../platform.module.css";
 
+const themeDescriptions: Record<string, string> = {
+  canvas: "A clean, product-first layout.",
+  mayfair: "A centred introduction with a warm colour palette.",
+  camden: "Bold typography and a strong accent.",
+  soho: "Rounded product cards with violet accents.",
+};
+
 export default function ContentEditor({ content }: { content: MerchantPreviewContent }) {
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
   const [headline, setHeadline] = useState(content.draft?.headline ?? "");
@@ -40,7 +47,7 @@ export default function ContentEditor({ content }: { content: MerchantPreviewCon
                   {theme.headline}
                 </span>
                 <strong>{theme.name}</strong>
-                <span className={editor.themeDescription}>{theme.description}</span>
+                <span className={editor.themeDescription}>{themeDescriptions[theme.id]}</span>
               </label>
             ))}
           </div>
@@ -61,9 +68,9 @@ export default function ContentEditor({ content }: { content: MerchantPreviewCon
             </div>
           </div>
           <div className={styles.actions}>
-            <Link className={styles.textLink} href={`${preview}?${lookQuery}`}>Try selected theme</Link>
-            <Link className={styles.textLink} href={`${preview}?view=draft`}>View saved draft</Link>
-            <Link className={styles.textLink} href={preview}>View published Preview</Link>
+            <Link className={styles.textLink} href={`${preview}?${lookQuery}`} target="_blank" rel="noopener">Try selected theme</Link>
+            <Link className={styles.textLink} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
+            <Link className={styles.textLink} href={preview} target="_blank" rel="noopener">View published Preview</Link>
           </div>
           {publishedTheme && <p>Published theme: {publishedTheme}</p>}
         </section>
