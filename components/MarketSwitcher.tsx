@@ -6,12 +6,13 @@ import { useEffect, useRef } from "react";
 import type { ContentMarket } from "@/lib/storefront-content";
 import { marketDetails, marketPath, type StorefrontMarketSettings } from "@/lib/storefront-market";
 
-export default function MarketSwitcher({ market, settings, guides = false, compact = false, previewPath }: {
+export default function MarketSwitcher({ market, settings, guides = false, compact = false, previewPath, previewSearch = "" }: {
   market: ContentMarket;
   settings: StorefrontMarketSettings;
   guides?: boolean;
   compact?: boolean;
   previewPath?: string;
+  previewSearch?: string;
 }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const canSwitch = settings.showSwitcher && settings.enabledMarkets.length > 1;
@@ -62,7 +63,7 @@ export default function MarketSwitcher({ market, settings, guides = false, compa
           <div className={menuClassName}>
             <p className="px-2 py-2 font-semibold">Preview country</p>
             {otherMarkets.map(code => (
-              <Link key={code} href={marketPath(previewPath, code)} className={optionClassName}
+              <Link key={code} href={marketPath(previewPath, code) + previewSearch} className={optionClassName}
                 onClick={() => { if (disclosure.current) disclosure.current.open = false; }}>
                 <span>{marketDetails[code].name}</span>
                 <span className="font-normal text-[#52635b]">{marketDetails[code].currency}</span>

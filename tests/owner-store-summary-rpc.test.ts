@@ -166,6 +166,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const copy:MerchantPreviewCopy={headline:'Meet Hammy',intro:'Clothes for everyday life.',about:'Made for short trips.',
     contactEmail:'support@example.test',deliveryAndReturns:'Contact us for return instructions.',
     menu:['contact','collection','about'],
+    design:{themeId:'camden',palette:'night',font:'sans'},
     tabs:[{id:'befc3f06-6dc0-4a97-860e-1d59009cf243',title:'Size guide',body:'Check the measurements.'}]};
    const draft=await content.save(token,{copy,revision:null,publish:false});
    assert(!('conflict' in draft));
@@ -184,7 +185,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const tab = copy.tabs![0];
    assert.equal(parseMerchantPreviewCopy({...copy,tabs:[tab,{...tab,title:'FAQs'}]}),null);
    assert.equal(parseMerchantPreviewCopy({...copy,tabs:[{...tab,title:'  contact us ' }]}),null);
-   const editedCopy = {...copy,tabs:[{...tab,title:'Fit guide',body:'Updated measurements.'}]};
+   assert.equal(parseMerchantPreviewCopy({...copy,design:{themeId:'unknown',palette:'night',font:'sans'}}),null);
+   const editedCopy:MerchantPreviewCopy = {...copy,tabs:[{...tab,title:'Fit guide',body:'Updated measurements.'}],
+    design:{themeId:'soho',palette:'paper',font:'serif'}};
+
    const edited = await content.save(token,{copy:editedCopy,revision:published.revision,publish:false});
    assert(!('conflict' in edited));
    assert.deepEqual(edited.draft,editedCopy);
@@ -196,9 +200,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert(!('conflict' in fresh));
    assert.deepEqual(fresh.published,editedCopy);
    assert.equal(fresh.draft?.about,undefined);
+   assert.deepEqual(fresh.draft?.design,editedCopy.design);
    const removed=await content.save(token,{copy:{headline:copy.headline,intro:copy.intro},revision:fresh.revision,publish:true});
    assert(!('conflict' in removed));
-   assert.deepEqual((await content.read(token)).published,{headline:copy.headline,intro:copy.intro});
+   assert.deepEqual((await content.read(token)).published,{headline:copy.headline,intro:copy.intro,design:editedCopy.design});
   });
   await t.test('merchant delivery separates market settings, preserves defaults and rejects stale edits',async()=>{
    const merchantDelivery=createPrivateMerchantDelivery(config,secret,{

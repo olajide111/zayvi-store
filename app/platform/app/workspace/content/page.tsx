@@ -11,8 +11,8 @@ export default async function Page() {
   return (
     <div className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
-      <h1>Storefront content<span>.</span></h1>
-      <p className={styles.lead}>Edit the homepage, About Us and Contact Us, or add your own tabs. Save a draft to keep editing. Publish to update the private buyer preview for both countries.</p>
+      <h1>Design your storefront<span>.</span></h1>
+      <p className={styles.lead}>Choose a theme, then edit your homepage, store menu and policies. Publishing updates the private buyer preview for both countries.</p>
       {content ? <ContentEditor content={content} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
       <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
     </div>

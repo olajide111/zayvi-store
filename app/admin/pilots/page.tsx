@@ -14,6 +14,7 @@ export default function StorePilotsPage() {
           <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Sign in with Ola’s merchant account to manage products, preview the storefront, and test orders. The merchant workspace opens for the store attached to the signed-in account.</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link href="/platform/app" className={adminPrimaryAction}>Open merchant app</Link>
+            <Link href="/platform/app/workspace/content#storefront-design" className={adminAction}>Design Ola’s storefront</Link>
             <Link href="/platform/app/workspace/catalogue" className={adminAction}>Open merchant catalogue</Link>
           </div>
         </section>

@@ -197,3 +197,65 @@
 }
 
 .storeSection, .previewStore :global(#merchant-preview-collection) { scroll-margin-top: 9rem; }
+
+.previewStore[data-theme] {
+  --ink: var(--preview-ink);
+  --paper: var(--preview-paper);
+  --accent: var(--preview-accent);
+  --preview-line: color-mix(in srgb, var(--preview-ink) 23%, var(--preview-paper));
+  font-family: var(--preview-font);
+}
+
+.previewStore[data-theme] > header { background: var(--preview-paper); }
+
+.previewStore[data-theme] .toolbar,
+.previewStore[data-theme] .storeHero {
+  background: color-mix(in srgb, var(--preview-paper) 92%, var(--preview-accent));
+}
+
+.previewStore[data-theme] .storeHero a {
+  background: var(--preview-accent);
+  color: var(--preview-accent-ink);
+}
+
+.previewStore[data-theme] .productCard,
+.previewStore[data-theme] .emptyCollection,
+.previewStore[data-theme] select {
+  background: var(--preview-paper);
+  color: var(--preview-ink);
+}
+
+.previewStore[data-theme="canvas"] .storeHero {
+  background: var(--preview-paper);
+  padding-block: clamp(24px, 5vw, 58px);
+}
+
+.previewStore[data-theme="mayfair"] .storeHero > div {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.previewStore[data-theme="camden"] .storeHero { border-top: 8px solid var(--preview-accent); }
+.previewStore[data-theme="camden"] .storeHero h1 { font-weight: 850; text-transform: uppercase; }
+.previewStore[data-theme="soho"] .productCard { border-radius: 22px; }
+
+.credit {
+  padding: 24px max(18px, calc((100% - 1200px) / 2));
+  border-top: 1px solid var(--preview-line);
+  font-size: .8rem;
+}
+
+.credit a { text-decoration: underline; text-underline-offset: 3px; }
+
+.previewStore[data-theme] > header button {
+  background: var(--preview-ink);
+  color: var(--preview-paper);
+}
+
+.previewStore[data-theme] .productCard :is(h3, p, summary) { color: inherit; }
+
+.previewStore[data-theme] .dialog {
+  --ink: #171b29;
+  --paper: #fff;
+}

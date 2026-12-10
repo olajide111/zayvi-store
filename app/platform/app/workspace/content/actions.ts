@@ -28,6 +28,9 @@ export async function savePreviewContent(state: ContentEditorState, data: FormDa
     deliveryAndReturns: data.get("deliveryAndReturns") ?? undefined,
     menu: data.get("customMenu") === "on" ? data.getAll("menu").filter(value => value !== "") : undefined,
     tabs,
+    design: data.has("themeId") ? {
+      themeId: data.get("themeId"), palette: data.get("palette"), font: data.get("font"),
+    } : undefined,
   });
   const revision = data.get("revision");
   const intent = data.get("intent");
@@ -39,11 +42,13 @@ export async function savePreviewContent(state: ContentEditorState, data: FormDa
   try {
     const result = await session.runtime.content.save(session.token, { copy, revision: revision || null, publish });
     if ("conflict" in result) return { ...state, error: "Content changed in another tab. Reload before saving again.", notice: undefined };
+    const publishedCopy = !copy.design && result.published?.design ? { ...copy, design: result.published.design } : copy;
     if (result.draft?.about !== copy.about || result.draft?.contactEmail !== copy.contactEmail ||
         result.draft?.deliveryAndReturns !== copy.deliveryAndReturns ||
         JSON.stringify(result.draft?.menu) !== JSON.stringify(copy.menu) ||
         JSON.stringify(result.draft?.tabs) !== JSON.stringify(copy.tabs) ||
-        (publish && JSON.stringify(result.published) !== JSON.stringify(copy))) {
+        (copy.design && JSON.stringify(result.draft?.design) !== JSON.stringify(copy.design)) ||
+        (publish && JSON.stringify(result.published) !== JSON.stringify(publishedCopy))) {
       return { content: result, error: "This deployment did not save all storefront settings. Your edits are still in the form." };
     }
     revalidatePath("/platform/app/workspace/content");

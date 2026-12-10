@@ -78,6 +78,7 @@ export default async function MerchantWorkspace() {
           <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
         </div>
         <div className={workspace.accountActions}>
+          <Link className={styles.textLink} href="/platform/app/workspace/content#storefront-design">Design storefront</Link>
           <Link className={styles.textLink} href="/platform/app/workspace/preview">Buyer preview</Link>
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
         </div>

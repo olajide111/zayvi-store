@@ -21,9 +21,12 @@ export async function readMerchantPreviewContent(client: StoreDatabaseClient, co
 export async function saveMerchantPreviewContent(client: StoreDatabaseClient, context: StoreRequestContext, input: PreviewContentUpdate) {
   const current = await readMerchantPreviewContent(client, context);
   if (current.revision !== input.revision) return { conflict: true };
+  // Older workspace clients can edit copy without submitting the saved design.
+  const savedDesign = current.draft?.design ?? current.published?.design;
+  const copy = !input.copy.design && savedDesign ? { ...input.copy, design: savedDesign } : input.copy;
   const next = {
-    draft: input.copy,
-    published: input.publish ? input.copy : current.published,
+    draft: copy,
+    published: input.publish ? copy : current.published,
     revision: randomUUID(),
   };
   const { rows } = await client.query(`
