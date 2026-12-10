@@ -117,7 +117,7 @@ test('cost settings panel renders both markets with labelled fields and says whe
   assert.match(html, /Cost settings \(for the margin score\)/);
   for (const id of ['cost-GB-priceMultiplier', 'cost-NG-paymentFeePercent', 'cost-GB-usdRate']) assert.ok(html.includes(`for="${id}"`) && html.includes(`id="${id}"`), id);
   assert.match(html, /stay in this browser; nothing is saved on the server/);
-  assert.match(html, /VAT, customs duty, marketing and returns are not included/);
+  assert.match(html, /Customs duty is never included/);
 });
 
 test('margin column shows profit per sale, flags losses, and sorts highest margin first with unknowns last', () => {

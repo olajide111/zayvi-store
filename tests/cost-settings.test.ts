@@ -77,3 +77,19 @@ test('VAT rate is optional, validated, and old saved settings without it still l
   assert.equal(parseCostSettings({GB: {...gb, vatPercent: 80}}).ok, false);
   assert.equal(parseCostSettings({GB: {...gb, vatPercent: -1}}).ok, false);
 });
+
+test('returns, platform fee, ads and TikTok markup are optional, validated, and feed the ranking economics', () => {
+  const ok = parseCostSettings({GB: {...gb, returnsPercent: 5, platformFeePercent: 10, adCostPerOrder: 1.5, tiktokMarkup: 1.3}});
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.equal(ok.settings.GB?.tiktokMarkup, 1.3);
+    const ctx = marketContextFromSettings(ok.settings.GB, 'GB', 4);
+    assert.equal(ctx?.economics?.inputs.platformFeeRate, 0.1);
+    assert.equal(ctx?.economics?.inputs.marketingCostPerOrder, 1.5);
+    assert.equal(ctx?.economics?.inputs.returnsAllowance, 0.5);
+  }
+  const defaults = parseCostSettings({GB: gb});
+  assert.ok(defaults.ok && defaults.settings.GB?.tiktokMarkup === 1.25 && defaults.settings.GB?.returnsPercent === 0);
+  assert.equal(parseCostSettings({GB: {...gb, tiktokMarkup: 0.5}}).ok, false);
+  assert.equal(parseCostSettings({GB: {...gb, returnsPercent: 90}}).ok, false);
+});

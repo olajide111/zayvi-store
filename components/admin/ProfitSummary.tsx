@@ -17,6 +17,7 @@ export default function ProfitSummary({ breakdown, currency, settingsLine }: { b
     ["Packing", `-${money(breakdown.packing).replace("-", "")}`],
     ["Payment fee", `-${money(breakdown.paymentFee).replace("-", "")}`],
   ];
+  if (breakdown.otherCosts > 0) rows.push(["Returns, platform fee and ads", `-${money(breakdown.otherCosts).replace("-", "")}`]);
   if (breakdown.vat > 0) rows.splice(1, 0, ["VAT included in the price", `-${money(breakdown.vat).replace("-", "")}`]);
   return (
     <div className="mt-4 rounded-xl border border-[#dfe6e1] bg-[#f7f8f6] p-3 text-sm" aria-live="polite">
@@ -40,7 +41,7 @@ export default function ProfitSummary({ breakdown, currency, settingsLine }: { b
       {loses && <p role="alert" className="mt-2 font-semibold text-red-800">This price loses money on every sale.</p>}
       <p className="mt-2 text-xs text-[#52635b]">
         {breakdown.breakEven === null ? "Fees alone are more than the price." : `Lowest price that does not lose money: ${money(breakdown.breakEven)}.`}{" "}
-        {settingsLine} {breakdown.vat > 0 ? "" : "VAT is not included. "}Customs duty, marketing and returns are not included.
+        {settingsLine} {breakdown.vat > 0 ? "" : "VAT is not included. "}Customs duty is not included. Returns, platform fee and ads are counted only if set in Cost settings.
       </p>
     </div>
   );
