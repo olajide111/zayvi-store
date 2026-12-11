@@ -1,5 +1,6 @@
 "use client";
 
+import { guidanceForState } from "@/lib/printful/status-policy";
 import { useState } from "react";
 
 export type PrintfulAllocationView = {
@@ -69,6 +70,9 @@ export default function PrintfulAllocationPanel({ orderId, allocationId, paid, p
         </div>
       </div>
       {!paid && printful.orderId === null && <p className="mt-2 text-gray-500">A draft can only be created once Zayvi has confirmed payment.</p>}
+      {printful.orderId !== null && (() => { const g = guidanceForState(printful.state); return (
+        <p role={g.category === "needs_staff" ? "alert" : undefined} className={"mt-2 " + (g.category === "needs_staff" ? "font-semibold text-amber-900" : "text-[#52635b]")}>{g.message}</p>
+      ); })()}
       {printful.lastError && <p role="alert" className="mt-2 text-red-800">{printful.lastError}</p>}
       {printful.shipments.length > 0 && (
         <ul className="mt-2 space-y-1" aria-label="Shipments">
