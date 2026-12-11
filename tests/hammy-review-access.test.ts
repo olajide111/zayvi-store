@@ -60,12 +60,11 @@ test("review cookies expire, reject tampering and stop working when the code cha
 
 test("review hostname: signed-out visitors get the access screen, never the shop", () => {
   withEnv(env, () => {
-    for (const path of ["/", "/admin/pilots/hammy/preview?department=Men"]) {
-      const response = proxy(req(path));
-      assert.equal(response.status, 303);
-      assert.equal(new URL(response.headers.get("location")!).pathname, "/gate");
-      assert.match(response.headers.get("x-robots-tag")!, /noindex/);
-    }
+    const response = proxy(req("/"));
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")!).pathname, "/gate");
+    assert.match(response.headers.get("x-robots-tag")!, /noindex/);
+    assert.equal(proxy(req("/admin/pilots/hammy/preview?department=Men")).status, 404);
     assert.match(rewrittenTo(proxy(req("/gate")))!, /\/hammy-review\/gate$/);
     assert.equal(proxy(req("/hammy-prints/hammy-print-build-slowly-tee.webp")).status, 401);
   });
@@ -74,7 +73,7 @@ test("review hostname: signed-out visitors get the access screen, never the shop
 test("review hostname: a signed-in reviewer sees only the shop and shop images", () => {
   withEnv(env, () => {
     const cookie = `${HAMMY_REVIEW_COOKIE}=${createHammyReviewSession()}`;
-    for (const path of ["/", "/?view=collection&department=Men", "/admin/pilots/hammy/preview?department=Women"]) {
+    for (const path of ["/", "/?view=collection&department=Men", "/?view=product&product=hammy-demo-tee"]) {
       const response = proxy(req(path, { cookie }));
       assert.match(rewrittenTo(response)!, /\/hammy-review(\?|$)/, path);
       assert.match(response.headers.get("x-robots-tag")!, /noindex/);
@@ -90,7 +89,7 @@ test("review hostname: admin, API, orders, payments and checkout are blocked eve
   withEnv({ ...env, ZAYVI_ADMIN_PASSWORD: "test-admin-password", ZAYVI_UPLOAD_SECRET: "test-signing-key" }, () => {
     const admin = createAdminSession();
     const cookie = `${HAMMY_REVIEW_COOKIE}=${createHammyReviewSession()}${admin ? `; ${ADMIN_COOKIE}=${admin}` : ""}`;
-    for (const path of ["/admin", "/admin/orders", "/admin/printful", "/admin/pilots/hammy", "/admin/pilots/hammy/integrations", "/api/admin/session", "/api/admin/printful/create-draft",
+    for (const path of ["/admin", "/admin/orders", "/admin/printful", "/admin/pilots/hammy", "/admin/pilots/hammy/integrations", "/admin/pilots/hammy/preview?department=Women", "/api/admin/session", "/api/admin/printful/create-draft",
       "/api/checkout", "/checkout", "/orders", "/payments", "/cart", "/hammy-review", "/hammy-review/gate", "/_hammy", "/robots.txt/../admin"]) {
       const response = proxy(req(path, { cookie }));
       assert.equal(response.status, 404, path);
@@ -98,6 +97,7 @@ test("review hostname: admin, API, orders, payments and checkout are blocked eve
     }
     for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
       assert.equal(proxy(req("/", { method, cookie })).status, 404, method);
+      assert.equal(proxy(req("/robots.txt", { method, cookie })).status, 404, method);
       assert.equal(proxy(req("/admin/pilots/hammy/preview", { method, cookie })).status, 404, method);
     }
     assert.match(rewrittenTo(proxy(req("/access", { method: "POST" })))!, /\/hammy-review\/access$/);
