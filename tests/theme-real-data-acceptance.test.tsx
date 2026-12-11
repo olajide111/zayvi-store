@@ -16,6 +16,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ALL_STUDIO_THEMES,type StudioTheme} from '../lib/theme-registry';
+import {parseMerchantPreviewCopy} from '../lib/merchant-preview-content';
 import ThemedShop from '../components/themes/ThemedShop';
 import {MerchantStory,MerchantSocial} from '../components/themes/ThemeMerchantContent';
 import {themeCatalogue,formatThemePrice} from '../lib/theme-catalogue';
@@ -282,4 +283,17 @@ test("private catalogue theme trials show only supplied merchant products", () =
   assert.match(markup, /Add to preview bag/);
   assert.doesNotMatch(markup, /Add to cart|SAMPLE PRODUCTS/);
   assert.match(render([]), /No products match this selection/);
+});
+
+
+test('merchant storefront drafts can save every free theme and reject preview-only themes', () => {
+  for (const theme of ALL_STUDIO_THEMES) {
+    const design = { themeId: theme.id, palette: 'signature', font: 'theme' };
+    const copy = parseMerchantPreviewCopy({ headline: 'Ola', intro: 'Browse the collection.', design });
+    if (theme.premium || theme.reviewOnly) {
+      assert.equal(copy, null, theme.id);
+    } else {
+      assert.deepEqual(copy?.design, design, theme.id);
+    }
+  }
 });

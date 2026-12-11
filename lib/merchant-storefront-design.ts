@@ -1,12 +1,7 @@
 import { ALL_STUDIO_THEMES } from "./theme-registry";
 import { validateAppearance } from "./theme-appearance";
 
-const themeIds = ["canvas", "mayfair", "camden", "soho"] as const;
-
-export const merchantStorefrontThemes = themeIds.flatMap(id => {
-  const theme = ALL_STUDIO_THEMES.find(item => item.id === id);
-  return theme ? [theme] : [];
-});
+export const merchantStorefrontThemes = ALL_STUDIO_THEMES.filter(theme => !theme.premium && !theme.reviewOnly);
 
 export type MerchantStorefrontDesign = {
   themeId: string;
