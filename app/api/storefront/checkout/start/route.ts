@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { loadActiveKredalTestConnection, startKredalTestCheckout } from "@/lib/kredal-test-checkout";
 import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 import { resolveCheckoutConnection } from "@/lib/checkout-connection";
+import { storeIdForHost } from "@/lib/store-payment-scope";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 import { previewBuyerDraftCookie, previewBuyerDraftKey, readPreviewBuyerDraft } from "@/lib/preview-buyer-draft";
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "The saved order reference is required." }, { status: 400, headers });
   }
 
-  const connection = await resolveCheckoutConnection("NG", { loadKredalConnection: loadActiveKredalTestConnection });
+  const connection = await resolveCheckoutConnection("NG", { storeId: storeIdForHost(request.headers.get("host")), loadKredalConnection: loadActiveKredalTestConnection });
   if (!connection.available) {
     return NextResponse.json({ error: connection.message, code: "payment_unavailable" }, { status: 409, headers });
   }
