@@ -17,3 +17,10 @@ test('care copy states real policy: UK only, 14-day cancellation, faulty items',
   assert.match(all,/damaged, misprinted/);
   assert.doesNotMatch(all,/preview cannot accept orders/i);
 });
+
+test('privacy and terms name the operator, partners and UK rights, and nothing is invented while facts are unset',()=>{
+  const privacy=JSON.stringify(HAMMY_CUSTOMER_CARE.privacy),terms=JSON.stringify(HAMMY_CUSTOMER_CARE.terms);
+  assert.match(privacy,/Square/);assert.match(privacy,/Printful/);assert.match(privacy,/Information Commissioner/);assert.match(privacy,/to be confirmed/);
+  assert.match(terms,/United Kingdom/);assert.match(terms,/England and Wales/);assert.match(terms,/to be confirmed/);
+  assert.doesNotMatch(privacy+terms,/design preview|demonstration/i);
+});
