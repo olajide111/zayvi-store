@@ -1,5 +1,6 @@
 const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
 const { recordCjTracking } = require("./cj-allocation-tracking");
+const { providerKeyFrom, insertSupplierOnce } = require("./supplier-registry");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -3756,6 +3757,7 @@ async function createSupplier(input) {
   const contactEmail = String(input?.contactEmail || "").trim().toLowerCase() || null;
   const contactPhone = String(input?.contactPhone || "").trim() || null;
   const website = String(input?.website || "").trim() || null;
+  const providerKey = providerKeyFrom(input);
 
   if (!name || name.length > 160) {
     const error = new Error("Supplier name is required and must be 160 characters or fewer.");
@@ -3800,7 +3802,7 @@ async function createSupplier(input) {
         throw new Error("Active main store not found.");
       }
 
-      const supplierCode =
+      const supplierCode = providerKey ||
         "SUP-" +
         crypto
           .createHash("sha256")
@@ -3809,44 +3811,10 @@ async function createSupplier(input) {
           .slice(0, 10)
           .toUpperCase();
 
-      const result = await tx.query(
-        `
-          INSERT INTO commerce_suppliers (
-            tenant_id,
-            store_id,
-            supplier_code,
-            name,
-            supplier_type,
-            market_code,
-            fulfilment_model,
-            verification_status,
-            contact_name,
-            contact_email,
-            contact_phone,
-            website
-          )
-          VALUES (
-            $1, $2, $3, $4, $5, $6, $7,
-            'pending_review', $8, $9, $10, $11
-          )
-          RETURNING *
-        `,
-        [
-          tenantId,
-          storeResult.rows[0].id,
-          supplierCode,
-          name,
-          supplierType,
-          marketCode,
-          fulfilmentModel,
-          contactName,
-          contactEmail,
-          contactPhone,
-          website
-        ]
-      );
-
-      const row = result.rows[0];
+      const { row, created } = await insertSupplierOnce(tx, {
+        tenantId, storeId: storeResult.rows[0].id, supplierCode, name, supplierType, marketCode, fulfilmentModel,
+        contactName, contactEmail, contactPhone, website
+      }, providerKey);
       return {
         id: row.id,
         supplierCode: row.supplier_code,
@@ -3861,6 +3829,7 @@ async function createSupplier(input) {
         contactPhone: row.contact_phone,
         website: row.website,
         activeOffers: 0,
+        created,
         createdAt: row.created_at,
         updatedAt: row.updated_at
       };
@@ -11098,7 +11067,7 @@ exports.handler = async (event, context) => {
   if (method === "POST" && routePath.endsWith("/suppliers")) {
     try {
       const supplier = await createSupplier(parseBody(event));
-      return response(201, {
+      return response(supplier.created === false ? 200 : 201, {
         source: "postgresql",
         supplier
       });

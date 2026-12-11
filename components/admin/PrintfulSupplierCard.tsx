@@ -22,11 +22,11 @@ export default function PrintfulSupplierCard({ suppliers, loaded, onAdded }: { s
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: PRINTFUL_SUPPLIER.name, website: PRINTFUL_SUPPLIER.website, ...PRINTFUL_SUPPLIER.registry }),
+        body: JSON.stringify({ providerKey: PRINTFUL_SUPPLIER.code, name: PRINTFUL_SUPPLIER.name, website: PRINTFUL_SUPPLIER.website, ...PRINTFUL_SUPPLIER.registry }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.error || "Could not add Printful to the supplier registry.");
-      setMessage("Printful added to the supplier registry. It stays pending review.");
+      setMessage(payload?.supplier?.created === false ? "Printful was already in the supplier registry (added in another session)." : "Printful added to the supplier registry. It stays pending review.");
       await onAdded();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not add Printful to the supplier registry.");
