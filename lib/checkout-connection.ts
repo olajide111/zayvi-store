@@ -1,4 +1,5 @@
 import { squareSandboxConfigured } from "@/lib/merchant-preview-connection";
+import { storeMayUseConnection } from "@/lib/store-payment-scope";
 
 export type CheckoutMarket = "GB" | "NG";
 
@@ -10,6 +11,8 @@ export const paymentUnavailableMessage =
   "Payment is not available for this store right now. Nothing has been charged. Please try again later or contact the store.";
 
 type Dependencies = {
+  /** The store this request is for, taken from the server-received host. Missing means unavailable. */
+  storeId?: string | null;
   env?: Record<string, string | undefined>;
   /** Required for NG; passed by server routes so this module stays free of server-only code. */
   loadKredalConnection?: () => Promise<string>;
@@ -25,10 +28,16 @@ export async function resolveCheckoutConnection(market: CheckoutMarket, deps: De
   const env = deps.env ?? process.env;
 
   if (market === "GB") {
+    if (!storeMayUseConnection(deps.storeId, "square", env)) {
+      return { available: false, provider: "square", currency: "GBP", reason: "store_not_connected", message: paymentUnavailableMessage };
+    }
     if (squareSandboxConfigured(env)) return { available: true, provider: "square", currency: "GBP" };
     return { available: false, provider: "square", currency: "GBP", reason: "square_not_configured", message: paymentUnavailableMessage };
   }
 
+  if (!storeMayUseConnection(deps.storeId, "kredal", env)) {
+    return { available: false, provider: "kredal", currency: "NGN", reason: "store_not_connected", message: paymentUnavailableMessage };
+  }
   if (env.VERCEL_ENV === "production" || env.KREDAL_MODE !== "test") {
     return { available: false, provider: "kredal", currency: "NGN", reason: "kredal_not_approved_for_this_environment", message: paymentUnavailableMessage };
   }
