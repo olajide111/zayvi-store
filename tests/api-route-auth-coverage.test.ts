@@ -40,6 +40,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   "app/api/sandbox/v1/catalogue/products/route.ts": "developer sandbox, static example data",
   "app/api/sandbox/v1/events/order-paid/route.ts": "developer sandbox, static example data",
   "app/api/storefront/cart/price/route.ts": "shopper cart pricing",
+  "app/api/storefront/checkout/connection/route.ts": "shopper payment availability",
   "app/api/storefront/checkout/square/route.ts": "shopper payment",
   "app/api/storefront/checkout/start/route.ts": "shopper checkout",
   "app/api/storefront/delivery/route.ts": "shopper delivery quote",
