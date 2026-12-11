@@ -1,12 +1,14 @@
 import {ALL_STUDIO_THEMES} from './theme-registry';
 import type {StudioProduct} from './theme-studio';
 
+/** `launch` (default) shows only the five real print-on-demand products. `demo` adds the older stock-photo styles for design previews and tests. */
+export const HAMMY_CATALOGUE_MODE:'launch'|'demo'=process.env.NEXT_PUBLIC_HAMMY_CATALOGUE==='demo'?'demo':'launch';
 // A design brief, not a tenant ID, active store context or live catalogue.
 export const HAMMY_PILOT={
  name:'Hammy Store',industry:'General fashion',themeId:'atelier',
  headline:'Style for every generation.',
  colours:{canvas:'#F7F8FB',ink:'#171B29',accent:'#2846C8'},
- departments:['Women','Men','Kids','Baby','Sportswear','Footwear','Accessories','Traditional'],
+ departments:HAMMY_CATALOGUE_MODE==='launch'?['Women','Men','Accessories']:['Women','Men','Kids','Baby','Sportswear','Footwear','Accessories','Traditional'],
  status:'design-preview' as const,
 };
 export const HAMMY_THEME=ALL_STUDIO_THEMES.find(theme=>theme.id===HAMMY_PILOT.themeId)!;
@@ -41,8 +43,8 @@ const HAMMY_DEMO_PRODUCTS:HammyProduct[]=[
  colours:product.category==='Footwear'?['Blue / white']:product.category==='Baby'||product.category==='Kids'?['Natural','Blue']:['As pictured','Black'],
 }));
 // Real print-on-demand styles (Printful variants mapped and test-drafted). Prices are proposed GBP prices incl. margin, excluding VAT.
-// Images are design previews, not garment photos or verified mockups. Checkout is not connected: these are not yet orderable.
-const printNote='Printed to order. Design preview only: the garment mockup is pending verification and checkout is not yet connected.';
+// Images are Printful mockups of the sample colour (verified placement; print legibility still needs a physical sample). Checkout is not connected: these are not yet orderable.
+const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way. Checkout is not yet connected.';
 const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
  id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
  image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
@@ -54,4 +56,4 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
  print('steady-always-cap','Steady Always dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
 ];
-export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
+export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
