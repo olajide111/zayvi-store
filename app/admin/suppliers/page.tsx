@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
+import PrintfulSupplierCard from "@/components/admin/PrintfulSupplierCard";
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -177,6 +178,8 @@ export default function AdminSuppliersPage() {
             New suppliers remain pending review until verification is completed.
           </p>
         </div>
+
+        <PrintfulSupplierCard suppliers={data?.suppliers ?? []} loaded={!loading && !error} onAdded={loadSuppliers} />
 
         {notice && (
           <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-700">
