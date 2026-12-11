@@ -1,8 +1,12 @@
+'use client';
 import Link from 'next/link';
-import {hammyHref} from '@/lib/hammy-navigation';
-import {hammyCareHref} from '@/lib/hammy-customer-care';
+import {useContext} from 'react';
+import {hammyHref as rawHref} from '@/lib/hammy-navigation';
+import {hammyCareHref as rawCareHref} from '@/lib/hammy-customer-care';
+import {HammyBaseContext,hammyRebase} from '@/lib/hammy-base';
 import s from './hammy-shop.module.css';
 export default function HammyStoreFooter(){
+ const base=useContext(HammyBaseContext),hammyHref=(...args:Parameters<typeof rawHref>)=>hammyRebase(rawHref(...args),base),hammyCareHref=(topic:Parameters<typeof rawCareHref>[0])=>hammyRebase(rawCareHref(topic),base);
  return <footer className={s.storeFooter} aria-label="Hammy Store footer"><div className={s.storeFooterInner}>
   <div className={s.storeFooterTop}>
    <div className={s.storeFooterBrand}><Link href={hammyHref('home')} aria-label="Hammy Store home">HAMMY<span>STORE</span></Link><p>Everyday fashion.<br/>Every generation.</p></div>
