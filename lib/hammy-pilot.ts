@@ -50,8 +50,8 @@ const print=(id:string,name:string,category:string,department:string,price:numbe
 export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('build-slowly-tee','Build Slowly tee','Men','All',28,['S','M','L','XL'],['White','Ash','Light Blue']),
  print('still-becoming-hoodie','Still Becoming hoodie','Men','All',55,['S','M','L','XL','2XL'],['White','Light Blue','Light Pink']),
- print('good-energy-polo','Good Energy polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
+ print('steady-always-polo','Steady Always polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
  print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
- print('good-energy-cap','Good Energy dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
+ print('steady-always-cap','Steady Always dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
 ];
 export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
