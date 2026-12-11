@@ -1,6 +1,7 @@
 const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
 const { recordCjTracking } = require("./cj-allocation-tracking");
 const { providerKeyFrom, insertSupplierOnce } = require("./supplier-registry");
+const printfulAllocation = require("./printful-allocation");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -7591,6 +7592,18 @@ function requiredSchemaMigrationsForRoute(routePath) {
     ];
   }
 
+  if (/\/orders\/[0-9a-f-]{36}\/fulfilment-plan\/allocations\/[0-9a-f-]{36}\/printful\/(reserve|read|attach|status|failure)$/i.test(routePath)) {
+    return [
+      "0005_orders_customers.sql",
+      "0011_inventory_ledger.sql",
+      "0012_supplier_registry.sql",
+      "0013_fulfilment_planning.sql",
+      "0014_fulfilment_execution.sql",
+      "0025_order_delivery_address.sql",
+      "0038_printful_allocation_orders.sql"
+    ];
+  }
+
   if (/\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.test(routePath) ||
       /\/orders\/[0-9a-f-]{36}\/fulfilment-plan$/i.test(routePath)) {
     return [
@@ -12357,6 +12370,31 @@ exports.handler = async (event, context) => {
             ? error.message
             : "fulfilment_execution_update_failed"
       });
+    }
+  }
+
+  const printfulAllocationRoute = /\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/printful\/(reserve|read|attach|status|failure)$/i.exec(routePath);
+  if (method === "POST" && printfulAllocationRoute) {
+    let client;
+    try {
+      const [, orderId, allocationId, action] = printfulAllocationRoute;
+      const input = parseBody(event);
+      const handler = {
+        reserve: printfulAllocation.reservePrintfulAllocation,
+        read: printfulAllocation.readPrintfulAllocation,
+        attach: printfulAllocation.attachPrintfulOrder,
+        status: printfulAllocation.recordPrintfulStatus,
+        failure: printfulAllocation.recordPrintfulFailure
+      }[action.toLowerCase()];
+      client = await getPool().connect();
+      const printful = await withTenant(client, (tx, tenantId) => handler(tx, tenantId, orderId, allocationId, input));
+      return response(200, { source: "postgresql", printful });
+    } catch (error) {
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode < 500 ? error.message : "printful_allocation_update_failed"
+      });
+    } finally {
+      client?.release();
     }
   }
 
