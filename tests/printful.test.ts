@@ -88,3 +88,17 @@ test('looking up an order is a read-only GET and keeps only the review fields', 
   assert.equal(parsePrintfulOrderView({result: {}}), null);
   await assert.rejects(() => getPrintfulOrder('tok', 0, fakeFetch));
 });
+
+test('print area is a whitelist: default adds no type, a real area adds its type, anything else is refused', () => {
+  const plain = cleanPrintfulDraft(good);
+  assert.ok(plain.ok);
+  if (plain.ok) assert.equal(JSON.stringify(buildPrintfulDraftBody(plain.order)).includes('"type"'), false);
+  const back = cleanPrintfulDraft({...good, items: [{...good.items[0], placement: 'back'}]});
+  assert.ok(back.ok);
+  if (back.ok) assert.deepEqual(buildPrintfulDraftBody(back.order).items[0].files, [{type: 'back', url: 'https://example.com/design.png'}]);
+  const dflt = cleanPrintfulDraft({...good, items: [{...good.items[0], placement: 'default'}]});
+  assert.ok(dflt.ok);
+  if (dflt.ok) assert.equal(JSON.stringify(buildPrintfulDraftBody(dflt.order)).includes('"type"'), false);
+  assert.match((cleanPrintfulDraft({...good, items: [{...good.items[0], placement: 'sleeve; drop'}]}) as {error: string}).error, /print area/);
+  assert.equal(JSON.stringify(buildPrintfulDraftBody({...(back.ok ? back.order : good as never)})).includes('confirm'), false);
+});

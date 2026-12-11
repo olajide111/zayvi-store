@@ -41,8 +41,15 @@ export type PrintfulDraftInput = {
     zip: string;
     email?: string;
   };
-  items: { variantId: number; quantity: number; fileUrl: string }[];
+  items: { variantId: number; quantity: number; fileUrl: string; placement?: PrintfulPlacement }[];
 };
+
+/**
+ * Print areas the owner may choose. Anything else is refused. "default" is the front print and is sent as
+ * Printful's default (no type), so existing drafts are unchanged. Printful's own names, read from its catalog.
+ */
+export const PRINTFUL_PLACEMENTS = ["default", "back", "front_dtf", "back_dtf", "front_dtf_hat", "chest_left_dtf"] as const;
+export type PrintfulPlacement = (typeof PRINTFUL_PLACEMENTS)[number];
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -91,7 +98,11 @@ export function cleanPrintfulDraft(body: unknown): { ok: true; order: PrintfulDr
     if (typeof variantId !== "number" || !Number.isSafeInteger(variantId) || variantId < 1) return { ok: false, error: "Every item needs a Printful variant number." };
     if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) return { ok: false, error: "Every item needs a quantity from 1 to 100." };
     if (!fileUrl) return { ok: false, error: "Every item needs a design file at an https address." };
-    items.push({ variantId, quantity, fileUrl });
+    const placementRaw = i.placement;
+    if (placementRaw !== undefined && !(typeof placementRaw === "string" && (PRINTFUL_PLACEMENTS as readonly string[]).includes(placementRaw))) {
+      return { ok: false, error: `Choose a print area from: ${PRINTFUL_PLACEMENTS.join(", ")}.` };
+    }
+    items.push({ variantId, quantity, fileUrl, ...(placementRaw && placementRaw !== "default" ? { placement: placementRaw as PrintfulPlacement } : {}) });
   }
   return {
     ok: true,
@@ -126,7 +137,7 @@ export function buildPrintfulDraftBody(order: PrintfulDraftInput) {
       zip: order.recipient.zip,
       ...(order.recipient.email ? { email: order.recipient.email } : {}),
     },
-    items: order.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity, files: [{ url: i.fileUrl }] })),
+    items: order.items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity, files: [{ ...(i.placement ? { type: i.placement } : {}), url: i.fileUrl }] })),
   };
 }
 
