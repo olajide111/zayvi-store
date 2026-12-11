@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 
-type Field = "externalId" | "name" | "address1" | "city" | "zip" | "countryCode" | "stateCode" | "variantId" | "quantity" | "fileUrl";
+type Field = "externalId" | "name" | "address1" | "city" | "zip" | "countryCode" | "stateCode" | "variantId" | "quantity" | "fileUrl" | "placement";
 const empty: Record<Field, string> = {
-  externalId: "", name: "", address1: "", city: "", zip: "", countryCode: "GB", stateCode: "", variantId: "", quantity: "1", fileUrl: "",
+  externalId: "", name: "", address1: "", city: "", zip: "", countryCode: "GB", stateCode: "", variantId: "", quantity: "1", fileUrl: "", placement: "default",
 };
 
 /** Connection check and draft-order form for Printful. Drafts only: there is no confirm or pay button. */
@@ -44,7 +44,7 @@ export default function PrintfulPanel() {
             name: form.name.trim(), address1: form.address1.trim(), city: form.city.trim(), zip: form.zip.trim(),
             countryCode: form.countryCode, ...(form.stateCode.trim() ? { stateCode: form.stateCode.trim() } : {}),
           },
-          items: [{ variantId: Number(form.variantId), quantity: Number(form.quantity), fileUrl: form.fileUrl.trim() }],
+          items: [{ variantId: Number(form.variantId), quantity: Number(form.quantity), fileUrl: form.fileUrl.trim(), placement: form.placement }],
         }),
       });
       const data = (await response.json().catch(() => null)) as { error?: string; created?: { printfulOrderId: number } } | null;
@@ -88,6 +88,16 @@ export default function PrintfulPanel() {
         {form.countryCode === "US" && <label className={label}>State code (for example CA)<input className={input} value={form.stateCode} onChange={set("stateCode")} /></label>}
         <label className={label}>Printful variant ID<input className={input} inputMode="numeric" value={form.variantId} onChange={set("variantId")} required /></label>
         <label className={label}>Quantity (1 to 100)<input className={input} inputMode="numeric" value={form.quantity} onChange={set("quantity")} required /></label>
+        <label className={label}>Print area
+          <select className={input} value={form.placement} onChange={set("placement")}>
+            <option value="default">Front (default)</option>
+            <option value="back">Back</option>
+            <option value="front_dtf">Front, DTFlex</option>
+            <option value="back_dtf">Back, DTFlex</option>
+            <option value="front_dtf_hat">Cap front, DTFlex</option>
+            <option value="chest_left_dtf">Left chest, DTFlex (polo)</option>
+          </select>
+        </label>
         <label className={label}>Design file link (public https address)<input className={input} type="url" value={form.fileUrl} onChange={set("fileUrl")} required /></label>
         <button type="submit" disabled={busy} className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
           {busy ? "Creating..." : "Create draft in Printful"}
