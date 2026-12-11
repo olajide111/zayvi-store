@@ -19,10 +19,13 @@ export type PrintfulFetch = (url: string, init?: { method?: string; headers?: Re
 
 export class PrintfulError extends Error {
   readonly statusCode: number;
-  constructor(message: string, statusCode = 502) {
+  /** Printful's own HTTP status when it answered, so callers can tell "not found" from "unreachable". */
+  upstreamStatus?: number;
+  constructor(message: string, statusCode = 502, upstreamStatus?: number) {
     super(message);
     this.name = "PrintfulError";
     this.statusCode = statusCode;
+    this.upstreamStatus = upstreamStatus;
   }
 }
 
@@ -173,7 +176,7 @@ async function call(token: string, path: string, fetchImpl: PrintfulFetch, init?
   if (!res.ok) {
     const err = record(record(body).error);
     const message = typeof err.message === "string" ? err.message.replace(/[\u0000-\u001f\u007f<>]/g, " ").slice(0, 200) : "";
-    throw new PrintfulError(`Printful did not accept the request.${message ? ` Printful said: ${message}` : ""}`, res.status === 401 || res.status === 403 ? 502 : 502);
+    throw new PrintfulError(`Printful did not accept the request.${message ? ` Printful said: ${message}` : ""}`, res.status === 401 || res.status === 403 ? 502 : 502, res.status);
   }
   return body;
 }
@@ -316,4 +319,51 @@ export async function estimatePrintfulCosts(token: string, recipient: PrintfulCh
   const estimate = parsePrintfulCostEstimate(body);
   if (!estimate) throw new PrintfulError("Printful did not return a cost estimate.", 502);
   return estimate;
+}
+
+// ---- One Printful order per Zayvi supplier allocation (draft only; nothing here confirms or pays) ----
+
+export type PrintfulOrderStatus = {
+  id: number;
+  state: string;
+  shipments: { shipmentId: number; carrier: string | null; trackingNumber: string | null; trackingUrl: string | null; status: string | null; shippedAt: string | null }[];
+};
+
+/** Pure: id, state and every shipment (split shipments each keep their own tracking). */
+export function parsePrintfulOrderStatus(body: unknown): PrintfulOrderStatus | null {
+  const result = record(record(body).result);
+  if (typeof result.id !== "number" || !Number.isSafeInteger(result.id) || result.id < 1) return null;
+  const text = (value: unknown, max: number) => (typeof value === "string" && value.length <= max ? value.replace(/[\u0000-\u001f\u007f<>]/g, " ").trim() || null : null);
+  const shipments = (Array.isArray(result.shipments) ? result.shipments : []).slice(0, 20).flatMap((raw) => {
+    const s = record(raw);
+    if (typeof s.id !== "number" || !Number.isSafeInteger(s.id) || s.id < 1) return [];
+    const shipped = typeof s.shipped_at === "number" ? new Date(s.shipped_at * 1000).toISOString() : null;
+    return [{
+      shipmentId: s.id, carrier: text(s.carrier, 120), trackingNumber: text(s.tracking_number, 180),
+      trackingUrl: typeof s.tracking_url === "string" && /^https:\/\/\S{1,480}$/.test(s.tracking_url) ? s.tracking_url : null,
+      status: text(s.status, 40), shippedAt: shipped,
+    }];
+  });
+  return { id: result.id, state: typeof result.status === "string" ? result.status.slice(0, 30) : "unknown", shipments };
+}
+
+/** Read-only lookup by Zayvi's stable key. Returns null only when Printful says it has no such order. */
+export async function getPrintfulOrderByExternalId(token: string, externalId: string, fetchImpl: PrintfulFetch): Promise<PrintfulOrderStatus | null> {
+  if (!/^zv[0-9a-f]{30}$/.test(externalId)) throw new PrintfulError("That is not a Zayvi order key.", 400);
+  try {
+    const parsed = parsePrintfulOrderStatus(await call(token, `/orders/@${externalId}`, fetchImpl));
+    if (!parsed) throw new PrintfulError("Printful did not return that order.", 502);
+    return parsed;
+  } catch (error) {
+    if (error instanceof PrintfulError && error.upstreamStatus === 404) return null;
+    throw error;
+  }
+}
+
+/** Read-only refresh of a known Printful order. */
+export async function getPrintfulOrderStatus(token: string, orderId: number, fetchImpl: PrintfulFetch): Promise<PrintfulOrderStatus> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) throw new PrintfulError("Enter a valid Printful order number.", 400);
+  const parsed = parsePrintfulOrderStatus(await call(token, `/orders/${orderId}`, fetchImpl));
+  if (!parsed) throw new PrintfulError("Printful did not return that order.", 502);
+  return parsed;
 }
