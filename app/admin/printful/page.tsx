@@ -1,3 +1,4 @@
+import Link from "next/link";
 import PrintfulPanel from "@/components/admin/PrintfulPanel";
 
 /** Print-on-demand drafts. Nothing here confirms, pays or ships an order. */
@@ -9,6 +10,7 @@ export default function PrintfulPage() {
         Check the Printful connection and create a draft order. A draft is not confirmed, not paid and not made until
         you confirm it in Printful yourself.
       </p>
+      <p className="mt-2 text-sm"><Link href="/admin/printful/mappings" prefetch={false} className="underline">Hammy variant mapping and checks</Link></p>
       <PrintfulPanel />
     </main>
   );

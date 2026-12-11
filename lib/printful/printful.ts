@@ -241,3 +241,79 @@ export async function getPrintfulOrder(token: string, orderId: number, fetchImpl
   if (!view) throw new PrintfulError("Printful did not return that order.", 502);
   return view;
 }
+
+// ---- Read-only checks used to verify Hammy's variant mapping (nothing here creates, confirms or pays an order) ----
+
+export type PrintfulCheckRecipient = { address1: string; city: string; country_code: string; state_code?: string; zip: string };
+export type PrintfulCheckItem = { variantId: number; quantity: number; fileUrl?: string; placement?: PrintfulPlacement };
+
+const money = (value: unknown): number | null => {
+  const n = typeof value === "string" ? Number(value) : typeof value === "number" ? value : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+};
+
+export type PrintfulVariantInfo = { variantId: number; name: string; inStock: boolean; regions: { region: string; status: string }[]; catalogPrice: number | null; currency: string | null };
+
+export function parsePrintfulVariant(body: unknown): PrintfulVariantInfo | null {
+  const result = record(record(body).result);
+  const v = record(result.variant);
+  const id = v.id;
+  if (typeof id !== "number") return null;
+  const regions = Array.isArray(v.availability_status) ? v.availability_status.flatMap(item => {
+    const r = record(item);
+    return typeof r.region === "string" && typeof r.status === "string" ? [{ region: r.region.slice(0, 40), status: r.status.slice(0, 40) }] : [];
+  }) : [];
+  return { variantId: id, name: typeof v.name === "string" ? v.name.slice(0, 160) : "", inStock: v.in_stock === true, regions, catalogPrice: money(v.price), currency: typeof record(result.product).currency === "string" ? String(record(result.product).currency).slice(0, 8) : null };
+}
+
+export async function getPrintfulVariant(token: string, variantId: number, fetchImpl: PrintfulFetch): Promise<PrintfulVariantInfo> {
+  if (!Number.isSafeInteger(variantId) || variantId < 1) throw new PrintfulError("Not a valid variant.", 400);
+  const info = parsePrintfulVariant(await call(token, `/products/variant/${variantId}`, fetchImpl));
+  if (!info) throw new PrintfulError("Printful did not return that variant.", 502);
+  return info;
+}
+
+export type PrintfulShippingRate = { id: string; name: string; rate: number; currency: string; minDays: number | null; maxDays: number | null };
+
+export function parsePrintfulShippingRates(body: unknown): PrintfulShippingRate[] {
+  const result = record(body).result;
+  if (!Array.isArray(result)) return [];
+  return result.flatMap(item => {
+    const r = record(item);
+    const rate = money(r.rate);
+    if (rate === null || typeof r.name !== "string") return [];
+    const days = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+    return [{ id: typeof r.id === "string" ? r.id.slice(0, 40) : "", name: r.name.slice(0, 80), rate, currency: typeof r.currency === "string" ? r.currency.slice(0, 8) : "", minDays: days(r.minDeliveryDays), maxDays: days(r.maxDeliveryDays) }];
+  });
+}
+
+const checkItems = (items: PrintfulCheckItem[], withFiles: boolean) => items.map(i => ({
+  variant_id: i.variantId,
+  quantity: i.quantity,
+  ...(withFiles && i.fileUrl ? { files: [{ ...(i.placement && i.placement !== "default" ? { type: i.placement } : {}), url: i.fileUrl }] } : {}),
+}));
+
+export async function getPrintfulShippingRates(token: string, recipient: PrintfulCheckRecipient, items: PrintfulCheckItem[], fetchImpl: PrintfulFetch): Promise<PrintfulShippingRate[]> {
+  const body = await call(token, "/shipping/rates", fetchImpl, { method: "POST", body: JSON.stringify({ recipient, items: checkItems(items, false), currency: "GBP", locale: "en_GB" }) });
+  return parsePrintfulShippingRates(body);
+}
+
+export type PrintfulCostEstimate = { currency: string; subtotal: number | null; shipping: number | null; fulfilmentFee: number | null; digitization: number | null; additionalFee: number | null; tax: number | null; vat: number | null; total: number | null };
+
+export function parsePrintfulCostEstimate(body: unknown): PrintfulCostEstimate | null {
+  const costs = record(record(record(body).result).costs);
+  if (!Object.keys(costs).length) return null;
+  return {
+    currency: typeof costs.currency === "string" ? costs.currency.slice(0, 8) : "",
+    subtotal: money(costs.subtotal), shipping: money(costs.shipping), fulfilmentFee: money(costs.fulfillment_fee), digitization: money(costs.digitization),
+    additionalFee: money(costs.additional_fee), tax: money(costs.tax), vat: money(costs.vat), total: money(costs.total),
+  };
+}
+
+/** Printful's own cost estimate for an order that would be made. Read only: no order is created. */
+export async function estimatePrintfulCosts(token: string, recipient: PrintfulCheckRecipient, items: PrintfulCheckItem[], fetchImpl: PrintfulFetch): Promise<PrintfulCostEstimate> {
+  const body = await call(token, "/orders/estimate-costs", fetchImpl, { method: "POST", body: JSON.stringify({ recipient, items: checkItems(items, true), currency: "GBP" }) });
+  const estimate = parsePrintfulCostEstimate(body);
+  if (!estimate) throw new PrintfulError("Printful did not return a cost estimate.", 502);
+  return estimate;
+}
