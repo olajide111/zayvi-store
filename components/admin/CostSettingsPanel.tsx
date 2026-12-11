@@ -10,7 +10,7 @@ const MARKETS = [
   { code: "NG" as const, name: "Nigeria", symbol: "₦", rateHint: "naira per US dollar, for example 1500" },
 ];
 
-type Draft = Record<"GB" | "NG", Record<"priceMultiplier" | "shippingPerOrder" | "fulfilmentPerOrder" | "paymentFeePercent" | "paymentFixedFee" | "usdRate" | "vatPercent", string>>;
+type Draft = Record<"GB" | "NG", Record<"priceMultiplier" | "shippingPerOrder" | "fulfilmentPerOrder" | "paymentFeePercent" | "paymentFixedFee" | "usdRate" | "vatPercent" | "returnsPercent" | "platformFeePercent" | "adCostPerOrder" | "tiktokMarkup", string>>;
 
 function toDraft(settings: CostSettings): Draft {
   const make = (code: "GB" | "NG") => {
@@ -23,6 +23,10 @@ function toDraft(settings: CostSettings): Draft {
       paymentFixedFee: row ? String(row.paymentFixedFee) : "",
       usdRate: row?.usdRate ? String(row.usdRate) : "",
       vatPercent: row?.vatPercent ? String(row.vatPercent) : "",
+      returnsPercent: row?.returnsPercent ? String(row.returnsPercent) : "",
+      platformFeePercent: row?.platformFeePercent ? String(row.platformFeePercent) : "",
+      adCostPerOrder: row?.adCostPerOrder ? String(row.adCostPerOrder) : "",
+      tiktokMarkup: row?.tiktokMarkup && row.tiktokMarkup !== 1.25 ? String(row.tiktokMarkup) : "",
     };
   };
   return { GB: make("GB"), NG: make("NG") };
@@ -51,7 +55,7 @@ export default function CostSettingsPanel({ saved, onSave }: { saved: CostSettin
     for (const market of MARKETS) {
       const row = draft[market.code];
       if (Object.values(row).every((value) => value.trim() === "")) continue; // untouched market stays unset
-      candidate[market.code] = { ...row, usdRate: row.usdRate.trim() === "" ? null : row.usdRate, vatPercent: row.vatPercent.trim() === "" ? 0 : row.vatPercent };
+      candidate[market.code] = { ...row, usdRate: row.usdRate.trim() === "" ? null : row.usdRate, vatPercent: row.vatPercent.trim() === "" ? 0 : row.vatPercent, returnsPercent: row.returnsPercent.trim() === "" ? 0 : row.returnsPercent, platformFeePercent: row.platformFeePercent.trim() === "" ? 0 : row.platformFeePercent, adCostPerOrder: row.adCostPerOrder.trim() === "" ? 0 : row.adCostPerOrder, tiktokMarkup: row.tiktokMarkup.trim() === "" ? 1.25 : row.tiktokMarkup };
     }
     const parsed = parseCostSettings(candidate);
     if (!parsed.ok) {
@@ -70,7 +74,7 @@ export default function CostSettingsPanel({ saved, onSave }: { saved: CostSettin
       <summary className="cursor-pointer text-base font-semibold">Cost settings (for the margin score)</summary>
       <form onSubmit={submit} noValidate className="mt-4 space-y-5">
         <p className="max-w-3xl text-sm leading-6 text-[#52635b]">
-          Candidates have no customer price until you approve them, so the margin uses your planned price (supplier cost times a number you choose) minus supplier cost, shipping, packing and the payment fee. VAT, customs duty, marketing and returns are not included, so treat it as a best case. These settings stay in this browser; nothing is saved on the server.
+          Candidates have no customer price until you approve them, so the margin uses your planned price (supplier cost times a number you choose) minus supplier cost, shipping, packing and the payment fee. Returns, platform fee and advertising are counted only if you fill them in. VAT is counted once you enter a rate. Customs duty is never included, so treat it as a best case. These settings stay in this browser; nothing is saved on the server.
         </p>
         {MARKETS.map((market) => (
           <fieldset key={market.code} className="rounded-xl border border-gray-200 p-4">
@@ -84,6 +88,10 @@ export default function CostSettingsPanel({ saved, onSave }: { saved: CostSettin
                 ["paymentFixedFee", `Payment flat fee per order (${market.symbol})`, "from your provider's pricing page"],
                 ["usdRate", "Exchange rate saved for CJ searches", market.rateHint],
                 ["vatPercent", "VAT or sales tax in your price (%)", "leave empty until your accountant confirms it"],
+                ["returnsPercent", "Returns and refunds allowance (%)", "share of the price lost to returns, for example 5"],
+                ["platformFeePercent", "Selling platform fee (%)", "0 for your own store; marketplace fee otherwise"],
+                ["adCostPerOrder", `Advertising per sale (${market.symbol})`, "what you spend on ads for each sale"],
+                ["tiktokMarkup", "TikTok rule markup (posted price times)", "empty means 1.25"],
               ] as const).map(([key, label, hint]) => (
                 <div key={key}>
                   <label htmlFor={`cost-${market.code}-${key}`} className="block text-sm font-semibold">{label}</label>

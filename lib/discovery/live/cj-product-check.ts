@@ -21,7 +21,14 @@ export type CjProductCheck = {
   stockTotal: number | null;
   /** The same units split by warehouse country code, e.g. { CN: 120, GB: 0 }. */
   stockByCountry: Record<string, number>;
+  /**
+   * The product's variants (colour/size) with the CJ SKU an order needs, up to 50. Read-only; shown so the
+   * owner can copy the right SKU into a CJ order. Not saved anywhere.
+   */
+  variants?: CjVariantInfo[];
 };
+
+export type CjVariantInfo = { sku: string; name: string; usdCost: number | null };
 
 /** CJ product ids are UUID-like. Keep to a short plain id so nothing odd reaches the URL. */
 export function cleanCjProductId(value: unknown): string | null {
@@ -66,7 +73,18 @@ export function parseCjProductCheck(body: Record<string, unknown>, requestedId: 
   }
   const stockTotal = sawInventory ? Object.values(stockByCountry).reduce((sum, n) => sum + n, 0) : null;
 
-  return { externalProductId: requestedId, usdCost, onSale, stockTotal, stockByCountry };
+  const variantList: CjVariantInfo[] = [];
+  for (const variant of variants.slice(0, 50)) {
+    if (!variant || typeof variant !== "object") continue;
+    const row = variant as Record<string, unknown>;
+    const sku = typeof row.variantSku === "string" ? row.variantSku.trim() : "";
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(sku)) continue;
+    const rawName = typeof row.variantNameEn === "string" ? row.variantNameEn : typeof row.variantName === "string" ? row.variantName : "";
+    const name = rawName.replace(/[\u0000-\u001f\u007f<>]/g, " ").trim().slice(0, 120);
+    variantList.push({ sku, name, usdCost: highest(row.variantSellPrice) });
+  }
+
+  return { externalProductId: requestedId, usdCost, onSale, stockTotal, stockByCountry, ...(variantList.length ? { variants: variantList } : {}) };
 }
 
 const pauseOneSecond = () => new Promise<void>((resolve) => setTimeout(resolve, 1100));
