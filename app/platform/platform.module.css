@@ -36,8 +36,8 @@
 .lead { margin-top: 22px; max-width: 510px; color: var(--muted); line-height: 1.65; font-size: clamp(1rem, 1.55vw, 1.2rem); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 23px; margin-top: 29px; }
 .primary, .textLink { display: inline-flex; align-items: center; gap: 9px; font-size: .9rem; font-weight: 650; min-height: 46px; }
-.primary { background: #25321d; color: #fff; padding: 0 16px; border: 1px solid transparent; }
-.primary:hover { background: #3d512d; }
+.primary { background: var(--platform-button-bg, #25321d); color: var(--platform-button-ink, #fff); padding: 0 16px; border: 1px solid transparent; }
+.primary:hover { background: var(--platform-button-hover, #3d512d); }
 .heroArt, .themePhoto { position: relative; overflow: hidden; background: #d8dbcb; min-width: 0; }
 .heroArt { min-height: clamp(360px, 44vw, 545px); }
 .heroArt img, .themePhoto img { object-fit: cover; }

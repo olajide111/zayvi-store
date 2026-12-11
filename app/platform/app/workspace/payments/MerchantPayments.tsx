@@ -46,14 +46,8 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
   const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
-  return (
-    <div className={styles.innerPage}>
-      <Link href={shopper ? nigeriaPreviewHref : "/platform/app/workspace"} className={styles.textLink}>
-        {shopper ? "Back to shop" : `Back to ${store.name}`}
-      </Link>
-      <h1>{shopper ? "Checkout" : "Payments"}<span>.</span></h1>
-      {shopper && <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>}
-      <div className={shopper ? styles.merchantCheckout : styles.onboardingGrid}>
+  const paymentContent = (
+      <div className={shopper ? undefined : styles.onboardingGrid}>
         {!shopper && <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
           <h2 id="kredal-pay">Kredal Pay</h2>
           <p>Nigeria · NGN · Test mode</p>
@@ -148,6 +142,15 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
           )}
         </section>
       </div>
+  );
+
+  if (shopper) return paymentContent;
+
+  return (
+    <div className={styles.innerPage}>
+      <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+      <h1>Payments<span>.</span></h1>
+      {paymentContent}
     </div>
   );
 }

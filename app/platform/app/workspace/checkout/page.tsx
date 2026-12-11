@@ -8,6 +8,7 @@ import { readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, square
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
+import StoreCheckout from "./StoreCheckout";
 import MerchantPayments from "../payments/MerchantPayments";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
@@ -28,18 +29,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         ? readSquareQuote(session, session.token, productId ?? undefined)
         : Promise.resolve(null)).catch(() => null);
     const result = squareReturned === "1"
-      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId).catch(() => "unavailable")
+      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, { allowMissingOrderId: true }).catch(() => "unavailable")
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
-      <div className={styles.innerPage}>
-        <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Back to shop</Link>
-        <h1>Checkout<span>.</span></h1>
-        <section className={`${styles.merchantCheckout} ${styles.onboardingChecklist}`}>
+      <StoreCheckout market="GB" session={session}>
+        <section className={styles.onboardingChecklist}>
           <h2>UK test checkout</h2>
           <p>Square sandbox · No real money moves.</p>
           {sample && <p>Sample product and delivery. This test does not use your live catalogue or change your selling market.</p>}
-          <Link className={styles.textLink} href="/platform/app/workspace">Back to selling setup</Link>
           {squareReturned !== "1" && (quote ? (
             <ul>
               <li><strong>{quote.product}</strong><p>{money.format(quote.price / 100)}</p></li>
@@ -62,15 +60,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           {squareError === "quote" && <p role="alert">The order changed. Review the current total before paying.</p>}
           {squareError === "1" && <p role="alert">Square checkout could not open. Try again shortly.</p>}
         </section>
-      </div>
+      </StoreCheckout>
     );
   }
   if (selectedProduct !== undefined && (market !== "NG" || !productId)) return (
-    <div className={styles.innerPage}>
-      <h1>Checkout<span>.</span></h1>
-      <p>This product selection is unavailable for test checkout.</p>
-      <Link href="/platform/app/workspace/preview">Back to shop</Link>
-    </div>
+    <StoreCheckout market={market === "GB" ? "GB" : "NG"} session={session}>
+      <p role="status">This product selection is unavailable for test checkout.</p>
+    </StoreCheckout>
   );
-  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper />;
+  return (
+    <StoreCheckout market="NG" session={session}>
+      <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper />
+    </StoreCheckout>
+  );
 }
