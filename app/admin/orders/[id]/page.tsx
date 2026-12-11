@@ -2,6 +2,7 @@
 
 import type { DeliveryAddress } from "@/lib/delivery";
 import CjOrderPanel from "@/components/admin/CjOrderPanel";
+import PrintfulAllocationPanel, { type PrintfulAllocationView } from "@/components/admin/PrintfulAllocationPanel";
 import CjTrackingPanel, { type TrackingSuggestion } from "@/components/admin/CjTrackingPanel";
 import DispatchForm from "@/components/admin/DispatchForm";
 
@@ -66,6 +67,7 @@ type FulfilmentAllocation = {
   carrier?: string | null;
   trackingNumber?: string | null;
   cjOrderId?: string | null;
+  printful?: PrintfulAllocationView | null;
   cjTrackingObservedAt?: string | null;
   dispatchedAt?: string | null;
   deliveredAt?: string | null;
@@ -525,6 +527,11 @@ export default function AdminOrderDetailPage({
                             ? ` · Tracking: ${allocation.trackingNumber}`
                             : ""}
                         </div>
+                      )}
+
+                      {allocation.printful && (
+                        <PrintfulAllocationPanel orderId={order.id} allocationId={allocation.id} paid={order.paymentStatus === "paid"}
+                          printful={allocation.printful} onChanged={() => void loadFulfilmentPlan()} />
                       )}
 
                       {typeof allocation.rationale?.reason === "string" && (

@@ -4485,6 +4485,11 @@ async function getFulfilmentPlan(orderId) {
             a.tracking_number,
             a.cj_order_id,
             a.cj_tracking_observed_at,
+            a.printful_order_id,
+            a.printful_state,
+            a.printful_checked_at,
+            a.printful_last_error,
+            s.supplier_code,
             a.dispatched_at,
             a.delivered_at,
             oi.product_name,
@@ -4517,6 +4522,22 @@ async function getFulfilmentPlan(orderId) {
         `,
         [tenantId, plan.id]
       );
+
+      const shipmentResult = await tx.query(
+        `SELECT allocation_id, printful_shipment_id, carrier, tracking_number, tracking_url, status, shipped_at
+           FROM commerce_printful_shipments WHERE tenant_id = $1 AND allocation_id = ANY($2::uuid[])
+          ORDER BY shipped_at NULLS LAST, printful_shipment_id`,
+        [tenantId, allocationResult.rows.map((row) => row.id)]
+      );
+      const shipmentsByAllocation = new Map();
+      for (const row of shipmentResult.rows) {
+        const list = shipmentsByAllocation.get(row.allocation_id) || [];
+        list.push({
+          shipmentId: Number(row.printful_shipment_id), carrier: row.carrier, trackingNumber: row.tracking_number,
+          trackingUrl: row.tracking_url, status: row.status, shippedAt: row.shipped_at
+        });
+        shipmentsByAllocation.set(row.allocation_id, list);
+      }
 
       return {
         id: plan.id,
@@ -4559,6 +4580,13 @@ async function getFulfilmentPlan(orderId) {
           trackingNumber: row.tracking_number,
           cjOrderId: row.cj_order_id,
           cjTrackingObservedAt: row.cj_tracking_observed_at,
+          printful: row.supplier_code === "PRINTFUL" ? {
+            orderId: row.printful_order_id === null ? null : Number(row.printful_order_id),
+            state: row.printful_state,
+            checkedAt: row.printful_checked_at,
+            lastError: row.printful_last_error,
+            shipments: shipmentsByAllocation.get(row.id) || []
+          } : null,
           dispatchedAt: row.dispatched_at,
           deliveredAt: row.delivered_at,
           onHand: row.on_hand === null ? null : Number(row.on_hand),
@@ -7370,6 +7398,12 @@ const schemaMigrationDefinitions = [
     feature: "CJ shipment tracking",
     description: "Save CJ order references and observed tracking on supplier allocations.",
     probe: { type: "column", table: "commerce_fulfilment_allocations", column: "cj_order_id" }
+  },
+  {
+    name: "0038_printful_allocation_orders.sql",
+    feature: "Printful allocation orders",
+    description: "One Printful order per supplier allocation, with status and split-shipment tracking.",
+    probe: { type: "column", table: "commerce_fulfilment_allocations", column: "printful_external_key" }
   }
 ];
 
@@ -7604,8 +7638,18 @@ function requiredSchemaMigrationsForRoute(routePath) {
     ];
   }
 
-  if (/\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.test(routePath) ||
-      /\/orders\/[0-9a-f-]{36}\/fulfilment-plan$/i.test(routePath)) {
+  if (/\/orders\/[0-9a-f-]{36}\/fulfilment-plan$/i.test(routePath)) {
+    return [
+      "0011_inventory_ledger.sql",
+      "0012_supplier_registry.sql",
+      "0013_fulfilment_planning.sql",
+      "0014_fulfilment_execution.sql",
+      "0037_cj_allocation_tracking.sql",
+      "0038_printful_allocation_orders.sql"
+    ];
+  }
+
+  if (/\/orders\/([0-9a-f-]{36})\/fulfilment-plan\/allocations\/([0-9a-f-]{36})\/cj-tracking$/i.test(routePath)) {
     return [
       "0011_inventory_ledger.sql",
       "0012_supplier_registry.sql",
