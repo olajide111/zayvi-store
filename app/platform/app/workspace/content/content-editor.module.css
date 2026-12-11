@@ -30,3 +30,48 @@
 .controls button:disabled, .addTab:disabled { opacity: .55; cursor: default; }
 .controls button:enabled:hover, .addTab:enabled:hover { background: #edf2e5; }
 .addTab { margin-top: 12px; }
+
+.themeGrid, .designOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 14px;
+}
+
+.section .themeOption {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.themeOption:has(input:checked) {
+  border-color: #355d37;
+  box-shadow: 0 0 0 1px #355d37;
+}
+
+.themeOption:focus-within { outline: 2px solid #355d37; outline-offset: 2px; }
+
+.themeOption input { width: auto; min-height: 0; margin: 0; accent-color: #355d37; }
+
+.swatch {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  align-items: end;
+  min-height: 82px;
+  padding: 12px;
+  border-bottom: 5px solid;
+  border-radius: 6px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.themeDescription { grid-column: 1 / -1; color: var(--muted); font-size: .83rem; line-height: 1.4; }

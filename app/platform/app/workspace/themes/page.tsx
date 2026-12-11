@@ -11,8 +11,8 @@ export default async function MerchantThemes() {
   return (
     <main className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to setup</Link>
-      <h1>Theme demos<span>.</span></h1>
-      <p className={styles.lead}>Try layouts with sample products before choosing a design.</p>
+      <h1>Storefront themes<span>.</span></h1>
+      <p className={styles.lead}>Compare the showcase demos, or try a theme with your own catalogue.</p>
       <MerchantThemeGallery />
     </main>
   );

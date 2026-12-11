@@ -1,3 +1,5 @@
+import { resolveMerchantStorefrontDesign, type MerchantStorefrontDesign } from "./merchant-storefront-design";
+
 export const merchantMenuDestinations = {
   collection: { label: "All products", anchor: "merchant-preview-collection" },
   about: { label: "About Us", anchor: "merchant-preview-about" },
@@ -33,6 +35,7 @@ export type MerchantPreviewCopy = {
   deliveryAndReturns?: string;
   menu?: MerchantMenuDestination[];
   tabs?: MerchantStorefrontTab[];
+  design?: MerchantStorefrontDesign;
 };
 
 export const merchantContentLimit = 900;
@@ -52,7 +55,7 @@ export type MerchantPreviewContent = {
 
 export function parseMerchantPreviewCopy(value: unknown): MerchantPreviewCopy | null {
   if (!value || typeof value !== "object") return null;
-  const { headline, intro, about, contactEmail, deliveryAndReturns, menu, tabs } = value as Record<string, unknown>;
+  const { headline, intro, about, contactEmail, deliveryAndReturns, menu, tabs, design } = value as Record<string, unknown>;
   if (typeof headline !== "string" || !headline.trim() || headline.length > 100 || /[\r\n\0]/.test(headline) ||
       typeof intro !== "string" || intro.length > 600 || intro.includes("\0") || !intro.trim()) return null;
   if (typeof about !== "undefined" && !validSection(about) ||
@@ -72,6 +75,11 @@ export function parseMerchantPreviewCopy(value: unknown): MerchantPreviewCopy | 
     const parsed = parseMerchantTabs(tabs);
     if (!parsed) return null;
     if (parsed.length) copy.tabs = parsed;
+  }
+  if (design !== undefined) {
+    const selection = resolveMerchantStorefrontDesign(design);
+    if (!selection) return null;
+    copy.design = selection.design;
   }
   // The content is carried inside a size-limited signed operation.
   return new TextEncoder().encode(JSON.stringify(copy)).length <= 4500 ? copy : null;

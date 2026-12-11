@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
+import type { CSSProperties } from "react";
+import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
@@ -12,8 +14,16 @@ import { merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from
 import PreviewBag from "./PreviewBag";
 import previewStyles from "./preview-bag.module.css";
 
-export default async function MerchantStorefrontPreview({ requestedMarket, collectionSlug }: {
-  requestedMarket?: string;
+export type MerchantPreviewQuery = {
+  market?: string;
+  view?: string;
+  theme?: string;
+  palette?: string;
+  font?: string;
+};
+
+export default async function MerchantStorefrontPreview({ query, collectionSlug }: {
+  query: MerchantPreviewQuery;
   collectionSlug?: string;
 }) {
   const session = await getMerchantPreviewSession();
@@ -29,7 +39,7 @@ export default async function MerchantStorefrontPreview({ requestedMarket, colle
   ]);
   const settings: StorefrontMarketSettings = { enabledMarkets: ["GB", "NG"], defaultMarket: firstProduct?.market ?? "GB", showSwitcher: true };
   const country = (await headers()).get("x-vercel-ip-country");
-  const marketCode = selectStorefrontMarket(settings, requestedMarket, country);
+  const marketCode = selectStorefrontMarket(settings, query.market, country);
   const product = firstProduct?.market === marketCode ? firstProduct : undefined;
   const additional = (catalogue ?? []).filter(item => item.market === marketCode && !item.isFirst);
   const market = INITIAL_MARKETS[marketCode];
@@ -62,7 +72,27 @@ export default async function MerchantStorefrontPreview({ requestedMarket, colle
   }));
 
   const previewPath = "/platform/app/workspace/preview";
-  const homeHref = `${previewPath}?market=${marketCode}`;
+  const isDraft = query.view === "draft" && Boolean(content?.draft);
+  const copy = isDraft ? content?.draft : content?.published;
+  const trial = resolveMerchantStorefrontDesign({ themeId: query.theme, palette: query.palette, font: query.font });
+  const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
+  const previewQuery = new URLSearchParams();
+  if (isDraft) previewQuery.set("view", "draft");
+  if (trial) {
+    previewQuery.set("theme", trial.design.themeId);
+    previewQuery.set("palette", trial.design.palette);
+    previewQuery.set("font", trial.design.font);
+  }
+  const extraSearch = previewQuery.size ? `&${previewQuery}` : "";
+  const homeHref = `${previewPath}?market=${marketCode}${extraSearch}`;
+  const themeVars = design ? {
+    "--preview-paper": design.appearance.colours.canvas,
+    "--preview-ink": design.appearance.colours.ink,
+    "--preview-accent": design.appearance.colours.accent,
+    "--preview-accent-ink": design.appearance.colours.accentInk,
+    "--preview-font": design.design.font === "serif" || (design.design.font === "theme" && design.theme.serif)
+      ? 'Georgia, "Times New Roman", serif' : "system-ui, sans-serif",
+  } as CSSProperties : undefined;
   const catalogueAvailable = firstProduct !== undefined && catalogue !== null;
   const collections = catalogueAvailable ? merchantCollections(cards) : [];
   const collection = collections.find(item => item.slug === collectionSlug);
@@ -71,40 +101,44 @@ export default async function MerchantStorefrontPreview({ requestedMarket, colle
 
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
-  const published = content?.published;
-  const menu = merchantPreviewMenu(published, cards.length > 0);
+  const menu = merchantPreviewMenu(copy, cards.length > 0);
   const sections = [
-    ...(published?.about ? [{ id: merchantMenuDestinations.about.anchor, title: merchantMenuDestinations.about.label, body: published.about }] : []),
-    ...(published?.contactEmail ? [{ id: merchantMenuDestinations.contact.anchor, title: merchantMenuDestinations.contact.label, email: published.contactEmail }] : []),
-    ...(published?.deliveryAndReturns ? [{ id: merchantMenuDestinations.delivery.anchor, title: merchantMenuDestinations.delivery.label, body: published.deliveryAndReturns }] : []),
-    ...(published?.tabs ?? []).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
+    ...(copy?.about ? [{ id: merchantMenuDestinations.about.anchor, title: merchantMenuDestinations.about.label, body: copy.about }] : []),
+    ...(copy?.contactEmail ? [{ id: merchantMenuDestinations.contact.anchor, title: merchantMenuDestinations.contact.label, email: copy.contactEmail }] : []),
+    ...(copy?.deliveryAndReturns ? [{ id: merchantMenuDestinations.delivery.anchor, title: merchantMenuDestinations.delivery.label, body: copy.deliveryAndReturns }] : []),
+    ...(copy?.tabs ?? []).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
   ];
 
   return (
-    <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview>
+    <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview data-theme={design?.theme.id} style={themeVars}>
       <div className={previewStyles.toolbar}>
-        <div><span>Private preview · Test mode</span><Link href="/platform/app/workspace">Back to workspace</Link></div>
+        <div>
+          <span>Private Preview · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
+          <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>
+          {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
+        </div>
+        {query.view === "draft" && !isDraft && <p role="status">There is no saved draft yet.</p>}
 
       </div>
       <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
         storeName={store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={visibleCards}
-        marketSelector={<MarketSwitcher market={marketCode} settings={settings} previewPath={previewPath} compact />}
+        marketSelector={<MarketSwitcher market={marketCode} settings={settings} previewPath={previewPath} previewSearch={extraSearch} compact />}
         menu={menu}
-        useDefaultMenu={published?.menu === undefined}
+        useDefaultMenu={copy?.menu === undefined}
         shopAllHref={collectionSlug ? `${homeHref}#merchant-preview-collection` : undefined}
         hero={(
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}
-              <h1 id="merchant-preview-title">{collection?.name ?? (collectionSlug ? "Collection" : published?.headline ?? store.name)}</h1>
-              {!collectionSlug && published?.intro && <p>{published.intro}</p>}
+              <h1 id="merchant-preview-title">{collection?.name ?? (collectionSlug ? "Collection" : copy?.headline ?? store.name)}</h1>
+              {!collectionSlug && copy?.intro && <p>{copy.intro}</p>}
               {!collectionSlug && cards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>}
               {!collectionSlug && collections.length > 0 && (
                 <nav className={previewStyles.actions} aria-label="Collections">
                   {collections.map(item => (
-                    <Link key={item.slug} className={shop.secondary} href={`${previewPath}/collections/${item.slug}?market=${marketCode}`}>
+                    <Link key={item.slug} className={shop.secondary} href={`${previewPath}/collections/${item.slug}?market=${marketCode}${extraSearch}`}>
                       {item.name}
                     </Link>
                   ))}
@@ -123,7 +157,7 @@ export default async function MerchantStorefrontPreview({ requestedMarket, colle
               <Link className={shop.secondary} href={`/platform/app/workspace/catalogue?market=${marketCode}#first-product`}>
                 Add a product for {marketCode === "GB" ? "the UK" : "Nigeria"}
               </Link>
-              {otherMarketHasProducts && <Link className={shop.secondary} href={`/platform/app/workspace/preview?market=${otherMarketCode}#merchant-preview-collection`}>
+              {otherMarketHasProducts && <Link className={shop.secondary} href={`/platform/app/workspace/preview?market=${otherMarketCode}${extraSearch}#merchant-preview-collection`}>
                 View {otherMarketCode === "GB" ? "UK" : "Nigeria"} products
               </Link>}
             </div>
@@ -138,6 +172,7 @@ export default async function MerchantStorefrontPreview({ requestedMarket, colle
             : <p className={previewStyles.sectionCopy}>{section.body}</p>}
         </section>
       ))}
+      <footer className={previewStyles.credit}><Link href="/platform">Powered by Zayvi</Link></footer>
     </div>
   );
 }

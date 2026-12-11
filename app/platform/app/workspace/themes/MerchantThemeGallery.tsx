@@ -60,6 +60,7 @@ export default function MerchantThemeGallery() {
                     {theme.premium && <p>Preview available. Paid unlock coming later.</p>}
                     <p className={styles.industries}>{theme.industries.join(" · ")}</p>
                     <Link href={url} className={styles.demoLink}>Open demo <ArrowUpRight size={15} aria-hidden /></Link>
+                    <Link href={`${url}/catalogue`} className={styles.demoLink}>Try with my catalogue <ArrowUpRight size={15} aria-hidden /></Link>
                   </div>
                 </article>
               );

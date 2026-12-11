@@ -13,6 +13,6 @@ export default async function MerchantThemeDemo({ params }: { params: Promise<{ 
   const path = "/platform/app/workspace/themes";
 
   return <ThemeDemo theme={theme} query="" previewPath={`${path}/${theme.id}/canvas`}
-    backHref={path} backLabel="All theme demos" studioHref={null}
+    backHref={path} backLabel="All theme demos" studioHref={`${path}/${theme.id}/catalogue`} studioLabel="Try with my catalogue"
     title={theme.premium ? `${theme.name} · Premium preview` : theme.name} />;
 }

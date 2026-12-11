@@ -22,11 +22,12 @@ export default async function MerchantWorkspace() {
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
-  const [product, ukDelivery, nigeriaDelivery, recentOrders] = await Promise.all([
+  const [product, ukDelivery, nigeriaDelivery, recentOrders, content] = await Promise.all([
     session.runtime.firstProduct.read(session.token).catch(() => undefined),
     session.runtime.delivery.read(session.token, "GB").catch(() => undefined),
     session.runtime.delivery.read(session.token, "NG").catch(() => undefined),
     session.runtime.readOrders(session.token).catch(() => null),
+    session.runtime.content.read(session.token).catch(() => null),
   ]);
   const paymentsAvailable = Boolean(nigeriaDelivery?.settings) && process.env.KREDAL_MODE === "test" &&
     Boolean(process.env.KREDAL_PLATFORM_KEY);
@@ -50,6 +51,14 @@ export default async function MerchantWorkspace() {
       action: "Manage delivery",
       complete: Boolean(delivery?.settings),
     })),
+    {
+      title: "Storefront design",
+      detail: content?.published?.design ? "Published to private Preview" : content === null
+        ? "Design status unavailable" : "Choose a theme and publish a buyer preview",
+      href: "/platform/app/workspace/content#storefront-design",
+      action: "Design storefront",
+      complete: Boolean(content?.published?.design),
+    },
     ...(nigeriaDelivery?.settings || product?.market === "NG" ? [{
       title: "Kredal Pay",
       detail: paymentConnected ? "Connected in test mode" : activeConnection ? "Payee verification required" : paymentSetup?.connection?.status === "pending" ? "Awaiting approval" : paymentSetup?.connection?.status === "revoked" ? "Connection revoked" : paymentsAvailable && paymentSetup === undefined ? "Status unavailable" : paymentsAvailable ? "Connect your test account" : "Test payments unavailable",
@@ -68,7 +77,9 @@ export default async function MerchantWorkspace() {
         ? { title: "Set delivery for your first market", detail: "Set the delivery area, fee and timing for your first product.", href: `/platform/app/workspace/delivery?market=${product.market}`, action: "Set up delivery" }
         : product.market === "NG" && !paymentConnected
           ? { title: "Set up Nigeria test payments", detail: "Prepare your Kredal Pay connection before testing a Nigeria order.", href: "/platform/app/workspace/payments", action: "Open payment setup" }
-          : { title: "Review your storefront", detail: "Check your products and store information before running a test order.", href: "/platform/app/workspace/preview", action: "Open buyer preview" };
+          : content && !content.published?.design
+            ? { title: "Design your storefront", detail: "Choose a theme and publish your store information to private Preview.", href: "/platform/app/workspace/content#storefront-design", action: "Choose a theme" }
+            : { title: "Review your storefront", detail: "Check your products and store information before running a test order.", href: "/platform/app/workspace/preview", action: "Open buyer preview" };
 
   return (
     <div className={`${styles.innerPage} ${workspace.overview}`}>
@@ -78,6 +89,7 @@ export default async function MerchantWorkspace() {
           <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
         </div>
         <div className={workspace.accountActions}>
+          <Link className={styles.textLink} href="/platform/app/workspace/content#storefront-design">Design storefront</Link>
           <Link className={styles.textLink} href="/platform/app/workspace/preview">Buyer preview</Link>
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
         </div>

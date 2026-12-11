@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import MerchantStorefrontPreview from "./MerchantStorefrontPreview";
+import MerchantStorefrontPreview, { type MerchantPreviewQuery } from "./MerchantStorefrontPreview";
 
 export const metadata: Metadata = { title: "Merchant storefront preview | Zayvi", robots: { index: false, follow: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
-  const { market } = await searchParams;
-  return <MerchantStorefrontPreview requestedMarket={market} />;
+export default async function Page({ searchParams }: { searchParams: Promise<MerchantPreviewQuery> }) {
+  const query = await searchParams;
+  return <MerchantStorefrontPreview query={query} />;
 }
