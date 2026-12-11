@@ -16,7 +16,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Design your storefront<span>.</span></h1>
       <p className={styles.lead}>Choose a theme, then edit your homepage, store menu and policies. Publishing updates the private buyer preview for both countries.</p>
-      <Link className={styles.textLink} href="/platform/app/workspace/themes">Browse all Zayvi themes</Link>
       {content ? <ContentEditor content={content} selectedThemeId={selectedThemeId} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
       <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
     </div>

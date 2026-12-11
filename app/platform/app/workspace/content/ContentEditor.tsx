@@ -10,13 +10,6 @@ import { THEME_FONTS, themePalettes } from "@/lib/theme-appearance";
 import editor from "./content-editor.module.css";
 import styles from "../../../platform.module.css";
 
-const themeDescriptions: Record<string, string> = {
-  canvas: "A clean, product-first layout.",
-  mayfair: "A centred introduction with a warm colour palette.",
-  camden: "Bold typography and a strong accent.",
-  soho: "Rounded product cards with violet accents.",
-};
-
 export default function ContentEditor({ content, selectedThemeId }: { content: MerchantPreviewContent; selectedThemeId?: string }) {
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
   const [headline, setHeadline] = useState(content.draft?.headline ?? "");
@@ -33,27 +26,23 @@ export default function ContentEditor({ content, selectedThemeId }: { content: M
   const selectedTheme = merchantStorefrontThemes.find(theme => theme.id === design.themeId);
   const publishedTheme = resolveMerchantStorefrontDesign(state.content.published?.design)?.theme.name;
   const preview = "/platform/app/workspace/preview";
-  const lookQuery = new URLSearchParams({ theme: design.themeId, palette: design.palette, font: design.font });
+  const lookQuery = new URLSearchParams({ source: "catalogue", palette: design.palette, font: design.font });
   return (
     <form className={styles.onboardingForm} action={submit} aria-busy={pending}>
       <input type="hidden" name="revision" value={state.content.revision ?? ""} />
       <fieldset disabled={pending}>
         <section id="storefront-design" className={editor.section} aria-labelledby="theme-heading">
           <h2 id="theme-heading">Theme and appearance</h2>
-          <p>Try a theme with your catalogue. Save your draft, then publish the design and content together to private Preview.</p>
-          <div className={editor.themeGrid}>
-            {merchantStorefrontThemes.map(theme => (
-              <label key={theme.id} className={editor.themeOption}>
-                <input type="radio" name="themeId" value={theme.id} checked={design.themeId === theme.id}
-                  onChange={() => setDesign(current => ({ ...current, themeId: theme.id }))} />
-                <span className={editor.swatch} style={{ background: theme.canvas, color: theme.ink, borderBottomColor: theme.accent }} aria-hidden="true">
-                  {theme.headline}
-                </span>
-                <strong>{theme.name}</strong>
-                <span className={editor.themeDescription}>{themeDescriptions[theme.id]}</span>
-              </label>
-            ))}
+          <p>Compare every design in the gallery, then choose a theme for your private storefront.</p>
+          <div className={styles.actions}>
+            <Link className={styles.onboardingSecondary} href="/platform/app/workspace/themes"
+              target="_blank" rel="noopener">Browse and preview all themes</Link>
           </div>
+          <label htmlFor="merchant-theme">Storefront theme</label>
+          <select id="merchant-theme" name="themeId" value={design.themeId}
+            onChange={event => setDesign(current => ({ ...current, themeId: event.target.value }))}>
+            {merchantStorefrontThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
+          </select>
           <div className={editor.designOptions}>
             <div>
               <label htmlFor="merchant-theme-palette">Palette</label>
@@ -71,7 +60,7 @@ export default function ContentEditor({ content, selectedThemeId }: { content: M
             </div>
           </div>
           <div className={styles.actions}>
-            <Link className={styles.textLink} href={`${preview}?${lookQuery}`} target="_blank" rel="noopener">Try selected theme</Link>
+            <Link className={styles.textLink} href={`/platform/app/workspace/themes/${design.themeId}?${lookQuery}`} target="_blank" rel="noopener">Preview with my catalogue</Link>
             <Link className={styles.textLink} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
             <Link className={styles.textLink} href={preview} target="_blank" rel="noopener">View published Preview</Link>
           </div>

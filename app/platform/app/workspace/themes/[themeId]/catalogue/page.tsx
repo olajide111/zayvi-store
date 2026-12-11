@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import ThemedShop from "@/components/themes/ThemedShop";
-import { merchantStorefrontThemes } from "@/lib/merchant-storefront-design";
+import { merchantStorefrontThemes, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { ALL_STUDIO_THEMES } from "@/lib/theme-registry";
 import { usesSharedCatalogue } from "@/lib/theme-preview-engine";
 import type { StudioProduct } from "@/lib/theme-studio";
@@ -14,11 +14,11 @@ export const metadata: Metadata = { title: "Private merchant theme preview | Zay
 
 export default async function MerchantThemeCatalogue({ params, searchParams }: {
   params: Promise<{ themeId: string }>;
-  searchParams: Promise<{ market?: string }>;
+  searchParams: Promise<{ market?: string; palette?: string; font?: string }>;
 }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const [{ themeId }, { market }] = await Promise.all([params, searchParams]);
+  const [{ themeId }, { market, palette, font }] = await Promise.all([params, searchParams]);
   const theme = ALL_STUDIO_THEMES.find(item => item.id === themeId);
   if (!theme) notFound();
 
@@ -39,7 +39,20 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
     description: item.description ?? "",
     image: "",
   }));
-  const published = content?.published;
+  const copy = content?.draft ?? content?.published;
+  const selection = resolveMerchantStorefrontDesign({
+    themeId,
+    palette: palette ?? "signature",
+    font: font ?? "theme",
+  });
+  function catalogueHref(country: "GB" | "NG") {
+    const query = new URLSearchParams({ market: country });
+    if (selection) {
+      query.set("palette", selection.design.palette);
+      query.set("font", selection.design.font);
+    }
+    return `${base}/catalogue?${query}`;
+  }
   const canApply = merchantStorefrontThemes.some(item => item.id === theme.id);
   const base = `${themePath}/${theme.id}`;
 
@@ -47,22 +60,22 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
     <main>
       <div className={styles.innerPage}>
         <div className={styles.actions}>
-          <Link className={styles.textLink} href={themePath}>All themes</Link>
-          <Link className={styles.textLink} href={base}>Showcase demo</Link>
-          {canApply && <Link className={styles.textLink} href={`/platform/app/workspace/content?theme=${theme.id}#storefront-design`}>Use this preset</Link>}
+          <Link className={styles.textLink} href={themePath} target="_top">All themes</Link>
+          <Link className={styles.textLink} href={base} target="_top">Showcase demo</Link>
+          {canApply && <Link className={styles.textLink} target="_top" href={`/platform/app/workspace/content?theme=${theme.id}#storefront-design`}>Use this preset</Link>}
         </div>
         <h1>{theme.name} with {store.name}’s catalogue</h1>
         <p>Compare the look with your own items in private Preview. The layout trial does not take payments or change your saved design.</p>
         {usesSharedCatalogue(theme) && <p>The catalogue trial uses the shared shopping layout. Open the showcase demo to see this theme’s campaign layout.</p>}
         <nav className={styles.actions} aria-label="Preview country">
-          <Link className={styles.textLink} aria-current={marketCode === "GB" ? "page" : undefined} href={`${base}/catalogue?market=GB`}>UK catalogue</Link>
-          <Link className={styles.textLink} aria-current={marketCode === "NG" ? "page" : undefined} href={`${base}/catalogue?market=NG`}>Nigeria catalogue</Link>
+          <Link className={styles.textLink} aria-current={marketCode === "GB" ? "page" : undefined} href={catalogueHref("GB")}>UK catalogue</Link>
+          <Link className={styles.textLink} aria-current={marketCode === "NG" ? "page" : undefined} href={catalogueHref("NG")}>Nigeria catalogue</Link>
         </nav>
       </div>
       {listings === null ? <p className={styles.innerPage} role="alert">Your catalogue is unavailable. Reopen this preview to try again.</p> : (
-        <ThemedShop key={`${theme.id}:${marketCode}`} mainLandmark={false} theme={theme} source="merchant" sampleProducts={products}
-          brand={store.name} headline={published?.headline ?? ""} font="theme" motion="off" view="home" palette="theme"
-          market={marketCode} merchantAbout={published?.about ? { title: "About us", body: published.about } : undefined} />
+        <ThemedShop key={`${theme.id}:${marketCode}`} mainLandmark={false} theme={selection ? { ...theme, ...selection.appearance.colours } : theme} source="merchant" sampleProducts={products}
+          brand={store.name} headline={copy?.headline ?? ""} font={selection?.design.font ?? "theme"} motion="off" view="home" palette="theme"
+          market={marketCode} merchantAbout={copy?.about ? { title: "About us", body: copy.about } : undefined} />
       )}
     </main>
   );
