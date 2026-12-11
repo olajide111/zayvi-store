@@ -31,15 +31,15 @@ function hammyReviewProxy(request: NextRequest) {
   };
 
   // Gate and sign-in only. Everything else on this hostname is the shop or a shop image: no admin, API, orders, payments or checkout.
+  const method = request.method;
+  if (pathname === "/access" && method === "POST") return rewrite("/hammy-review/access");
+  if (method !== "GET" && method !== "HEAD") return notFound();
   if (pathname === "/robots.txt") return rewrite("/hammy-review/robots.txt");
-  if (pathname === "/gate" && request.method === "GET") return rewrite("/hammy-review/gate");
-  if (pathname === "/access" && request.method === "POST") return rewrite("/hammy-review/access");
+  if (pathname === "/gate") return rewrite("/hammy-review/gate");
 
   const signedIn = isHammyReviewSessionValid(request.cookies.get(HAMMY_REVIEW_COOKIE)?.value);
-  const method = request.method;
-  const shopPath = pathname === "/" || pathname === "/admin/pilots/hammy/preview";
+  const shopPath = pathname === "/";
   const asset = isHammyReviewAsset(pathname);
-  if (method !== "GET" && method !== "HEAD") return notFound();
   if (!shopPath && !asset) return notFound();
   if (!signedIn) {
     if (asset) return secured(new NextResponse("Access code required", { status: 401 }));
