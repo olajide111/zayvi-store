@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import type { CSSProperties } from "react";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
+import AdireHero from "@/components/themes/AdireHero";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import shop from "@/components/pilots/default-store-shop.module.css";
@@ -128,7 +129,10 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         menu={menu}
         useDefaultMenu={copy?.menu === undefined}
         shopAllHref={collectionSlug ? `${homeHref}#merchant-preview-collection` : undefined}
-        hero={(
+        hero={design?.theme.id === "adire" && !collectionSlug ? (
+          <AdireHero compact headline={copy?.headline ?? store.name} intro={copy?.intro}
+            actions={cards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>} />
+        ) : (
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}
