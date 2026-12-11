@@ -1,4 +1,4 @@
-import { mappingBySku } from "@/lib/hammy-fulfilment-map";
+import { HAMMY_VARIANT_MAP, mappingBySku } from "@/lib/hammy-fulfilment-map";
 import type { PrintfulDraftInput, PrintfulOrderStatus } from "@/lib/printful/printful";
 
 export type ReservedAllocation = {
@@ -7,7 +7,8 @@ export type ReservedAllocation = {
   state: string | null;
   leaseHeld: boolean;
   order: { customerName: string; customerEmail: string; deliveryAddress: { line1?: string; line2?: string; city?: string; region?: string; postcode?: string; countryCode?: string } | null };
-  item: { sku: string | null; quantity: number };
+  /** `sku` is the order line's product-level SKU (the Hammy product id) or a full variant SKU; colour and size come from the line's selected options. */
+  item: { sku: string | null; quantity: number; selectedOptions?: { color?: string; size?: string } | null };
 };
 
 export class AllocationDraftError extends Error {
@@ -16,7 +17,9 @@ export class AllocationDraftError extends Error {
 
 /** Builds the draft from the saved paid order. UK only; the SKU must be in the verified mapping. */
 export function buildAllocationDraftInput(reserved: ReservedAllocation): PrintfulDraftInput {
-  const mapping = reserved.item.sku ? mappingBySku(reserved.item.sku) : undefined;
+  const { sku, selectedOptions } = reserved.item;
+  const mapping = !sku ? undefined : mappingBySku(sku) ??
+    HAMMY_VARIANT_MAP.find(item => item.productId === sku && item.colour === selectedOptions?.color && item.size === selectedOptions?.size);
   if (!mapping) throw new AllocationDraftError("This item is not in the Hammy Printful mapping, so no draft was created.", 422);
   if (mapping.markets.GB === "off") throw new AllocationDraftError("This variant is not enabled for the UK.", 422);
   const address = reserved.order.deliveryAddress;

@@ -91,6 +91,19 @@ test("unmapped SKUs, non-UK addresses and incomplete addresses never reach Print
   }
 });
 
+test("a product-level SKU resolves to the variant from the line's colour and size", async () => {
+  const target = HAMMY_VARIANT_MAP.find(item => item.productId === mapped.productId && item.colour === mapped.colour && item.size === mapped.size)!;
+  const w = world();
+  let sent: { items: { variantId: number }[] } | null = null;
+  const deps = { ...w.deps,
+    reserve: async () => reserved({ item: { sku: target.productId, quantity: 2, selectedOptions: { color: target.colour, size: target.size } } }),
+    create: async (input: { items: { variantId: number }[]; externalId: string }) => { sent = input; return w.deps.create(input as never); } };
+  await ensurePrintfulDraft(deps);
+  assert.equal(sent!.items[0].variantId, target.printfulVariantId);
+  const missing = { ...w.deps, reserve: async () => reserved({ item: { sku: target.productId, quantity: 1, selectedOptions: { color: "Purple", size: target.size } } }) };
+  await assert.rejects(() => ensurePrintfulDraft(missing), AllocationDraftError);
+});
+
 test("the stable key is 32 characters and differs per allocation", () => {
   const { printfulExternalKey } = load("../infra/lambda/printful-allocation.js");
   const a = printfulExternalKey("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222");
