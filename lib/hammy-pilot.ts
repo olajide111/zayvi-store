@@ -18,7 +18,7 @@ const shirt='https://images.unsplash.com/photo-1722310752951-4d459d28c678?auto=f
 const sports='https://images.unsplash.com/photo-1774414489812-f863c5bd32f4?auto=format&fit=crop&w=1200&q=80';
 const shoes='https://images.unsplash.com/photo-1637437757614-6491c8e915b5?auto=format&fit=crop&w=1200&q=80';
 const shoeDetail='https://images.unsplash.com/photo-1637437735621-22472eee4875?auto=format&fit=crop&w=1200&q=80';
-export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=[
+const HAMMY_DEMO_PRODUCTS:HammyProduct[]=[
  {id:'hammy-demo-women-denim',name:'Everyday denim edit',category:'Women',image:'/demo-photos/denim.webp',price:45},
  {id:'hammy-demo-men-layers',name:'Everyday outerwear edit',category:'Men',image:'/demo-photos/puffer.webp',price:65},
  {id:'hammy-demo-kids-layers',name:'Kids’ everyday edit',category:'Kids',image:kidsPhoto,price:28},
@@ -40,3 +40,18 @@ export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=[
  sizes:product.category==='Baby'?['0–3 months','3–6 months','6–12 months']:product.category==='Kids'?['2–3 years','4–5 years','6–7 years','8–10 years','11–13 years']:product.category==='Footwear'?['UK 4','UK 5','UK 6','UK 7','UK 8','UK 9']:product.category==='Accessories'?['One size']:['XS','S','M','L','XL','XXL'],
  colours:product.category==='Footwear'?['Blue / white']:product.category==='Baby'||product.category==='Kids'?['Natural','Blue']:['As pictured','Black'],
 }));
+// Real print-on-demand styles (Printful variants mapped and test-drafted). Prices are proposed GBP prices incl. margin, excluding VAT.
+// Images are design previews, not garment photos or verified mockups. Checkout is not connected: these are not yet orderable.
+const printNote='Printed to order. Design preview only: the garment mockup is pending verification and checkout is not yet connected.';
+const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
+ id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
+ image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
+});
+export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
+ print('build-slowly-tee','Build Slowly tee','Men','All',28,['S','M','L','XL'],['White','Ash','Light Blue']),
+ print('still-becoming-hoodie','Still Becoming hoodie','Men','All',55,['S','M','L','XL','2XL'],['White','Light Blue','Light Pink']),
+ print('good-energy-polo','Good Energy polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
+ print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
+ print('good-energy-cap','Good Energy dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
+];
+export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];

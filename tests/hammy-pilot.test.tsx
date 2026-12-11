@@ -11,7 +11,7 @@ test('Hammy has its own general-fashion brief and a category-appropriate optiona
  assert.equal(HAMMY_PILOT.name,'Hammy Store');assert.equal(HAMMY_PILOT.industry,'General fashion');
  assert.equal(HAMMY_THEME.id,'atelier');assert.equal(HAMMY_THEME.premium,undefined);
  assert.deepEqual([...new Set(HAMMY_SAMPLE_PRODUCTS.map(product=>product.category))],HAMMY_PILOT.departments);
- assert(HAMMY_SAMPLE_PRODUCTS.every(product=>product.id.startsWith('hammy-demo-')&&product.currency==='GBP'));
+ assert(HAMMY_SAMPLE_PRODUCTS.every(product=>/^hammy-(demo|print)-/.test(product.id)&&product.currency==='GBP'));
 });
 test('sample catalogue is isolated from store mode, which still loads authoritative products',()=>{
  const demo=renderToStaticMarkup(<ThemedShop {...props} source="demo"/>);
