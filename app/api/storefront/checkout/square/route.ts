@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { createSquareSandboxLink, issueSquareCheckout, squareCheckoutCookie, squareCheckoutMaxAge } from "@/lib/merchant-square-preview";
+import { resolveCheckoutConnection } from "@/lib/checkout-connection";
 import { previewBuyerDraftCookie, previewBuyerDraftKey, readPreviewBuyerDraft } from "@/lib/preview-buyer-draft";
 
 export async function POST(request: NextRequest) {
@@ -11,6 +12,10 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   if (!id || typeof body?.orderNumber !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(body.orderNumber)) {
     return NextResponse.json({ error: "Open Square from your saved UK bag." }, { status: 404, headers });
+  }
+  const connection = await resolveCheckoutConnection("GB");
+  if (!connection.available) {
+    return NextResponse.json({ error: connection.message, code: "payment_unavailable" }, { status: 409, headers });
   }
   let stage = "read-draft";
   try {
