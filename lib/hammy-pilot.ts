@@ -4,12 +4,14 @@ import type {StudioProduct} from './theme-studio';
 
 /** `launch` (default) shows only the five real print-on-demand products. `demo` adds the older stock-photo styles for design previews and tests. */
 export const HAMMY_CATALOGUE_MODE:'launch'|'demo'=process.env.NEXT_PUBLIC_HAMMY_CATALOGUE==='demo'?'demo':'launch';
+/** Departments for supplier-sourced (CJ) products. Preview only: these products are held and cannot be sold. */
+export const HAMMY_SUPPLIER_DEPARTMENTS=['Home & Storage','Kitchen','Pets','Travel & Beauty'];
 // A design brief, not a tenant ID, active store context or live catalogue.
 export const HAMMY_PILOT={
  name:'Hammy Store',industry:'General fashion',themeId:'atelier',
  headline:'Style for every generation.',
  colours:{canvas:'#F7F8FB',ink:'#171B29',accent:'#2846C8'},
- departments:HAMMY_CATALOGUE_MODE==='launch'?['Women','Men','Accessories']:['Women','Men','Kids','Baby','Sportswear','Footwear','Accessories','Traditional'],
+ departments:HAMMY_CATALOGUE_MODE==='launch'?['Women','Men','Accessories',...HAMMY_SUPPLIER_DEPARTMENTS]:['Women','Men','Kids','Baby','Sportswear','Footwear','Accessories','Traditional',...HAMMY_SUPPLIER_DEPARTMENTS],
  status:'design-preview' as const,
 };
 export const HAMMY_THEME=ALL_STUDIO_THEMES.find(theme=>theme.id===HAMMY_PILOT.themeId)!;
@@ -67,4 +69,28 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('build-slowly-oversized-tee','Build Slowly oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black'],true),
  print('hammy-monogram-coastal-cap','Hammy monogram coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean'],true),
 ];
-export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
+const supplierNote=(lists:string,cost:string)=>`Held preview. Supplier: CJ Dropshipping (ships from China, about 1 to 3 weeks). Supplier price ${cost}, ${lists} lists on CJ on 12 Dec 2026. Price shown is indicative. Photo, supplier connection, quality check and UK delivery terms are still to be confirmed before this can be sold.`;
+const supplier=(id:string,name:string,category:string,price:number,lists:string,cost:string):HammyProduct=>({
+ id:`hammy-cj-${id}`,name,category,department:category,kind:'Supplier item (held)',price,currency:'GBP',description:supplierNote(lists,cost),
+ image:'/hammy-supplier/photo-pending.svg',images:['/hammy-supplier/photo-pending.svg'],sizes:['One size'],colours:['Standard'],
+});
+/** Held: not in the backend seed, no supplier order can be placed, checkout stays off. */
+export const HAMMY_SUPPLIER_HELD_PRODUCTS:HammyProduct[]=[
+ supplier('car-seat-organiser','Car seat storage organiser','Home & Storage',14.99,'8,899','$5.04 to $14.22'),
+ supplier('car-handbag-holder','Car storage handbag holder','Home & Storage',12.99,'2,110','$4.74'),
+ supplier('cable-organiser','Electronics cable organiser','Home & Storage',16.99,'2,100+','about $11.95, free shipping'),
+ supplier('shower-phone-box','Shower phone box','Home & Storage',8.99,'2,671','$3.53'),
+ supplier('garlic-crusher','Garlic crusher and chopper','Kitchen',8.99,'4,661','$3.36'),
+ supplier('onion-holder-slicer','Onion holder slicer','Kitchen',11.99,'3,389','$7.98'),
+ supplier('ice-cube-mould','Silicone ice cube mould','Kitchen',7.99,'3,286','$1.45 to $4.35'),
+ supplier('sink-drain-rack','Sink drain rack','Kitchen',14.99,'1,427','$6.42 to $9.18'),
+ supplier('pet-hair-steam-brush','Pet hair remover steam brush','Pets',12.99,'4,319','$3.86 to $14.76'),
+ supplier('pet-water-fountain','Stainless pet water fountain','Pets',19.99,'3,787','$2.94 to $32.93'),
+ supplier('grooming-brush','3-in-1 steam grooming brush','Pets',8.99,'2,998','$1.13 to $2.00'),
+ supplier('dog-waste-dispenser','LED dog waste bag dispenser','Pets',6.99,'2,633','$0.64 to $0.66'),
+ supplier('dog-cooling-mat','Dog cooling mat','Pets',12.99,'2,196','$1.11 to $7.53'),
+ supplier('travel-cosmetic-bag','Travel cosmetic bag','Travel & Beauty',9.99,'7,039','about $1.50'),
+ supplier('led-makeup-mirror-box','LED makeup storage mirror box','Travel & Beauty',14.99,'5,297','$1.50'),
+ supplier('packing-set','8-piece luggage packing set','Travel & Beauty',14.99,'4,347','$2.27 to $9.78'),
+];
+export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS,...HAMMY_SUPPLIER_HELD_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS,...HAMMY_SUPPLIER_HELD_PRODUCTS];
