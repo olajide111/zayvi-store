@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
 import { CHECK_RECIPIENTS, mappingBySku } from "@/lib/hammy-fulfilment-map";
+import { candidateBySku } from "@/lib/hammy-candidates";
 import {
   PrintfulError,
   estimatePrintfulCosts,
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     return noStore({ error: "Send the SKU and market as JSON." }, 400);
   }
   const input = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const mapping = typeof input.sku === "string" ? mappingBySku(input.sku) : undefined;
+  const mapping = typeof input.sku === "string" ? mappingBySku(input.sku) ?? candidateBySku(input.sku) : undefined;
   if (!mapping) return noStore({ error: "That SKU is not in Hammy's Printful mapping." }, 404);
   const market = input.market === "NG" ? "NG" : input.market === "GB" ? "GB" : null;
   if (!market) return noStore({ error: "Market must be GB or NG." }, 400);
