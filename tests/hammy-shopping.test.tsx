@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {HAMMY_SAMPLE_PRODUCTS,HAMMY_PILOT,hammyColourImage} from '../lib/hammy-pilot';
+import {hammyColourPhoto} from '../lib/hammy-colour-photos';
 import {addHammyLine,bagKey,readHammyBag,hammyGallery,filterHammyProducts,relatedHammyProducts,updateHammyVariant} from '../lib/hammy-shopping';
 import {hammyHref,readHammyFilters,hammyFiltersFromSearchParams} from '../lib/hammy-navigation';
 import Preview from '../app/admin/pilots/hammy/preview/page';
@@ -128,4 +129,17 @@ test('a colour with its own mockup shows that picture; other colours fall back t
   const map={'hammy-print-x|Bone':'/hammy-prints/x-bone.webp'};
   assert.equal(hammyColourImage('hammy-print-x','Bone',map),'/hammy-prints/x-bone.webp');
   assert.equal(hammyColourImage('hammy-print-x','Ecru',map),undefined);
+});
+
+test('colour photos exist for every colour of the front-print products and none for the back-print hoodie',()=>{
+  for(const product of HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-print-'))){
+    for(const colour of product.colours){
+      const photo=hammyColourPhoto(product.id,colour);
+      if(product.id.includes('hoodie')){assert.equal(photo,undefined);continue;}
+      assert.ok(photo,`${product.id} ${colour}`);
+      assert.match(photo!.garment,/^https:\/\/files\.cdn\.printful\.com\/products\/\d+\/[\w-]+\.jpg$/);
+      assert.match(photo!.art,/^https:\/\/.+\.png$/);
+      assert.ok(photo!.box[0]+photo!.box[2]<=100);
+    }
+  }
 });
