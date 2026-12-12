@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import DefaultStoreMasthead from "@/components/pilots/DefaultStoreMasthead";
 import shop from "@/components/pilots/default-store-shop.module.css";
@@ -71,14 +71,27 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
           </div>
         ) : children}
       </section>
-      <dialog ref={bag} className={styles.dialog} aria-labelledby="merchant-bag-title">
+      <PreviewBagDialog dialogRef={bag} selected={selected} onRemove={() => setSelectedId(null)} onClose={() => bag.current?.close()} />
+    </>
+  );
+}
+
+
+export function PreviewBagDialog({ dialogRef, selected, onClose, onRemove }: {
+  dialogRef: Ref<HTMLDialogElement>;
+  selected?: { name: string; price: string; checkoutHref?: string };
+  onClose: () => void;
+  onRemove: () => void;
+}) {
+  return (
+      <dialog ref={dialogRef} className={styles.dialog} aria-labelledby="merchant-bag-title">
         <div>
           <h2 id="merchant-bag-title">Your bag</h2>
           {selected?.checkoutHref ? (
             <>
               <p>{selected.name} · Qty 1 · {selected.price}</p>
               <p>Review delivery and the total in test checkout. No real money moves.</p>
-              <Link className={`${shop.primary} ${styles.bagCheckout}`} href={selected.checkoutHref} onClick={() => bag.current?.close()}>
+              <Link className={`${shop.primary} ${styles.bagCheckout}`} href={selected.checkoutHref} onClick={() => onClose()}>
                 Continue to test checkout
               </Link>
 
@@ -86,10 +99,9 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
           ) : <p>Your bag is empty.</p>}
           <div className={styles.actions}>
             <form method="dialog"><button className={`${shop.secondary} ${styles.bagSecondary}`}>Continue shopping</button></form>
-            {selected && <button type="button" className={`${shop.secondary} ${styles.bagSecondary}`} onClick={() => setSelectedId(null)}>Remove item</button>}
+            {selected && <button type="button" className={`${shop.secondary} ${styles.bagSecondary}`} onClick={() => onRemove()}>Remove item</button>}
           </div>
         </div>
       </dialog>
-    </>
   );
 }
