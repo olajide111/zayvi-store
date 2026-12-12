@@ -28,14 +28,14 @@ export const HAMMY_COLOUR_PHOTOS:Record<string,HammyColourPhoto>={
  'hammy-print-steady-always-cap|Stone':cap('7859_1584455468'),
 };
 
-/** Second range. Navy artwork on light garments, white artwork on dark ones. Positions are first estimates until checked against the live pictures. */
+/** Second range. Navy artwork on light garments, white artwork on dark ones. Positions were checked against Printful's photos of each garment. */
 const photo=(garment:string,art:string,box:[number,number,number]):HammyColourPhoto=>({garment:`${P}${garment}.jpg`,art:`${A}${art}.png`,box});
-const lst=(g:string,dark:boolean)=>photo(g,dark?'good-energy-white':'good-energy-navy',[28.5,25,43]);
-const swt=(g:string,dark:boolean)=>photo(g,dark?'london-lagos-white':'london-lagos-navy',[31,27.7,38]);
-const hoo=(g:string,dark:boolean)=>photo(g,dark?'quiet-confidence-white':'quiet-confidence-navy',[32,28.4,36]);
-const ovt=(g:string,dark:boolean)=>photo(g,dark?'steady-mark-white':'steady-mark-navy',[32,27.4,36]);
-const bni=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[39,42,22]);
-const ccp=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[39,33,22]);
+const lst=(g:string,dark:boolean)=>photo(g,dark?'good-energy-white':'good-energy-navy',[33,31.1,34]);
+const swt=(g:string,dark:boolean)=>photo(g,dark?'london-lagos-white':'london-lagos-navy',[31,28.5,38]);
+const hoo=(g:string,dark:boolean)=>photo(g,dark?'quiet-confidence-white':'quiet-confidence-navy',[32,30.4,36]);
+const ovt=(g:string,dark:boolean)=>photo(g,dark?'steady-mark-white':'steady-mark-navy',[40.5,23.4,18]);
+const bni=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[35,38.5,30]);
+const ccp=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[35,30.5,30]);
 Object.assign(HAMMY_COLOUR_PHOTOS,{
  'hammy-print-good-energy-long-sleeve|White':lst('356/10141_1556619718',false),
  'hammy-print-good-energy-long-sleeve|Navy':lst('356/10123_1556619717',true),
