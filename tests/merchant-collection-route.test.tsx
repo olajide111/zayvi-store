@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "../app/platform/app/workspace/preview/collections/[slug]/page";
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
+import { declaredMerchantCollections } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -40,4 +41,15 @@ test("a theme trial keeps the real collection and published copy in the private 
   assert.match(markup, /market=NG&amp;theme=soho&amp;palette=night&amp;font=serif#merchant-preview-collection/);
   assert.match(markup, /View published Preview/);
   assert.doesNotMatch(markup, /Draft tab|This must stay private/);
+});
+
+test("declared collections keep their order and empty entries without duplicating accented category names", () => {
+  const declared = declaredMerchantCollections([{
+    id: "c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4",
+    title: "Collections",
+    body: "Aso-Òkè\nAnkara\nPalm & Raffia\nAso Oke",
+  }]);
+  const catalogue = merchantCollections([{ category: "Aso Oke" }, { category: "Travel" }], declared);
+  assert.deepEqual(catalogue.map(item => item.name), ["Aso-Òkè", "Ankara", "Palm & Raffia", "Travel"]);
+  assert.equal(catalogue[1].slug, merchantCollections([], ["Ankara"])[0].slug);
 });

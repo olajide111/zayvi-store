@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  isMerchantCollectionsTab,
   merchantTabBodyLimit,
   merchantTabLimit,
   merchantTabTitleLimit,
@@ -29,7 +30,7 @@ export default function StorefrontTabsEditor({ initialTabs }: { initialTabs: Mer
   return (
     <section className={styles.section} aria-labelledby="custom-tabs-heading">
       <h2 id="custom-tabs-heading">Custom storefront tabs</h2>
-      <p>Add information such as a size guide or FAQs. Tabs appear after your standard links in the order shown here.</p>
+      <p>Use a tab named Collections to list one category per line, including categories awaiting stock. Other tabs can hold information such as a size guide or FAQs.</p>
       <div className={styles.tabs}>
         {tabs.map((tab, index) => (
           <fieldset className={styles.tab} key={tab.id}>
@@ -38,7 +39,7 @@ export default function StorefrontTabsEditor({ initialTabs }: { initialTabs: Mer
             <label htmlFor={`tab-title-${tab.id}`}>Tab name</label>
             <input id={`tab-title-${tab.id}`} name="tabTitle" required maxLength={merchantTabTitleLimit}
               value={tab.title} onChange={event => change(tab.id, "title", event.target.value)} />
-            <label htmlFor={`tab-body-${tab.id}`}>Page content</label>
+            <label htmlFor={`tab-body-${tab.id}`}>{isMerchantCollectionsTab(tab) ? "Collection names, one per line" : "Page content"}</label>
             <textarea id={`tab-body-${tab.id}`} name="tabBody" required rows={4} maxLength={merchantTabBodyLimit}
               value={tab.body} onChange={event => change(tab.id, "body", event.target.value)} />
             <div className={styles.controls}>

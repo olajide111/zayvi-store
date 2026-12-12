@@ -397,3 +397,27 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.collectionsNav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--preview-line);
+  background: var(--preview-paper);
+  color: var(--preview-ink);
+}
+
+.collectionsNav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .875rem;
+  text-underline-offset: 4px;
+}
+
+.collectionsNav a:is(:hover, [aria-current="page"]) {
+  text-decoration: underline;
+  text-decoration-color: var(--preview-accent);
+}

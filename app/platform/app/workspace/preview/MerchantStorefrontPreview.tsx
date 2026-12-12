@@ -10,8 +10,8 @@ import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-import { merchantCollections } from "@/lib/merchant-preview-collections";
-import { merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
+import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview-collections";
+import { declaredMerchantCollections, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
 import PreviewBag from "./PreviewBag";
 import previewStyles from "./preview-bag.module.css";
 
@@ -99,21 +99,39 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       ? 'Georgia, "Times New Roman", serif' : "system-ui, sans-serif",
   } as CSSProperties : undefined;
   const catalogueAvailable = firstProduct !== undefined && catalogue !== null;
-  const collections = catalogueAvailable ? merchantCollections(cards) : [];
-  const collection = collections.find(item => item.slug === collectionSlug);
+  const declaredCollections = declaredMerchantCollections(copy?.tabs);
+  const declaredKeys = new Set(declaredCollections.map(merchantCategoryKey));
+  const collections = merchantCollections(catalogueAvailable ? cards : [], declaredCollections);
+  const legacyName = collectionSlug && declaredCollections.length
+    ? merchantCollections(cards).find(item => item.slug === collectionSlug)?.name : undefined;
+  const collection = collections.find(item => item.slug === collectionSlug
+    || (legacyName !== undefined && declaredKeys.has(merchantCategoryKey(item.name))
+      && merchantCategoryKey(item.name) === merchantCategoryKey(legacyName)));
   if (catalogueAvailable && collectionSlug && !collection) notFound();
-  const visibleCards = collection ? cards.filter(card => card.category === collection.name) : collectionSlug ? [] : cards;
+
+  const visibleCards = collection ? cards.filter(card => declaredKeys.has(merchantCategoryKey(collection.name))
+    ? merchantCategoryKey(card.category) === merchantCategoryKey(collection.name)
+    : card.category === collection.name) : collectionSlug ? []
+      : declaredCollections.length ? cards.filter(card => declaredKeys.has(merchantCategoryKey(card.category))) : cards;
+  const collectionNavigation = declaredCollections.length > 0 && (
+    <nav className={previewStyles.collectionsNav} aria-label="Shop collections">
+      {collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name))).map(item => (
+        <Link key={item.slug} aria-current={collection?.slug === item.slug ? "page" : undefined}
+          href={`${previewPath}/collections/${item.slug}?market=${marketCode}${extraSearch}`}>{item.name}</Link>
+      ))}
+    </nav>
+  );
 
   const sharedTheme = design && (design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
   const marketSelector = <MarketSwitcher market={marketCode} settings={settings} previewPath={previewPath} previewSearch={extraSearch} compact />;
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
-  const menu = merchantPreviewMenu(copy, cards.length > 0);
+  const menu = merchantPreviewMenu(copy ? { ...copy, tabs: copy.tabs?.filter(tab => !isMerchantCollectionsTab(tab)) } : copy, visibleCards.length > 0);
   const sections = [
     ...(copy?.about ? [{ id: merchantMenuDestinations.about.anchor, title: merchantMenuDestinations.about.label, body: copy.about }] : []),
     ...(copy?.contactEmail ? [{ id: merchantMenuDestinations.contact.anchor, title: merchantMenuDestinations.contact.label, email: copy.contactEmail }] : []),
     ...(copy?.deliveryAndReturns ? [{ id: merchantMenuDestinations.delivery.anchor, title: merchantMenuDestinations.delivery.label, body: copy.deliveryAndReturns }] : []),
-    ...(copy?.tabs ?? []).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
+    ...(copy?.tabs ?? []).filter(tab => !isMerchantCollectionsTab(tab)).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
   ];
 
   const storeInformation = sections.map(section => (
@@ -140,7 +158,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? ""}`}
           theme={{ ...design.theme, ...design.appearance.colours }} storeName={store.name}
           headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font}
-          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector} content={storeInformation}
+          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation}
           products={visibleCards.flatMap(card => card.checkoutHref ? [{ ...card.themeProduct, checkoutHref: card.checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
         storeName={store.name}
@@ -150,14 +168,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         menu={menu}
         useDefaultMenu={copy?.menu === undefined}
         shopAllHref={collectionSlug ? `${homeHref}#merchant-preview-collection` : undefined}
-        hero={(
+        hero={(<>
+          {collectionNavigation}
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}
               <h1 id="merchant-preview-title">{collection?.name ?? (collectionSlug ? "Collection" : copy?.headline ?? store.name)}</h1>
               {!collectionSlug && copy?.intro && <p>{copy.intro}</p>}
-              {!collectionSlug && cards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>}
-              {!collectionSlug && collections.length > 0 && (
+              {!collectionSlug && visibleCards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>}
+              {!collectionSlug && !declaredCollections.length && collections.length > 0 && (
                 <nav className={previewStyles.actions} aria-label="Collections">
                   {collections.map(item => (
                     <Link key={item.slug} className={shop.secondary} href={`${previewPath}/collections/${item.slug}?market=${marketCode}${extraSearch}`}>
@@ -168,13 +187,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
               )}
             </div>
           </section>
-        )}
+        </>)}
       >
         {!catalogueAvailable ? (
           <p role="status">Your catalogue is temporarily unavailable. Try again shortly.</p>
         ) : (
           <div className={previewStyles.emptyCollection}>
-            <p>No products listed for {marketCode === "GB" ? "the United Kingdom" : "Nigeria"} yet.</p>
+            <p>{collection && declaredKeys.has(merchantCategoryKey(collection.name))
+              ? "Coming soon. We’re sourcing this collection."
+              : `No products listed for ${market.name} yet.`}</p>
             <div className={previewStyles.emptyActions}>
               <Link className={shop.secondary} href={`/platform/app/workspace/catalogue?market=${marketCode}#first-product`}>
                 Add a product for {marketCode === "GB" ? "the UK" : "Nigeria"}
