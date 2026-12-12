@@ -31,8 +31,8 @@ test('image galleries allow twenty distinct pictures and remove unsafe or duplic
  assert.equal(hammyGallery(images).length,20);
  assert.deepEqual(hammyGallery(['/image.webp','/image.webp','javascript:alert(1)','//other/image.webp','https://images.example/photo.webp']),['/image.webp','https://images.example/photo.webp']);
 });
-test('all eight fashion departments have sample products, with sportswear and footwear included',()=>{
- assert.equal(HAMMY_PILOT.departments.length,8);
+test('all twelve departments (eight fashion and four supplier) have sample products, with sportswear and footwear included',()=>{
+ assert.equal(HAMMY_PILOT.departments.length,12);
  for(const department of HAMMY_PILOT.departments)assert(HAMMY_SAMPLE_PRODUCTS.some(item=>item.category===department));
  assert(HAMMY_SAMPLE_PRODUCTS.length>=14);
 });
