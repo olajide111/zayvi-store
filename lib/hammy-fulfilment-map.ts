@@ -31,6 +31,18 @@ const DEFS: ProductDef[] = [
     colours: [{ name: "Pale Pink", code: "PPK", variantIds: [17255, 17256, 17257, 17258, 17259] }, { name: "Bone", code: "BON", variantIds: [20233, 20234, 20235, 20236, 20237] }, { name: "Ecru", code: "ECR", variantIds: [16099, 16100, 16101, 16102, 16103] }] },
   { productId: "hammy-print-steady-always-cap", code: "CAP", printfulProduct: "Yupoong 6245CM Classic Dad Hat", artworkLabel: "Steady Always (navy), cap front", artworkFile: "steady-mark-navy.png", placement: "front_dtf_hat", sizes: ["One size"],
     colours: [{ name: "Light Blue", code: "LBL", variantIds: [7856] }, { name: "Pink", code: "PNK", variantIds: [7858] }, { name: "Stone", code: "STN", variantIds: [7859] }] },
+  { productId: "hammy-print-good-energy-long-sleeve", code: "LST", printfulProduct: "Bella+Canvas 3501 Unisex Long Sleeve Tee", artworkLabel: "Good Energy, front", artworkFile: "good-energy-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
+    colours: [{ name: "White", code: "WHT", variantIds: [10142, 10143, 10144, 10145, 10146] }, { name: "Navy", code: "NVY", variantIds: [10124, 10125, 10126, 10127, 10128] }, { name: "Black", code: "BLK", variantIds: [10094, 10095, 10096, 10097, 10098] }] },
+  { productId: "hammy-print-london-lagos-sweatshirt", code: "SWT", printfulProduct: "AS Colour 5160 Relax Crew Neck Sweatshirt", artworkLabel: "London to Lagos, front", artworkFile: "london-lagos-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
+    colours: [{ name: "Bone", code: "BNE", variantIds: [25677, 25678, 25679, 25680, 25681] }, { name: "Athletic Heather", code: "AHT", variantIds: [25644, 25645, 25646, 25647, 25648] }, { name: "Black", code: "BLK", variantIds: [25625, 25626, 25627, 25628, 25629] }] },
+  { productId: "hammy-print-quiet-confidence-relax-hoodie", code: "RHD", printfulProduct: "AS Colour 5161 Relax Hoodie", artworkLabel: "Quiet Confidence, front", artworkFile: "quiet-confidence-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
+    colours: [{ name: "Bone", code: "BNE", variantIds: [25475, 25476, 25477, 25478, 25479] }, { name: "Athletic Heather", code: "AHT", variantIds: [18812, 18813, 18814, 18815, 18816] }, { name: "Black", code: "BLK", variantIds: [19193, 19194, 19195, 19196, 19197] }] },
+  { productId: "hammy-print-steady-always-oversized-tee", code: "OVT", printfulProduct: "AS Colour 5082 Oversized Faded Tee", artworkLabel: "Steady Always, chest", artworkFile: "steady-mark-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
+    colours: [{ name: "Faded Bone", code: "FBN", variantIds: [17570, 17575, 17580, 17585, 17590] }, { name: "Faded White", code: "FWH", variantIds: [52804, 52805, 52806, 52807, 52808] }, { name: "Faded Black", code: "FBK", variantIds: [17569, 17574, 17579, 17584, 17589] }] },
+  { productId: "hammy-print-steady-always-beanie", code: "BNI", printfulProduct: "Beechfield B426 Pom-Pom Beanie", artworkLabel: "Steady Always mark, front", artworkFile: "cap-mark-navy.png", placement: "default", sizes: ["One size"],
+    colours: [{ name: "White", code: "WHT", variantIds: [11732] }, { name: "Black", code: "BLK", variantIds: [11733] }, { name: "French Navy", code: "FNV", variantIds: [11736] }] },
+  { productId: "hammy-print-steady-always-coastal-cap", code: "CCP", printfulProduct: "Comfort Colors Coastal Washed Cap", artworkLabel: "Steady Always mark, cap front", artworkFile: "cap-mark-navy.png", placement: "front_dtf_hat", sizes: ["One size"],
+    colours: [{ name: "Ivory", code: "IVY", variantIds: [53146] }, { name: "Black", code: "BLK", variantIds: [53139] }, { name: "Blue Jean", code: "BJN", variantIds: [53140] }] },
 ];
 
 export type FulfilmentMarket = "GB" | "NG";
@@ -53,6 +65,10 @@ export type VariantMapping = {
 export const NIGERIA_OFF_REASON = "Off until a verified Printful delivery option and landed cost (including import duty) are recorded for the variant.";
 const sizeCode = (size: string) => (size === "One size" ? "OS" : size);
 
+/** Products added after the first five. Held: no Printful draft yet, artwork to be hosted, UK cost to be checked. */
+export const HAMMY_HELD_PRODUCT_IDS: string[] = DEFS.slice(5).map(def => def.productId);
+const NEW_RANGE = new Set(HAMMY_HELD_PRODUCT_IDS);
+
 export const HAMMY_VARIANT_MAP: VariantMapping[] = DEFS.flatMap(def => def.colours.flatMap(colour => def.sizes.map((size, index): VariantMapping => ({
   sku: `HAM-${def.code}-${colour.code}-${sizeCode(size)}`,
   productId: def.productId,
@@ -63,7 +79,7 @@ export const HAMMY_VARIANT_MAP: VariantMapping[] = DEFS.flatMap(def => def.colou
   artworkLabel: def.artworkLabel,
   artworkUrl: `${ARTWORK_BASE}${def.artworkFile}`,
   placement: def.placement,
-  status: "sellable",
+  ...(NEW_RANGE.has(def.productId) ? { status: "held" as const, holdReason: "New range: artwork file to be hosted and UK cost and shipping checked before it is sold." } : { status: "sellable" as const }),
   markets: { GB: "check", NG: "off" },
 }))));
 

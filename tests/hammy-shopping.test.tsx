@@ -120,8 +120,8 @@ test('filtered pages render their initial selection and product return links ret
 
 test('real print products are priced, sized and previewed, and demo products stay marked as demo',()=>{
  const real=HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-print-'));
- assert.equal(real.length,5);
- assert(real.every(item=>item.price>0&&item.sizes.length>0&&item.colours.length>0&&item.image.startsWith('/hammy-prints/')&&!/not yet connected|sample/i.test(item.description)));
+ assert.equal(real.length,11);
+ assert(real.every(item=>item.price>0&&item.sizes.length>0&&item.colours.length>0&&(item.image.startsWith('/hammy-prints/')||item.image.startsWith('https://files.cdn.printful.com/'))&&!/not yet connected|sample/i.test(item.description)));
  assert(HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-demo-')).every(item=>/Demonstration/.test(item.description)));
 });
 
@@ -135,10 +135,10 @@ test('colour photos exist for every colour of the front-print products and none 
   for(const product of HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-print-'))){
     for(const colour of product.colours){
       const photo=hammyColourPhoto(product.id,colour);
-      if(product.id.includes('hoodie')){assert.equal(photo,undefined);continue;}
+      if(product.id==='hammy-print-still-becoming-hoodie'){assert.equal(photo,undefined);continue;}
       assert.ok(photo,`${product.id} ${colour}`);
       assert.match(photo!.garment,/^https:\/\/files\.cdn\.printful\.com\/products\/\d+\/[\w-]+\.jpg$/);
-      assert.match(photo!.art,/^https:\/\/.+\.png$/);
+      assert.match(photo!.art,/^(https:\/\/.+|\/hammy-art\/shop\/[\w-]+)\.png$/);
       assert.ok(photo!.box[0]+photo!.box[2]<=100);
     }
   }

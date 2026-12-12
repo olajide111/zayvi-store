@@ -50,7 +50,7 @@ test('candidate variants are held, kept out of the sellable map and unique',()=>
   assert.equal(new Set(HAMMY_CANDIDATES.map(c=>c.sku)).size,6);
   for(const c of HAMMY_CANDIDATES){
     assert.equal(c.status,'held');assert.equal(c.markets.NG,'off');
-    assert.equal(HAMMY_VARIANT_MAP.some(v=>v.sku===c.sku||v.printfulVariantId===c.printfulVariantId),false);
+    assert.equal(HAMMY_VARIANT_MAP.some(v=>(v.sku===c.sku||v.printfulVariantId===c.printfulVariantId)&&v.status==='sellable'),false);
     assert.equal(candidateBySku(c.sku),c);
   }
 });
