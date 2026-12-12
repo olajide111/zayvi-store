@@ -42,3 +42,15 @@ test('the Printful supplier is found by code, then by name',()=>{
   assert.equal(findPrintfulSupplier([{id:'a',name:'Printful UK'}])?.id,'a');
   assert.equal(findPrintfulSupplier([{id:'a',name:'CJ'}]),undefined);
 });
+
+import {HAMMY_CANDIDATES,candidateBySku} from '../lib/hammy-candidates';
+import {HAMMY_VARIANT_MAP} from '../lib/hammy-fulfilment-map';
+test('candidate variants are held, kept out of the sellable map and unique',()=>{
+  assert.equal(HAMMY_CANDIDATES.length,6);
+  assert.equal(new Set(HAMMY_CANDIDATES.map(c=>c.sku)).size,6);
+  for(const c of HAMMY_CANDIDATES){
+    assert.equal(c.status,'held');assert.equal(c.markets.NG,'off');
+    assert.equal(HAMMY_VARIANT_MAP.some(v=>v.sku===c.sku||v.printfulVariantId===c.printfulVariantId),false);
+    assert.equal(candidateBySku(c.sku),c);
+  }
+});
