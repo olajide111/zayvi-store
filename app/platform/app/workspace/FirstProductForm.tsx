@@ -22,7 +22,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
     return (
       <>
         <h2 id="first-product-heading">Your first product</h2>
-        <FirstProductDraft product={state.savedProduct} storeName={storeName} />
+        <FirstProductDraft product={state.savedProduct} />
       </>
     );
   }

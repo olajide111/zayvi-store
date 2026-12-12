@@ -59,14 +59,14 @@ test("merchant Preview renders the protected signup and sign-in form actions onl
 
 
 test("a saved first product shows an explicit unpublished confirmation and a private preview", () => {
-  const markup = renderToStaticMarkup(<FirstProductDraft storeName="Ola" product={{
+  const markup = renderToStaticMarkup(<FirstProductDraft product={{
     name: "Travel pouch", industry: "Fashion", description: "Recycled canvas",
     market: "GB", price: "12.90", fulfilment: "own_stock",
   }} />);
   assert.match(markup, /role="status"><strong>Draft saved\.<\/strong>/);
   assert.match(markup, /Travel pouch is in your catalogue and is unpublished/);
   assert.match(markup, /£12\.90/);
-  assert.match(markup, /Preview product in Default Store/);
+  assert.match(markup, /href="\/platform\/app\/workspace\/preview\?market=GB">View buyer preview/);
   assert.doesNotMatch(markup, /Save product draft/);
 });
 

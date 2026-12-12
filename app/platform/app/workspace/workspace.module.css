@@ -34,7 +34,9 @@
 }
 
 .overview {
-  max-width: 1200px;
+  max-width: 1120px;
+  width: min(100% - 32px, 1120px);
+  padding-block: clamp(24px, 5vw, 52px);
 }
 
 .heading {
@@ -46,7 +48,9 @@
 }
 
 .heading h1 {
-  margin-top: 9px;
+  margin-top: 6px;
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  line-height: 1.04;
 }
 
 .heading p:last-child {
@@ -65,7 +69,8 @@
   margin-top: 28px;
   padding: clamp(20px, 4vw, 32px);
   border: 1px solid #c6d5b5;
-  background: #eaf0dc;
+  border-radius: 16px;
+  background: #edf2e2;
 }
 
 .nextStep h2,
@@ -107,4 +112,62 @@
   .heading {
     align-items: flex-start;
   }
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.nextStep .eyebrow { margin: 0 0 5px; }
+
+.section { margin-block: 28px; }
+.section > h2 { margin-bottom: 12px; }
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+
+.cardHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.cardHeading h3 { font-weight: 650; }
+.card p { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.card > a { margin-top: auto; }
+
+.primaryButton,
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: center;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.primaryButton { background: #25321d; color: white; }
+.primaryButton:hover { background: #3d512d; }
+.secondaryButton { border-color: #a6ae9b; color: var(--ink); background: var(--paper); }
+.secondaryButton:hover { background: #edf2e2; }
+
+@media (max-width: 560px) {
+  .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 12px; }
+  .card > a { width: 100%; }
 }
