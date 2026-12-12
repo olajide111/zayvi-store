@@ -50,9 +50,9 @@ function readMinMargin(): string {
 }
 
 /**
- * Products page: compares each live CJ product with CJ's price and stock today, and warns when the
- * cost has risen, stock is gone or the margin has dropped below a minimum. Read only: it changes
- * no price, publishes nothing and orders nothing. Margins use the UK Cost settings saved in this browser.
+ * Checks or refreshes prices and stock for UK catalogue products linked to approved CJ candidates.
+ * The latest supplier price is recorded separately from the selling price. Margin estimates use
+ * the UK Cost settings saved in this browser.
  */
 export default function CjCostWatchPanel({ products, settings }: { products: WatchedProduct[]; settings: MarketCostSettings | undefined }) {
   const router = useRouter();
@@ -64,9 +64,10 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [recordingSummary, setRecordingSummary] = useState("");
 
   const rate = settings?.usdRate ?? null;
-  const ready = Boolean(settings && rate && rate > 0);
+  const marginSettings = rate && rate > 0 ? settings : undefined;
 
   function changeMinMargin(value: string) {
     setMinMargin(value);
@@ -78,10 +79,10 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
   }
 
   async function run() {
-    if (!settings || !ready) return;
     setBusy(true);
     setError("");
     setNote("");
+    setRecordingSummary("");
     setRows([]);
     const min = Number(minMargin) >= 0 && minMargin.trim() !== "" ? Number(minMargin) : DEFAULT_MIN_MARGIN_PERCENT;
     try {
@@ -112,13 +113,15 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
         });
       }
       if (work.length === 0) {
-        setNote("No live UK products from CJ were found to check.");
+        setNote("No UK catalogue products linked to approved CJ candidates were found.");
         return;
       }
       const limited = work.slice(0, MAX_PER_RUN);
       if (work.length > limited.length) setNote(`Checked the first ${limited.length} of ${work.length} products. Run it again later for the rest.`);
 
       const done: Row[] = [];
+      let recordedCount = 0;
+      let uncheckedSave = false;
       for (let start = 0; start < limited.length; start += BATCH) {
         const batch = limited.slice(start, start + BATCH);
         setProgress(`Checking ${Math.min(start + batch.length, limited.length)} of ${limited.length} with CJ…`);
@@ -135,9 +138,17 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
         }
         if (!check.ok) throw new Error(body?.error || "CJ Dropshipping request failed.");
         const outcomes: CjProductCheckOutcome[] = Array.isArray(body?.results) ? body.results : [];
+        if (typeof body.costsRecorded === "number") {
+          recordedCount += body.costsRecorded;
+        } else if (outcomes.some((outcome) => outcome.ok && outcome.check.usdCost !== null)) {
+          uncheckedSave = true;
+        }
+        const saved = recordedCount > 0 ? `Saved latest CJ costs for ${recordedCount} product(s).` : "";
+        const warning = uncheckedSave ? "Some returned prices could not be confirmed as saved." : "";
+        setRecordingSummary([saved, warning].filter(Boolean).join(" "));
         for (const row of batch) {
           const outcome = outcomes.find((item) => item.externalProductId === row.externalProductId) ?? null;
-          const watch = outcome && outcome.ok
+          const watch = outcome && outcome.ok && marginSettings
             ? watchProduct({
                 savedCost: row.savedCost,
                 originalUsdCost: row.originalUsdCost,
@@ -145,7 +156,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                 onSale: outcome.check.onSale,
                 stockTotal: outcome.check.stockTotal,
                 sellingPrice: row.product.price,
-                settings,
+                settings: marginSettings,
                 currency: "GBP",
                 minMarginPercent: min,
               })
@@ -175,7 +186,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[#172a21]">Check CJ cost and stock</h2>
-          <p className="text-xs text-[#52635b]">See whether CJ&apos;s price or stock has changed for your live UK products. Nothing is changed.</p>
+          <p className="text-xs text-[#52635b]">Check stock and record the latest CJ supplier prices for your UK catalogue. Selling prices and publication stay unchanged.</p>
         </div>
         <button type="button" className={adminAction} onClick={() => setOpen((value) => !value)} aria-expanded={open}>
           {open ? "Hide" : "Open"}
@@ -184,41 +195,41 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
 
       {open && (
         <div className="mt-4">
-          {!ready ? (
-            <p className="text-xs text-[#52635b]">
-              Save UK Cost settings, including the US dollar rate, on the Discovery ranking page first. The check needs them to work out your margin.
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="text-xs font-semibold text-[#172a21]">
-                  Lowest margin you accept (%)
-                  <input
-                    className="mt-1 block min-h-11 w-32 rounded-xl border border-gray-200 bg-white px-3 py-2 text-base"
-                    inputMode="decimal"
-                    value={minMargin}
-                    onChange={(event) => changeMinMargin(event.target.value)}
-                  />
-                </label>
-                <button type="button" className={adminAction} disabled={busy} onClick={() => void run()}>
-                  {busy ? "Checking…" : "Check against CJ now"}
-                </button>
-                <span className="text-xs text-[#52635b]">Uses 1 US dollar = {rate} pounds from Cost settings.</span>
-              </div>
-              <div role="status" aria-live="polite" className="mt-3 text-xs text-[#52635b]">{progress}</div>
-            </>
-          )}
+          <div className="flex flex-wrap items-end gap-3">
+            {marginSettings && (
+              <label className="text-xs font-semibold text-[#172a21]">
+                Lowest margin you accept (%)
+                <input
+                  className="mt-1 block min-h-11 w-32 rounded-xl border border-gray-200 bg-white px-3 py-2 text-base"
+                  inputMode="decimal"
+                  value={minMargin}
+                  onChange={(event) => changeMinMargin(event.target.value)}
+                />
+              </label>
+            )}
+            <button type="button" className={adminAction} disabled={busy} onClick={() => void run()}>
+              {busy ? "Checking…" : "Check against CJ now"}
+            </button>
+            <span className="text-xs text-[#52635b]">
+              {marginSettings
+                ? `Uses 1 US dollar = ${rate} pounds from Cost settings.`
+                : "Save UK Cost settings on Discovery ranking to see margin estimates."}
+            </span>
+          </div>
+          <div role="status" aria-live="polite" className="mt-3 text-xs text-[#52635b]">{progress || recordingSummary}</div>
           {error && <p role="alert" className="mt-3 rounded-lg bg-[#fbe4e0] px-3 py-2 text-xs text-[#8a2417]">{error}</p>}
           {note && <p className="mt-3 text-xs text-[#52635b]">{note}</p>}
 
           {sorted.length > 0 && (
             <>
-              <p className="mt-4 text-sm font-semibold text-[#172a21]">
-                {needAttention === 0 ? "Nothing needs attention." : `${needAttention} of ${sorted.length} need a look.`}
-              </p>
+              {marginSettings && (
+                <p className="mt-4 text-sm font-semibold text-[#172a21]">
+                  {needAttention === 0 ? "No cost or margin alerts." : `${needAttention} of ${sorted.length} need a look.`}
+                </p>
+              )}
               <div className="mt-2 overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-sm">
-                  <caption className="sr-only">Live CJ products compared with CJ today</caption>
+                  <caption className="sr-only">Current CJ prices and stock for UK catalogue products</caption>
                   <thead>
                     <tr className="border-b border-[#dbe5dd] text-xs text-[#52635b]">
                       <th scope="col" className="py-2 pr-3 font-semibold">Product</th>
@@ -240,7 +251,12 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                           {row.originalUsdCost !== null && <span className="block text-xs text-[#52635b]">${row.originalUsdCost.toFixed(2)} at import</span>}
                         </td>
                         <td className="py-2 pr-3 tabular-nums">
-                          {row.watch?.liveCost == null ? "Unknown" : `£${row.watch.liveCost.toFixed(2)}`}
+                          {row.outcome?.ok && row.outcome.check.usdCost !== null
+                            ? `${row.outcome.check.usdCost.toFixed(2)}`
+                            : "Unknown"}
+                          {row.watch?.liveCost != null && (
+                            <span className="block text-xs text-[#52635b]">£{row.watch.liveCost.toFixed(2)} at saved rate</span>
+                          )}
                           {row.watch?.costChangePercent != null && (
                             <span className="block text-xs text-[#52635b]">{row.watch.costChangePercent > 0 ? "+" : ""}{row.watch.costChangePercent}%</span>
                           )}
@@ -261,7 +277,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                               ))}
                             </>
                           ) : (
-                            <span className="text-xs text-[#52635b]">Not checked</span>
+                            <span className="text-xs text-[#52635b]">{row.outcome?.ok ? "Checked" : "No CJ result"}</span>
                           )}
                         </td>
                       </tr>
@@ -270,7 +286,7 @@ export default function CjCostWatchPanel({ products, settings }: { products: Wat
                 </table>
               </div>
               <p className="mt-3 text-xs text-[#52635b]">
-                Where the import price in US dollars was recorded, the cost change compares dollars with dollars; otherwise it uses the saved rate, so part of a change may be the rate moving. Each check also saves CJ&apos;s latest price on the product. Margin counts the cost, shipping, packing and payment fee from Cost settings. It leaves out customs, marketing and returns, so real profit is lower. To change a price, use Edit on the product.
+                Where the import price in US dollars was recorded, the cost change compares dollars with dollars; otherwise it uses the saved rate, so part of a change may be the rate moving. Margin counts the cost, shipping, packing and payment fee from Cost settings. It leaves out customs, marketing and returns, so real profit is lower. To change a price, use Edit on the product.
               </p>
             </>
           )}
