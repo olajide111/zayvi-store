@@ -34,35 +34,5 @@
   color: var(--preview-accent-ink);
 }
 
-.attire[data-buyer-preview] .attireHero {
-  gap: clamp(20px, 5vw, 65px);
-  padding-block: clamp(24px, 5vw, 55px);
-}
-
-.attire[data-buyer-preview] .attireCopy h1 {
-  font-size: clamp(2rem, 5vw, 4.5rem);
-  overflow-wrap: anywhere;
-}
-
-.attire[data-buyer-preview] :is(.portrait, .attireArt) {
-  height: auto;
-  aspect-ratio: 4 / 3;
-}
-
-.attire[data-buyer-preview] .portrait > button {
-  position: absolute;
-  inset: 0;
-  padding: 18px 18px 74px;
-}
-
-.buyerCollectionHeading {
-  max-width: 1500px;
-  margin: 0 auto 18px !important;
-  padding-inline: 5%;
-  font: 400 clamp(1.5rem, 3vw, 2.5rem)/1.2 var(--heading);
-}
-
-@media (max-width: 650px) {
-  .attire[data-buyer-preview] .attireHero { flex-direction: column; }
-  .attire[data-buyer-preview] .attireGrid { grid-template-columns: minmax(0, 1fr); }
-}
+.attireCopy > span:first-child { text-transform: uppercase; }
+.attireCopy h1 { overflow-wrap: anywhere; }

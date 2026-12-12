@@ -116,6 +116,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     ...(copy?.tabs ?? []).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
   ];
 
+  const storeInformation = sections.map(section => (
+        <section key={section.id} id={section.id} className={`${shop.section} ${previewStyles.storeSection}`} aria-labelledby={section.id + "-title"}>
+          <div className={shop.sectionHeading}><h2 id={section.id + "-title"}>{section.title}</h2></div>
+          {"email" in section
+            ? <a className={shop.secondary} href={`mailto:${section.email}`}>{section.email}</a>
+            : <p className={previewStyles.sectionCopy}>{section.body}</p>}
+        </section>
+      ));
+
   return (
     <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview data-theme={design?.theme.id} style={themeVars}>
       <div className={previewStyles.toolbar}>
@@ -131,7 +140,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? ""}`}
           theme={{ ...design.theme, ...design.appearance.colours }} storeName={store.name}
           headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font}
-          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector}
+          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector} content={storeInformation}
           products={visibleCards.flatMap(card => card.checkoutHref ? [{ ...card.themeProduct, checkoutHref: card.checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
         storeName={store.name}
@@ -177,17 +186,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           </div>
         )}
       </PreviewBag>}
-      {sections.map(section => (
-        <section key={section.id} id={section.id} className={`${shop.section} ${previewStyles.storeSection}`} aria-labelledby={section.id + "-title"}>
-          <div className={shop.sectionHeading}><h2 id={section.id + "-title"}>{section.title}</h2></div>
-          {"email" in section
-            ? <a className={shop.secondary} href={`mailto:${section.email}`}>{section.email}</a>
-            : <p className={previewStyles.sectionCopy}>{section.body}</p>}
-        </section>
-      ))}
-      <footer className={previewStyles.credit}>
+      {!sharedTheme && storeInformation}
+
+      {!sharedTheme && <footer className={previewStyles.credit}>
         <Link href="/platform">Powered by Zayvi</Link>
-      </footer>
+      </footer>}
     </div>
   );
 }
