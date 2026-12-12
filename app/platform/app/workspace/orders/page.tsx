@@ -1,3 +1,4 @@
+import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
 import { saveShipment } from "./actions";
 import Link from "next/link";
@@ -26,7 +27,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
   const { shipment, view } = await searchParams;
   const feedback = typeof shipment === "string" ? shipmentFeedback.get(shipment) : undefined;
   const session = await getMerchantPreviewSession();
-  if (!session?.token) redirect("/platform/app/onboarding");
+  if (!session?.token) redirect(merchantWorkspaceSignIn(view === "test" ? ordersPath + "?view=test" : ordersPath));
 
   const orders = await session.runtime.readOrders(session.token).catch(() => null);
   const showTests = view === "test";

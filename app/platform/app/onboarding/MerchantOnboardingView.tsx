@@ -6,10 +6,10 @@ import StoreSetupGuide from "./StoreSetupGuide";
 import styles from "../../platform.module.css";
 
 type Props =
-  | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never; accountEnabled?: never }
-  | { store?: never; accountEnabled?: boolean; failedAction?: "signup" | "sign in" | "unavailable" };
+  | { store: Pick<OwnerStoreSummary, "name" | "status">; failedAction?: never; accountEnabled?: never; destination?: never }
+  | { store?: never; accountEnabled?: boolean; destination?: string; failedAction?: "signup" | "sign in" | "unavailable" };
 
-export default function MerchantOnboardingView({ store, failedAction, accountEnabled }: Props) {
+export default function MerchantOnboardingView({ store, failedAction, accountEnabled, destination }: Props) {
   return (
     <div className={styles.innerPage}>
       <Link href="/platform/app" className={styles.textLink}>Merchant app</Link>
@@ -33,8 +33,8 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
         <div className={styles.onboardingGrid}>
           <section className={styles.onboardingForm} aria-labelledby="merchant-sign-in-heading">
             <h2 id="merchant-sign-in-heading">Already have a store?</h2>
-            <p>Use your merchant email and password. Have your authenticator ready.</p>
-            <MerchantAccountAction action={MERCHANT_SIGN_IN_START} label="Sign in to your merchant account"
+            <p>{destination ? "Sign in again to return to the page you opened." : "Use your merchant email and password. Have your authenticator ready."}</p>
+            <MerchantAccountAction action={destination ? MERCHANT_SIGN_IN_START + "?" + new URLSearchParams({ resume: destination }) : MERCHANT_SIGN_IN_START} label="Sign in to your merchant account"
               pendingLabel="Opening secure sign-in…" primary />
           </section>
           <section className={styles.onboardingForm} aria-labelledby="merchant-account-heading">

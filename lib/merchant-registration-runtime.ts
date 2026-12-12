@@ -1,3 +1,4 @@
+import { merchantWorkspaceResume } from "./merchant-workspace-resume";
 import { createRemoteStaffSourcing, type StaffSourcingRequest } from "./admin-sourcing-rpc";
 import { createRemoteMerchantSourcing, type MerchantSourcingRequest } from "./owner-store-summary-rpc";
 import { createRemoteMerchantCheckoutConfirmation, type MerchantCheckoutConfirmationRequest } from "./merchant-test-checkout-confirmation";
@@ -61,6 +62,7 @@ export function createPreviewMerchantRegistrationRuntime(
     key: "merchant-returning-sign-in",
     defaultPath: workspacePath,
     allowedPaths: [workspacePath, ...context.allowedPaths],
+    allowsAdditionalPath: (destination: string) => merchantWorkspaceResume(destination) !== undefined,
   };
   if (input.mode !== "preview" || input.deployment !== "preview") {
     return {

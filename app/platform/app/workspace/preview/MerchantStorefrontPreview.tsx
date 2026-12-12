@@ -1,3 +1,4 @@
+import { merchantPreviewDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import Link from "next/link";
 import Image from "next/image";
 import { headers } from "next/headers";
@@ -34,10 +35,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   collectionSlug?: string;
 }) {
   const session = await getMerchantPreviewSession();
-  if (!session?.token) redirect("/platform/app/onboarding");
+  const signIn = merchantWorkspaceSignIn(merchantPreviewDestination(collectionSlug, query.market));
+  if (!session?.token) redirect(signIn);
 
   const store = await session.runtime.readStore(session.token).catch(() => null);
-  if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
+  if (!store) redirect(signIn + "&error=merchant_sign_in_failed");
 
   const [firstProduct, catalogue, content] = await Promise.all([
     session.runtime.firstProduct.read(session.token).catch(() => undefined),
