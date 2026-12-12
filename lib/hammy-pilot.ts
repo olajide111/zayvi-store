@@ -61,11 +61,11 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('steady-always-polo','Steady Always polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
  print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
  print('steady-always-cap','Steady Always dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
- print('good-energy-long-sleeve','Good Energy long-sleeve tee','Men','All',36,['S','M','L','XL','2XL'],['White','Navy','Black']),
- print('london-lagos-sweatshirt','London to Lagos sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
+ print('steady-always-long-sleeve','Steady, always. long-sleeve tee','Men','All',36,['S','M','L','XL','2XL'],['White','Navy','Black']),
+ print('still-becoming-sweatshirt','Still Becoming sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
  print('quiet-confidence-relax-hoodie','Quiet Confidence relax hoodie','Women','Women',58,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
- print('steady-always-oversized-tee','Steady Always oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black']),
- print('steady-always-beanie','Steady Always pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy']),
- print('steady-always-coastal-cap','Steady Always coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean']),
+ print('build-slowly-oversized-tee','Build Slowly oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black']),
+ print('good-energy-beanie','Good Energy pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy']),
+ print('hammy-monogram-coastal-cap','Hammy monogram coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean']),
 ];
 export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
