@@ -17,7 +17,7 @@ type ProductDef = {
   artworkFile: string;
   placement: PrintfulPlacement;
   sizes: string[];
-  colours: { name: string; code: string; variantIds: number[] }[];
+  colours: { name: string; code: string; variantIds: number[]; tone?: "white" | "gold" }[];
 };
 
 const DEFS: ProductDef[] = [
@@ -32,17 +32,15 @@ const DEFS: ProductDef[] = [
   { productId: "hammy-print-steady-always-cap", code: "CAP", printfulProduct: "Yupoong 6245CM Classic Dad Hat", artworkLabel: "Steady Always (navy), cap front", artworkFile: "steady-mark-navy.png", placement: "front_dtf_hat", sizes: ["One size"],
     colours: [{ name: "Light Blue", code: "LBL", variantIds: [7856] }, { name: "Pink", code: "PNK", variantIds: [7858] }, { name: "Stone", code: "STN", variantIds: [7859] }] },
   { productId: "hammy-print-steady-always-long-sleeve", code: "LST", printfulProduct: "Bella+Canvas 3501 Unisex Long Sleeve Tee", artworkLabel: "Steady, always. (premium), front", artworkFile: "hammy-premium-steady-always-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
-    colours: [{ name: "White", code: "WHT", variantIds: [10142, 10143, 10144, 10145, 10146] }, { name: "Navy", code: "NVY", variantIds: [10124, 10125, 10126, 10127, 10128] }, { name: "Black", code: "BLK", variantIds: [10094, 10095, 10096, 10097, 10098] }] },
+    colours: [{ name: "White", code: "WHT", variantIds: [10142, 10143, 10144, 10145, 10146] }, { name: "Navy", code: "NVY", variantIds: [10124, 10125, 10126, 10127, 10128], tone: "white" }, { name: "Black", code: "BLK", variantIds: [10094, 10095, 10096, 10097, 10098], tone: "gold" }] },
   { productId: "hammy-print-still-becoming-sweatshirt", code: "SWT", printfulProduct: "AS Colour 5160 Relax Crew Neck Sweatshirt", artworkLabel: "Still Becoming (premium), front", artworkFile: "hammy-premium-still-becoming-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
-    colours: [{ name: "Bone", code: "BNE", variantIds: [25677, 25678, 25679, 25680, 25681] }, { name: "Athletic Heather", code: "AHT", variantIds: [25644, 25645, 25646, 25647, 25648] }, { name: "Black", code: "BLK", variantIds: [25625, 25626, 25627, 25628, 25629] }] },
+    colours: [{ name: "Bone", code: "BNE", variantIds: [25677, 25678, 25679, 25680, 25681] }, { name: "Athletic Heather", code: "AHT", variantIds: [25644, 25645, 25646, 25647, 25648] }, { name: "Black", code: "BLK", variantIds: [25625, 25626, 25627, 25628, 25629], tone: "gold" }] },
   { productId: "hammy-print-quiet-confidence-relax-hoodie", code: "RHD", printfulProduct: "AS Colour 5161 Relax Hoodie", artworkLabel: "Quiet confidence (premium), front", artworkFile: "hammy-premium-quiet-confidence-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
-    colours: [{ name: "Bone", code: "BNE", variantIds: [25475, 25476, 25477, 25478, 25479] }, { name: "Athletic Heather", code: "AHT", variantIds: [18812, 18813, 18814, 18815, 18816] }, { name: "Black", code: "BLK", variantIds: [19193, 19194, 19195, 19196, 19197] }] },
+    colours: [{ name: "Bone", code: "BNE", variantIds: [25475, 25476, 25477, 25478, 25479] }, { name: "Athletic Heather", code: "AHT", variantIds: [18812, 18813, 18814, 18815, 18816] }, { name: "Black", code: "BLK", variantIds: [19193, 19194, 19195, 19196, 19197], tone: "gold" }] },
   { productId: "hammy-print-build-slowly-oversized-tee", code: "OVT", printfulProduct: "AS Colour 5082 Oversized Faded Tee", artworkLabel: "Build Slowly (premium), chest", artworkFile: "hammy-premium-build-slowly-navy.png", placement: "default", sizes: ["S", "M", "L", "XL", "2XL"],
-    colours: [{ name: "Faded Bone", code: "FBN", variantIds: [17570, 17575, 17580, 17585, 17590] }, { name: "Faded White", code: "FWH", variantIds: [52804, 52805, 52806, 52807, 52808] }, { name: "Faded Black", code: "FBK", variantIds: [17569, 17574, 17579, 17584, 17589] }] },
-  { productId: "hammy-print-good-energy-beanie", code: "BNI", printfulProduct: "Beechfield B426 Pom-Pom Beanie", artworkLabel: "Good Energy (premium), front", artworkFile: "hammy-premium-good-energy-navy.png", placement: "default", sizes: ["One size"],
-    colours: [{ name: "White", code: "WHT", variantIds: [11732] }, { name: "Black", code: "BLK", variantIds: [11733] }, { name: "French Navy", code: "FNV", variantIds: [11736] }] },
+    colours: [{ name: "Faded Bone", code: "FBN", variantIds: [17570, 17575, 17580, 17585, 17590] }, { name: "Faded White", code: "FWH", variantIds: [52804, 52805, 52806, 52807, 52808] }, { name: "Faded Black", code: "FBK", variantIds: [17569, 17574, 17579, 17584, 17589], tone: "gold" }] },
   { productId: "hammy-print-hammy-monogram-coastal-cap", code: "CCP", printfulProduct: "Comfort Colors Coastal Washed Cap", artworkLabel: "Hammy monogram (premium), cap front", artworkFile: "hammy-premium-monogram-navy.png", placement: "front_dtf_hat", sizes: ["One size"],
-    colours: [{ name: "Ivory", code: "IVY", variantIds: [53146] }, { name: "Black", code: "BLK", variantIds: [53139] }, { name: "Blue Jean", code: "BJN", variantIds: [53140] }] },
+    colours: [{ name: "Ivory", code: "IVY", variantIds: [53146] }, { name: "Black", code: "BLK", variantIds: [53139], tone: "gold" }, { name: "Blue Jean", code: "BJN", variantIds: [53140], tone: "white" }] },
 ];
 
 export type FulfilmentMarket = "GB" | "NG";
@@ -77,7 +75,7 @@ export const HAMMY_VARIANT_MAP: VariantMapping[] = DEFS.flatMap(def => def.colou
   size,
   printfulVariantId: colour.variantIds[index],
   artworkLabel: def.artworkLabel,
-  artworkUrl: `${ARTWORK_BASE}${def.artworkFile}`,
+  artworkUrl: `${ARTWORK_BASE}${colour.tone ? def.artworkFile.replace("-navy.png", `-${colour.tone}.png`) : def.artworkFile}`,
   placement: def.placement,
   ...(NEW_RANGE.has(def.productId) ? { status: "held" as const, holdReason: "New range: artwork file to be hosted and UK cost and shipping checked before it is sold." } : { status: "sellable" as const }),
   markets: { GB: "check", NG: "off" },

@@ -8,7 +8,7 @@ import { HAMMY_CATALOGUE_MODE, HAMMY_PILOT, HAMMY_PRINT_PRODUCTS, HAMMY_SAMPLE_P
 test("launch is the default catalogue and shows only the real print products", () => {
   assert.equal(HAMMY_CATALOGUE_MODE, "launch");
   assert.deepEqual(HAMMY_SAMPLE_PRODUCTS.map(item => item.id), HAMMY_PRINT_PRODUCTS.map(item => item.id));
-  assert.equal(HAMMY_SAMPLE_PRODUCTS.length, 11);
+  assert.equal(HAMMY_SAMPLE_PRODUCTS.length, 10);
   assert.deepEqual([...HAMMY_PILOT.departments], ["Women", "Men", "Accessories"]);
 });
 
