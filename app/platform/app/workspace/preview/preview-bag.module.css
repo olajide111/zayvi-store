@@ -424,3 +424,12 @@
   text-decoration: underline;
   text-decoration-color: var(--preview-accent);
 }
+
+.previewStore[data-theme="adire"] [data-merchant-theme] > .collectionsNav {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-inline: max(18px, calc((100% - 1350px) / 2));
+}
+.previewStore[data-theme="adire"] [data-merchant-theme] > .collectionsNav a { flex-shrink: 0; }
+.merchantProductPhoto { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }

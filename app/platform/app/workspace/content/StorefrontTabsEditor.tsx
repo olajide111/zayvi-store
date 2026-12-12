@@ -9,7 +9,7 @@ import {
   type MerchantStorefrontTab,
 } from "@/lib/merchant-preview-content";
 import styles from "./content-editor.module.css";
-import { isOlaDesignArtworkTab, olaCollectionDesigns, olaDesignArtworkTab } from "@/lib/ola-collection-designs";
+import { isOlaDesignArtworkTab, isOlaProductPhotosTab, olaCollectionDesigns, olaDesignArtworkTab, olaProductPhotosTab } from "@/lib/ola-collection-designs";
 
 export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }: { initialTabs: MerchantStorefrontTab[]; olaArtwork?: boolean }) {
   const [tabs, setTabs] = useState(initialTabs);
@@ -40,7 +40,7 @@ export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }
             <label htmlFor={`tab-title-${tab.id}`}>Tab name</label>
             <input id={`tab-title-${tab.id}`} name="tabTitle" required maxLength={merchantTabTitleLimit}
               value={tab.title} onChange={event => change(tab.id, "title", event.target.value)} />
-            <label htmlFor={`tab-body-${tab.id}`}>{isMerchantCollectionsTab(tab) ? "Collection names, one per line" : olaArtwork && isOlaDesignArtworkTab(tab.title) ? "Artwork directory and optional slot IDs" : "Page content"}</label>
+            <label htmlFor={`tab-body-${tab.id}`}>{isMerchantCollectionsTab(tab) ? "Collection names, one per line" : olaArtwork && isOlaDesignArtworkTab(tab.title) ? "Artwork directory and optional slot IDs" : olaArtwork && isOlaProductPhotosTab(tab.title) ? "Photo directory and approved product IDs" : "Page content"}</label>
             <textarea id={`tab-body-${tab.id}`} name="tabBody" required rows={4} maxLength={merchantTabBodyLimit}
               value={tab.body} onChange={event => change(tab.id, "body", event.target.value)} />
             <div className={styles.controls}>
@@ -61,6 +61,10 @@ export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }
         <summary>Replace Ola’s collection artwork</summary>
         <p>Upload WebP images to your HTTPS image directory and name them with the slot IDs below. Add a tab named {olaDesignArtworkTab}. Enter the directory URL on line one. On line two, enter <code>all</code> or the specific slot IDs separated by commas. Preview the draft before publishing.</p>
         <ul>{olaCollectionDesigns.map(([key, name]) => <li key={key}>{name} <code>{key}-1.webp</code> to <code>{key}-4.webp</code></li>)}</ul>
+      </details>}
+      {olaArtwork && <details>
+        <summary>Add photos to catalogue products</summary>
+        <p>Use a photo of the exact garment you stock or have permission to sell and photograph. Upload each WebP image to your HTTPS image directory with its catalogue draft ID as the filename. Add a tab named {olaProductPhotosTab}, enter the directory URL, then list the approved draft IDs on the second line, separated by commas.</p>
       </details>}
     </section>
   );

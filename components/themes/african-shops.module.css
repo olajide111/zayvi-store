@@ -50,6 +50,17 @@
   font-size: .875rem;
   font-weight: 700;
 }
+.campaignIndexLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 44px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+  font-size: .875rem;
+}
+.adire > header > a:nth-child(2) { letter-spacing: .2em; text-transform: uppercase; font-weight: 400; }
+.campaignBrowse { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 650px) {
   .attireHero:has(.campaignPortrait) { flex-direction: column; }
   .campaignPortrait { height: clamp(280px, 85vw, 400px); }

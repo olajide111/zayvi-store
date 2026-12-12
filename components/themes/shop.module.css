@@ -18,3 +18,4 @@
 }
 
 .photoFrame > div { height: 100%; }
+.header nav[aria-label="Shipping country"] { display: block; }

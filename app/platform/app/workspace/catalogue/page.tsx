@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { marketCode } from "@/lib/storefront-market";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
+import { isOlaCollectionStore } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
 import DescriptionForm from "./DescriptionForm";
@@ -66,6 +67,11 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     <DescriptionForm id={product.id} description={product.description} category={product.category} />
+                    {isOlaCollectionStore(store) && <details>
+                      <summary>Product photo filename</summary>
+                      <p><code>{product.id}.webp</code></p>
+                      <Link className={styles.textLink} href="/platform/app/workspace/content#custom-tabs-heading">Manage storefront photos</Link>
+                    </details>}
                   </article>
                 );
               })}

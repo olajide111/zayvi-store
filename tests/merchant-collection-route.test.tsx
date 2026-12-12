@@ -5,7 +5,7 @@ import Page from "../app/platform/app/workspace/preview/collections/[slug]/page"
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
 import { declaredMerchantCollections } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
-import { olaArtworkOverrides, olaCollectionDesigns } from "../lib/ola-collection-designs";
+import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -68,4 +68,20 @@ test("each Ola collection renders four concepts and uses only the selected hoste
   assert.doesNotMatch(markup, /https:\/\/images\.example\.com\/ola\/ankara-1\.webp/);
   assert.equal(olaArtworkOverrides("http://images.example.com/ola"), null);
   assert.equal(olaArtworkOverrides("https://user@images.example.com/ola"), null);
+});
+
+test("the Adire collection links back to the real browse page and keeps the market and theme", async () => {
+  const query = { market: "NG", theme: "adire", palette: "signature", font: "theme" };
+  const detail = renderToStaticMarkup(await MerchantStorefrontPreview({ query, collectionSlug: slug }));
+  assert.match(detail, /href="\/platform\/app\/workspace\/preview\?market=NG&amp;theme=adire[^"]*&amp;shop=collections">Back to collections/);
+  const browse = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { ...query, shop: "collections" } }));
+  assert.match(browse, /<h1>Shop collections<\/h1>/);
+  assert.match(browse, /Nigeria travel pouch/);
+});
+
+test("Ola product photos require an explicitly selected catalogue UUID", () => {
+  const id = "c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4";
+  assert.equal(olaProductPhoto(olaArtworkOverrides(`https://images.example.com/garments\n${id}`), id),
+    `https://images.example.com/garments/${id}.webp`);
+  assert.equal(olaProductPhoto(olaArtworkOverrides("https://images.example.com/garments"), id), "");
 });

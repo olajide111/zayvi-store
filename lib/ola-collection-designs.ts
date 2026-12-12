@@ -68,6 +68,7 @@ export const olaCollectionDesigns = [
 ] as const;
 
 export const olaDesignArtworkTab = "Collection artwork";
+export const olaProductPhotosTab = "Product photos";
 
 export function isOlaCollectionStore(store: { slug: string; name: string }) {
   return store.slug === "ola" || store.name.trim().toLowerCase() === "ola";
@@ -75,6 +76,10 @@ export function isOlaCollectionStore(store: { slug: string; name: string }) {
 
 export function isOlaDesignArtworkTab(title: string) {
   return title.trim().toLowerCase() === olaDesignArtworkTab.toLowerCase();
+}
+
+export function isOlaProductPhotosTab(title: string) {
+  return title.trim().toLowerCase() === olaProductPhotosTab.toLowerCase();
 }
 
 export function olaArtworkOverrides(body?: string) {
@@ -86,4 +91,8 @@ export function olaArtworkOverrides(body?: string) {
   url.pathname = url.pathname.replace(/\/*$/, "/");
   const ids = selection === "all" ? null : new Set(selection.split(",").map(id => id.trim()));
   return { base: url.href, ids };
+}
+
+export function olaProductPhoto(photos: ReturnType<typeof olaArtworkOverrides>, id: string) {
+  return photos?.ids?.has(id) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? `${photos.base}${id}.webp` : "";
 }
