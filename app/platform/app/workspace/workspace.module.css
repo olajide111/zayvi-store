@@ -1,8 +1,8 @@
 .chrome {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px 32px;
+  gap: 12px 24px;
   padding: 16px max(16px, calc((100% - 1200px) / 2));
   border-bottom: 1px solid var(--line);
   background: var(--paper);
@@ -22,16 +22,43 @@
 .navigation {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 18px;
+  align-items: flex-end;
+  gap: 8px 22px;
   font-size: .9rem;
 }
+
+.navigationGroup { display: grid; gap: 2px; }
+.navigationLabel { padding-inline: 8px; color: var(--muted); font-size: .75rem; font-weight: 650; }
+.navigationLinks { display: flex; flex-wrap: wrap; gap: 2px; }
 
 .navigation a {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
+  padding-inline: 9px;
+  border-radius: 8px;
+  white-space: nowrap;
 }
+
+.navigation a:hover { background: #edf2e2; }
+.navigation a[aria-current="page"] { background: #25321d; color: white; font-weight: 650; }
+
+.journey {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 20px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: .9rem;
+}
+
+.journey p { color: var(--muted); }
+.journey a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 650; }
+.journey a:hover { text-decoration: underline; }
 
 .overview {
   max-width: 1120px;
@@ -74,7 +101,7 @@
 }
 
 .nextStep h2,
-.tests h2 {
+.testTools h2 {
   font-size: clamp(1.35rem, 3vw, 2rem);
 }
 
@@ -84,16 +111,21 @@
   color: var(--muted);
 }
 
+.progress {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+
+.progress p { color: var(--muted); font-size: .9rem; }
+
 .testTools {
   margin-block: 30px;
   padding: 18px 0;
   border-block: 1px solid var(--line);
-}
-
-.testTools summary {
-  cursor: pointer;
-  font-weight: 680;
-  padding-block: 8px;
 }
 
 .tests {
@@ -102,11 +134,12 @@
 
 @media (max-width: 600px) {
   .chrome {
-    gap: 8px 18px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
   .navigation {
-    column-gap: 14px;
+    column-gap: 8px;
   }
 
   .heading {
@@ -123,7 +156,6 @@
 .nextStep .eyebrow { margin: 0 0 5px; }
 
 .section { margin-block: 28px; }
-.section > h2 { margin-bottom: 12px; }
 
 .cardGrid {
   display: grid;
@@ -167,7 +199,7 @@
 .secondaryButton:hover { background: #edf2e2; }
 
 @media (max-width: 560px) {
-  .cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cardGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
   .card { padding: 12px; }
   .card > a { width: 100%; }
 }

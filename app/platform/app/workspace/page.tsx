@@ -40,7 +40,7 @@ export default async function MerchantWorkspace() {
   ) === "active" : false;
   const theme = resolveMerchantStorefrontDesign(content?.published?.design)?.theme.name;
   const steps = [
-    { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: product ? "/platform/app/workspace/catalogue" : "#first-product", action: product ? "Manage catalogue" : "Add first product", complete: Boolean(product) },
+    { title: "Catalogue", detail: product ? `Draft saved · ${product.name}` : product === undefined ? "Status unavailable" : "Add your first product draft", href: product === null ? "#first-product" : "/platform/app/workspace/catalogue", action: product === null ? "Add first product" : "Manage catalogue", complete: Boolean(product) },
     ...([
       ["GB", "UK delivery", ukDelivery],
       ["NG", "Nigeria delivery", nigeriaDelivery],
@@ -69,17 +69,20 @@ export default async function MerchantWorkspace() {
   ];
 
   const setupCards = [steps[0], steps[3], ...steps.slice(1, 3), ...steps.slice(4)];
+  const completedSteps = setupCards.filter(step => step.complete).length;
   const marketDelivery = product?.market === "NG" ? nigeriaDelivery : ukDelivery;
   const nextStep = product === undefined
     ? { title: "Check your catalogue", detail: "Product status is temporarily unavailable.", href: "/platform/app/workspace/catalogue", action: "Open catalogue" }
     : !product
       ? { title: "Add your first product", detail: "Choose where you sell and set a price in that market’s currency.", href: "#first-product", action: "Add a product" }
+      : content && !content.published?.design
+        ? { title: "Design your storefront", detail: "Choose a theme, organise your collections and publish a private buyer preview.", href: "/platform/app/workspace/content#storefront-design", action: "Design storefront" }
       : !marketDelivery?.settings
         ? { title: "Set delivery for your first market", detail: "Set the delivery area, fee and timing for your first product.", href: `/platform/app/workspace/delivery?market=${product.market}`, action: "Set up delivery" }
         : product.market === "NG" && !paymentConnected
           ? { title: "Set up Nigeria test payments", detail: "Prepare your Kredal Pay connection before testing a Nigeria order.", href: "/platform/app/workspace/payments", action: "Open payment setup" }
-          : content && !content.published?.design
-            ? { title: "Design your storefront", detail: "Choose a theme and publish your store information to private Preview.", href: "/platform/app/workspace/content#storefront-design", action: "Choose a theme" }
+          : content === null
+            ? { title: "Check your storefront design", detail: "The published design status is temporarily unavailable.", href: "/platform/app/workspace/content", action: "Open storefront editor" }
             : { title: "Review your storefront", detail: "Check your products and store information before running a test order.", href: "/platform/app/workspace/preview", action: "Open buyer preview" };
 
   return (
@@ -100,27 +103,42 @@ export default async function MerchantWorkspace() {
         <p>{nextStep.detail}</p>
         <div className={workspace.nextActions}>
           <Link className={workspace.primaryButton} href={nextStep.href}>{nextStep.action}</Link>
-
+          {nextStep.href !== "/platform/app/workspace/preview" && content?.published?.design && (
+            <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
+          )}
+          {nextStep.href === "/platform/app/workspace/preview" && (
+            <Link className={workspace.secondaryButton} href="#checkout-tests">Open checkout tests</Link>
+          )}
         </div>
       </section>
       <section className={workspace.section} aria-labelledby="workspace-status">
-        <h2 id="workspace-status">Store setup</h2>
+        <div className={workspace.progress}>
+          <h2 id="workspace-status">Store setup</h2>
+          <p>{completedSteps} of {setupCards.length} steps complete</p>
+        </div>
         <div className={workspace.cardGrid}>
           {setupCards.map(({ title, detail, href, action, complete }) => (
             <article className={workspace.card} key={title}>
-              <div className={workspace.cardHeading}><h3>{title}</h3>{complete && <span className={styles.workspaceComplete}>Ready</span>}</div>
+              <div className={workspace.cardHeading}><h3>{title}</h3>{complete && <span className={styles.workspaceComplete}>Set up</span>}</div>
               <p>{detail}</p>
               <Link href={href} className={workspace.secondaryButton}>{action}</Link>
             </article>
           ))}
         </div>
       </section>
-      {(nextStep.href !== "/platform/app/workspace/preview") && (
-        <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
+      {!product && (
+        <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
+          {product === undefined ? (
+            <>
+              <h2 id="first-product-heading">First product</h2>
+              <p role="status">The catalogue is temporarily unavailable.</p>
+            </>
+          ) : <FirstProductForm storeName={store.name} />}
+        </section>
       )}
       <StoreOperations orders={recentOrders} />
-      <details className={workspace.testTools}>
-        <summary>Test checkout</summary>
+      <section id="checkout-tests" className={workspace.testTools} aria-labelledby="checkout-tests-heading">
+        <h2 id="checkout-tests-heading">Checkout tests</h2>
         <div className={workspace.tests}>
           <div className={styles.workspaceSteps}>
             <article className={styles.workspaceStep}>
@@ -140,17 +158,7 @@ export default async function MerchantWorkspace() {
             </article>
           </div>
         </div>
-      </details>
-      {!product && (
-        <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          {product === undefined ? (
-            <>
-              <h2 id="first-product-heading">First product</h2>
-              <p role="status">The catalogue is temporarily unavailable.</p>
-            </>
-          ) : <FirstProductForm storeName={store.name} />}
-        </section>
-      )}
+      </section>
     </div>
   );
 }
