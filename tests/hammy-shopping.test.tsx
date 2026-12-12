@@ -125,6 +125,13 @@ test('real print products are priced, sized and previewed, and demo products sta
  assert(HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-demo-')).every(item=>/Demonstration/.test(item.description)));
 });
 
+test('the original five keep their design mockups as the main picture, so the wording shows before a colour is chosen',()=>{
+ for(const id of ['build-slowly-tee','still-becoming-hoodie','steady-always-polo','quiet-confidence-crop','steady-always-cap']){
+  const product=HAMMY_SAMPLE_PRODUCTS.find(item=>item.id===`hammy-print-${id}`)!;
+  assert.equal(product.image,`/hammy-prints/hammy-print-${id}.webp`);
+ }
+});
+
 test('a colour with its own mockup shows that picture; other colours fall back to the main picture',()=>{
   const map={'hammy-print-x|Bone':'/hammy-prints/x-bone.webp'};
   assert.equal(hammyColourImage('hammy-print-x','Bone',map),'/hammy-prints/x-bone.webp');
