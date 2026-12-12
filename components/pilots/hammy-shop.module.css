@@ -328,3 +328,4 @@
 
 .brand{display:flex;align-items:center;gap:10px}.brand b{font-weight:900}@media(max-width:600px){.brand svg{width:30px;height:30px}}
 .storeFooterBrand a{display:inline-flex;align-items:center;gap:12px}.storeFooterBrand b{font-weight:inherit}
+.colourMockup{position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);aspect-ratio:7/10;background:#fff;display:block}.colourMockup>img:first-child{width:100%;height:100%;display:block}.colourArt{position:absolute;height:auto}
