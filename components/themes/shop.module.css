@@ -7,3 +7,12 @@
 
 
 .shop[data-palette=custom] .hero{background:var(--canvas);color:var(--ink)}.shop[data-palette=custom] .heroCopy{color:var(--ink)}.shop[data-palette=custom] .categories,.shop[data-palette=custom] .story{background:var(--accent);color:var(--accent-ink)}.shop[data-palette=custom] .heroMedia{border-color:var(--accent)}
+
+.shop[data-merchant-theme] .header nav a,
+.shop[data-merchant-theme] .mobileMenu a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-underline-offset: 4px;
+}

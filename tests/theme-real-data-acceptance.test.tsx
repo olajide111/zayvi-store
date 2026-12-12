@@ -297,3 +297,23 @@ test('merchant storefront drafts can save every free theme and reject preview-on
     }
   }
 });
+
+test("the Adire buyer preview uses the shared shop with merchant content and a test bag", () => {
+  const theme = ALL_STUDIO_THEMES.find(item => item.id === "adire");
+  assert.ok(theme);
+  const html = renderToStaticMarkup(
+    <ThemedShop theme={theme} brand="Ola" headline="Ola’s collection" view="home" source="merchant" palette="theme"
+      font="theme" motion="off" market="NG"
+      merchantPreview={{ intro: "From our own catalogue.", marketSelector: <span>Nigeria</span>, menu: [] }}
+      shopping={{
+        products: [{ id: "ola-item", name: "Ola’s headwrap", category: "Accessories", price: 25000, currency: "NGN", description: "", image: "" }],
+        loading: false, error: "", retry() {}, cartCount: 0, openCart() {}, selectProduct() {},
+      }} />
+  );
+  assert.match(html, /data-theme="adire"/);
+  assert.match(html, /From our own catalogue/);
+  assert.match(html, /Ola’s headwrap/);
+  assert.match(html, /Add to bag/);
+  assert.match(html, /₦25,000/);
+  assert.doesNotMatch(html, /Agbada Set|ILLUSTRATED ATTIRE CONCEPT|DEMO STORE/);
+});
