@@ -336,3 +336,6 @@
 .mainPhoto .colourFrame>img:first-child,.cardPhoto .colourFrame>img:first-child{width:100%;height:100%;object-fit:cover}
 .mainPhoto .colourFrame>.colourArt,.cardPhoto .colourFrame>.colourArt{height:auto;object-fit:contain}
 @media(min-width:901px){.mainPhoto.mainPhotoMockup{width:min(100%,calc((100vh - 190px)*.7));margin-inline:auto}}
+
+.videoLink { margin: 12px 0 0; font-size: 0.95rem; }
+.videoLink a { color: inherit; text-decoration: underline; text-underline-offset: 3px; min-height: 44px; display: inline-flex; align-items: center; }
