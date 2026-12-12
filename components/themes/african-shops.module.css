@@ -36,3 +36,21 @@
 
 .attireCopy > span:first-child { text-transform: uppercase; }
 .attireCopy h1 { overflow-wrap: anywhere; }
+
+.campaignPortrait { height: clamp(330px, 42vw, 540px); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.attireCopy .campaignLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding-inline: 17px;
+  margin-block: 22px 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: .875rem;
+  font-weight: 700;
+}
+@media (max-width: 650px) {
+  .attireHero:has(.campaignPortrait) { flex-direction: column; }
+  .campaignPortrait { height: clamp(280px, 85vw, 400px); }
+}

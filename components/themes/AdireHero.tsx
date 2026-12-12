@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import styles from "./african-shops.module.css";
 
-export default function AdireHero({ headline, label, intro, actions, portrait, compact = false }: {
+export default function AdireHero({ headline, label, intro, actions, portrait, compact = false, campaign = false }: {
   headline: string;
   label?: string;
   intro?: string;
   actions?: ReactNode;
   portrait?: ReactNode;
   compact?: boolean;
+  campaign?: boolean;
 }) {
   return (
     <section className={`${styles.attireHero}${compact ? ` ${styles.compactAttireHero}` : ""}`} aria-label={headline}>
@@ -17,7 +18,7 @@ export default function AdireHero({ headline, label, intro, actions, portrait, c
         {intro && <p>{intro}</p>}
         {actions}
       </div>
-      {portrait && <div className={styles.portrait}>{portrait}</div>}
+      {portrait && <div className={campaign ? styles.campaignPortrait : styles.portrait}>{portrait}</div>}
     </section>
   );
 }
