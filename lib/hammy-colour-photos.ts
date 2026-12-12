@@ -1,4 +1,5 @@
-import {ARTWORK_BASE} from './hammy-fulfilment-map';
+// Same value as ARTWORK_BASE in hammy-fulfilment-map. Repeated here so this file imports nothing (hammy-pilot imports it, and that would otherwise be a cycle).
+const ARTWORK_BASE='https://d1a4ubvkp2b6va.cloudfront.net/print-designs/';
 
 /**
  * Colour-accurate pictures for the Hammy print products. Each is Printful's own photo of that garment in that colour
@@ -7,6 +8,7 @@ import {ARTWORK_BASE} from './hammy-fulfilment-map';
  * Positions are percentages of the 7:10 garment photo: [left, top, width].
  */
 const P='https://files.cdn.printful.com/products/';
+const A='/hammy-art/shop/';
 export type HammyColourPhoto={garment:string;art:string;box:[number,number,number]};
 
 const tee=(file:string):HammyColourPhoto=>({garment:`${P}71/${file}.jpg`,art:`${ARTWORK_BASE}build-slowly-navy.png`,box:[30,29,40]});
@@ -25,4 +27,33 @@ export const HAMMY_COLOUR_PHOTOS:Record<string,HammyColourPhoto>={
  'hammy-print-steady-always-cap|Pink':cap('7858_1584455412'),
  'hammy-print-steady-always-cap|Stone':cap('7859_1584455468'),
 };
+
+/** Second range. Navy artwork on light garments, white artwork on dark ones. Positions are first estimates until checked against the live pictures. */
+const photo=(garment:string,art:string,box:[number,number,number]):HammyColourPhoto=>({garment:`${P}${garment}.jpg`,art:`${A}${art}.png`,box});
+const lst=(g:string,dark:boolean)=>photo(g,dark?'good-energy-white':'good-energy-navy',[28.5,25,43]);
+const swt=(g:string,dark:boolean)=>photo(g,dark?'london-lagos-white':'london-lagos-navy',[31,27.7,38]);
+const hoo=(g:string,dark:boolean)=>photo(g,dark?'quiet-confidence-white':'quiet-confidence-navy',[32,28.4,36]);
+const ovt=(g:string,dark:boolean)=>photo(g,dark?'steady-mark-white':'steady-mark-navy',[32,27.4,36]);
+const bni=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[39,42,22]);
+const ccp=(g:string,dark:boolean)=>photo(g,dark?'cap-mark-white':'cap-mark-navy',[39,33,22]);
+Object.assign(HAMMY_COLOUR_PHOTOS,{
+ 'hammy-print-good-energy-long-sleeve|White':lst('356/10141_1556619718',false),
+ 'hammy-print-good-energy-long-sleeve|Navy':lst('356/10123_1556619717',true),
+ 'hammy-print-good-energy-long-sleeve|Black':lst('356/10098_1732542285',true),
+ 'hammy-print-london-lagos-sweatshirt|Bone':swt('1389/25682_1760442785',false),
+ 'hammy-print-london-lagos-sweatshirt|Athletic Heather':swt('1389/25649_1760442785',false),
+ 'hammy-print-london-lagos-sweatshirt|Black':swt('1389/25626_1760442785',true),
+ 'hammy-print-quiet-confidence-relax-hoodie|Bone':hoo('734/25475_1759727675',false),
+ 'hammy-print-quiet-confidence-relax-hoodie|Athletic Heather':hoo('734/18812_1759727675',false),
+ 'hammy-print-quiet-confidence-relax-hoodie|Black':hoo('734/19198_1759727675',true),
+ 'hammy-print-steady-always-oversized-tee|Faded Bone':ovt('713/17570_1787750427',false),
+ 'hammy-print-steady-always-oversized-tee|Faded White':ovt('713/52804_1787750427',false),
+ 'hammy-print-steady-always-oversized-tee|Faded Black':ovt('713/17569_1787750428',true),
+ 'hammy-print-steady-always-beanie|White':bni('451/11732_1601557427',false),
+ 'hammy-print-steady-always-beanie|Black':bni('451/11733_1601559135',true),
+ 'hammy-print-steady-always-beanie|French Navy':bni('451/11736_1601557342',true),
+ 'hammy-print-steady-always-coastal-cap|Ivory':ccp('1686/53146_1787575129',false),
+ 'hammy-print-steady-always-coastal-cap|Black':ccp('1686/53139_1787575097',true),
+ 'hammy-print-steady-always-coastal-cap|Blue Jean':ccp('1686/53140_1787575107',true),
+});
 export function hammyColourPhoto(productId:string,colour:string,map:Record<string,HammyColourPhoto>=HAMMY_COLOUR_PHOTOS):HammyColourPhoto|undefined{return map[`${productId}|${colour}`];}

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import PrintfulMappingTable from "../components/admin/PrintfulMappingTable";
-import { HAMMY_VARIANT_MAP, HELD_FULFILMENT_ITEMS, summariseVariantCheck, type VariantCheckResult } from "../lib/hammy-fulfilment-map";
+import { HAMMY_HELD_PRODUCT_IDS, HAMMY_VARIANT_MAP, HELD_FULFILMENT_ITEMS, summariseVariantCheck, type VariantCheckResult } from "../lib/hammy-fulfilment-map";
 import { HAMMY_PRINT_PRODUCTS } from "../lib/hammy-pilot";
 import { PRINTFUL_PLACEMENTS, parsePrintfulCostEstimate, parsePrintfulShippingRates, parsePrintfulVariant } from "../lib/printful/printful";
 
@@ -17,13 +17,13 @@ test("every Hammy colour and size has exactly one mapping, and nothing extra is 
 
 test("each mapping carries a SKU, variant, approved artwork and a known placement; the UK is checked and Nigeria is off", () => {
   for (const item of HAMMY_VARIANT_MAP) {
-    assert.match(item.sku, /^HAM-(TEE|HOO|POL|CRP|CAP)-[A-Z]{3}-(XS|S|M|L|XL|2XL|OS)$/);
+    assert.match(item.sku, /^HAM-(TEE|HOO|POL|CRP|CAP|LST|SWT|RHD|OVT|BNI|CCP)-[A-Z]{3}-(XS|S|M|L|XL|2XL|OS)$/);
     assert(Number.isSafeInteger(item.printfulVariantId) && item.printfulVariantId > 0);
     assert.match(item.artworkUrl, /^https:\/\/d1a4ubvkp2b6va\.cloudfront\.net\/print-designs\/[a-z-]+\.png$/);
     assert((PRINTFUL_PLACEMENTS as readonly string[]).includes(item.placement));
     assert.equal(item.markets.GB, "check");
     assert.equal(item.markets.NG, "off");
-    assert.equal(item.status, "sellable");
+    assert.equal(item.status, HAMMY_HELD_PRODUCT_IDS.includes(item.productId) ? "held" : "sellable");
   }
 });
 
@@ -74,12 +74,12 @@ test("a variant is verified only when in stock, deliverable and costed with no f
 
 test("the mapping page lists every variant, starts unchecked and keeps Nigeria off", () => {
   const html = renderToStaticMarkup(<PrintfulMappingTable />);
-  assert.match(html, /UK verified: 0 of 50 variants/);
+  assert.match(html, /UK verified: 0 of 116 variants/);
   assert.match(html, /Check all UK variants/);
   assert.match(html, /HAM-CAP-STN-OS/);
   assert.match(html, /Nigeria stays off/);
   assert.match(html, /Held out of the sellable range/);
-  assert.equal((html.match(/Not checked/g) ?? []).length, 50);
+  assert.equal((html.match(/Not checked/g) ?? []).length, 116);
 });
 
 test("the check route is admin-only, accepts only mapped SKUs and never creates an order", () => {

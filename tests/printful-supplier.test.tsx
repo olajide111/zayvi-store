@@ -3,11 +3,12 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import PrintfulSupplierCard from "../components/admin/PrintfulSupplierCard";
 import { HAMMY_PRINT_PRODUCTS } from "../lib/hammy-pilot";
+import { HAMMY_HELD_PRODUCT_IDS } from "../lib/hammy-fulfilment-map";
 import { PRINTFUL_PRODUCT_LINKS, PRINTFUL_SUPPLIER, findPrintfulRegistryRecord, printfulSupplierProducts } from "../lib/hammy-printful";
 
 test("every Hammy print product is linked to Printful once, and nothing else is", () => {
   const ids = PRINTFUL_PRODUCT_LINKS.map(link => link.productId).sort();
-  assert.deepEqual(ids, HAMMY_PRINT_PRODUCTS.map(product => product.id).sort());
+  assert.deepEqual(ids, HAMMY_PRINT_PRODUCTS.map(product => product.id).filter(id => !HAMMY_HELD_PRODUCT_IDS.includes(id)).sort());
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(printfulSupplierProducts().length, 5);
   assert(PRINTFUL_PRODUCT_LINKS.every(link => /^\d{6,}$/.test(link.testDraftOrderId)));

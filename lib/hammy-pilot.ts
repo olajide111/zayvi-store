@@ -1,4 +1,5 @@
 import {ALL_STUDIO_THEMES} from './theme-registry';
+import {hammyColourPhoto} from './hammy-colour-photos';
 import type {StudioProduct} from './theme-studio';
 
 /** `launch` (default) shows only the five real print-on-demand products. `demo` adds the older stock-photo styles for design previews and tests. */
@@ -48,10 +49,11 @@ const HAMMY_DEMO_PRODUCTS:HammyProduct[]=[
  *  A colour without an entry shows the product's main picture. Never tint a photo to imitate a colour. */
 export const HAMMY_COLOUR_IMAGES:Record<string,string>={};
 export function hammyColourImage(productId:string,colour:string,map:Record<string,string>=HAMMY_COLOUR_IMAGES):string|undefined{return map[`${productId}|${colour}`];}
+const hammyFirstPhoto=(id:string,colour:string)=>hammyColourPhoto(`hammy-print-${id}`,colour)?.garment||`/hammy-prints/hammy-print-${id}.webp`;
 const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way.';
 const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
  id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
- colourImages:Object.fromEntries(colours.flatMap(c=>{const img=hammyColourImage(`hammy-print-${id}`,c);return img?[[c,img]]:[];})),image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
+ colourImages:Object.fromEntries(colours.flatMap(c=>{const img=hammyColourImage(`hammy-print-${id}`,c);return img?[[c,img]]:[];})),image:hammyFirstPhoto(id,colours[0]),images:[hammyFirstPhoto(id,colours[0])],sizes,colours,
 });
 export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('build-slowly-tee','Build Slowly tee','Men','All',28,['S','M','L','XL'],['White','Ash','Light Blue']),
@@ -59,5 +61,11 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('steady-always-polo','Steady Always polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
  print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
  print('steady-always-cap','Steady Always dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
+ print('good-energy-long-sleeve','Good Energy long-sleeve tee','Men','All',36,['S','M','L','XL','2XL'],['White','Navy','Black']),
+ print('london-lagos-sweatshirt','London to Lagos sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
+ print('quiet-confidence-relax-hoodie','Quiet Confidence relax hoodie','Women','Women',58,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
+ print('steady-always-oversized-tee','Steady Always oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black']),
+ print('steady-always-beanie','Steady Always pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy']),
+ print('steady-always-coastal-cap','Steady Always coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean']),
 ];
 export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
