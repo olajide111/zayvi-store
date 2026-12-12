@@ -259,3 +259,141 @@
   --ink: #171b29;
   --paper: #fff;
 }
+
+.previewStore[data-theme="adire"] > header {
+  position: relative;
+  min-height: 0;
+  padding: 10px max(18px, calc((100% - 1200px) / 2));
+  border-color: var(--preview-line);
+}
+
+.previewStore[data-theme="adire"] > header > a:first-child {
+  font-family: var(--preview-font);
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  font-weight: 500;
+  letter-spacing: .08em;
+}
+
+.previewStore[data-theme="adire"] > header button {
+  border: 1px solid var(--preview-line);
+  border-radius: 0;
+  background: var(--preview-paper);
+  color: var(--preview-ink);
+}
+
+.adireAction,
+.adireReturn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.adireAction {
+  padding-inline: 16px;
+  font-weight: 650;
+}
+
+.adireReturn,
+.collectionLinks a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.collectionLinks,
+.adireFooter nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.collectionLinks a,
+.adireFooter nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.previewStore[data-theme="adire"] .catalogue,
+.previewStore[data-theme="adire"] .storeSection {
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 42px) 20px;
+}
+
+.previewStore[data-theme="adire"] :is(.catalogueHeading, .storeSection) h2,
+.previewStore[data-theme="adire"] .dialog h2 {
+  font-family: var(--preview-font);
+  font-size: clamp(1.375rem, 3vw, 2.25rem);
+  font-weight: 500;
+  letter-spacing: -.035em;
+}
+
+.previewStore[data-theme="adire"] .catalogueHeading {
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 20px;
+}
+
+.previewStore[data-theme="adire"] .productGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 28px;
+}
+
+.previewStore[data-theme="adire"] .productCard {
+  padding: 16px 0;
+  border: 0;
+  border-block: 1px solid var(--preview-line);
+}
+
+.previewStore[data-theme="adire"] .productCard h3 {
+  font-family: var(--preview-font);
+  font-size: clamp(1.125rem, 2.5vw, 1.5rem);
+  font-weight: 500;
+}
+
+.previewStore[data-theme="adire"] .addToBag,
+.previewStore[data-theme="adire"] .bagSecondary {
+  border: 1px solid var(--preview-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--preview-ink) !important;
+  text-decoration-color: currentColor !important;
+}
+
+.previewStore[data-theme="adire"] .bagCheckout {
+  border-color: var(--preview-accent);
+  background: var(--preview-accent);
+  color: var(--preview-accent-ink) !important;
+}
+
+.previewStore[data-theme="adire"] .dialog {
+  --ink: var(--preview-ink);
+  --paper: var(--preview-paper);
+  border: 1px solid var(--preview-line);
+  border-radius: 0;
+  background: var(--preview-paper);
+  color: var(--preview-ink);
+}
+
+.previewStore[data-theme="adire"] .credit {
+  border-top-color: var(--preview-accent);
+}
+
+.adireFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 24px;
+  padding-bottom: 12px;
+}
+
+.adireFooter > a {
+  font-size: 1.25rem;
+}
+
+@media (max-width: 560px) {
+  .previewStore[data-theme="adire"] .productGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

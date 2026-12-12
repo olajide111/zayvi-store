@@ -2,3 +2,34 @@
 @media(max-width:1000px){.attireHero{gap:35px;padding-top:35px}.portrait{height:540px}.attireCopy h1{font-size:60px}.occasion{grid-template-columns:1fr 1fr;gap:25px}.occasion button{grid-column:2;justify-self:start}.attireArt{height:400px}.cityHero{gap:15px}.cityPoster{padding:25px;min-height:490px}.cityPoster h1{font-size:66px}.cityStack{gap:10px}.cityStack>button{height:375px}.cityStack strong{font-size:10px;padding:12px 9px}.cityStamp{width:78px;height:78px;font-size:11px;right:15px;bottom:15px}.cityGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.departments{grid-template-columns:1fr;gap:25px}.departments>div:first-child{display:flex;align-items:center;justify-content:space-between}.departments h2{margin:0;font-size:29px}.cityClosing h2{font-size:48px}}
 @media(max-width:650px){.adire>header{padding-block:18px}.accra>header{padding-block:18px}.attireHero{display:flex;flex-direction:column-reverse;gap:30px;padding:22px 5% 35px;align-items:stretch}.portrait{height:400px}.portrait>button{padding:10px 20px 80px}.portraitNumber{font-size:48px;right:15px}.portrait>div:last-child{left:18px;right:18px;bottom:18px;padding-top:12px}.portrait>div>span{font-size:6px}.portrait strong{font-size:23px}.attireCopy>span{font-size:7px;letter-spacing:2px}.attireCopy h1{font-size:45px;letter-spacing:-1.5px;margin:19px 0}.attireCopy p{font-size:12px;line-height:1.9;max-width:320px}.attireCopy>button{margin:23px 0;font-size:11px;gap:30px}.attireIndex{margin-top:25px;display:grid;grid-template-columns:1fr 1fr;column-gap:20px}.attireIndex>button{font-size:10px;gap:10px;min-height:48px}.attireIndex small{font-size:7px}.attireBand{font-size:6px;letter-spacing:1px;padding:15px 5%;gap:20px}.attireBand>span:last-child{max-width:110px;text-align:right}.occasion{grid-template-columns:1fr;padding:35px 5% 30px;gap:20px}.occasion h2{font-size:33px}.occasion .label{font-size:7px;margin-bottom:14px}.occasion p{font-size:11px;max-width:260px}.occasion button{grid-column:auto;font-size:10px;justify-self:start}.attireGrid{gap:28px 14px;padding:0 5% 40px}.attireArt{height:255px;padding:10px 5px 30px}.attireArt>span{left:9px;bottom:10px;font-size:5px;letter-spacing:.6px}.attireGrid article>div{display:block;padding-top:12px}.attireGrid article>div>button{font-size:23px;min-height:52px!important;line-height:1.15}.attireGrid strong{font-size:12px;display:block;margin-top:5px}.addPiece{font-size:8px!important;gap:5px}.addPiece svg{width:13px}.attireStatement{padding:40px 5% 50px}.attireStatement .label{font-size:7px}.attireStatement h2{font-size:47px;letter-spacing:-1.2px}.attireStatement p{font-size:11px;max-width:300px}.attireStatement button{font-size:11px}.cityHero{grid-template-columns:1fr;padding:20px 5% 30px;gap:22px}.cityPoster{padding:26px 23px;min-height:405px}.cityPoster>span:first-child{font-size:7px;letter-spacing:1.7px}.cityPoster h1{font-size:63px;letter-spacing:-3px;line-height:.97;margin:23px 0;max-width:310px}.cityPoster p{font-size:11px;max-width:220px;margin-bottom:22px}.cityPoster>button{font-size:11px;padding:12px 15px;gap:18px}.cityStamp{width:67px;height:67px;font-size:9px;bottom:12px;right:12px}.cityStack{gap:15px}.cityStack>button{height:250px}.cityStack>button:nth-child(2){margin-top:30px}.cityStack strong{font-size:11px;padding:13px 10px}.cityStack strong svg{width:16px}.cityStack>button>span{font-size:6px;padding:6px 9px;top:12px}.departments{padding:28px 5%;gap:20px}.departments>div:first-child{display:block}.departments .label{font-size:7px}.departments h2{font-size:30px;margin-top:12px}.departments>div:last-child{grid-template-columns:1fr 1fr}.departments>div:last-child>button{padding:15px 12px;gap:9px}.departments strong{font-size:12px}.departments>div:last-child span{font-size:7px}.departments svg{width:18px}.cityEdit{padding:35px 5% 45px}.cityTitle{gap:15px;align-items:start;margin-bottom:22px}.cityTitle h2{font-size:27px;max-width:210px}.cityTitle button{font-size:9px;gap:8px;max-width:110px;line-height:1.5;text-align:left}.cityTitle button svg{width:14px}.cityGrid{gap:20px 13px}.cityArt{height:190px}.cityArt>span{font-size:6px;left:8px;bottom:8px;padding:4px 6px}.cityGrid article>div{display:block;padding:10px 10px 0}.cityGrid article>div>button{font-size:12px;min-height:42px!important}.cityGrid strong{display:block;font-size:12px;margin-top:6px}.cityAdd{width:calc(100% - 20px);margin:10px 10px 0;padding:0 8px;font-size:8px!important;min-height:40px!important}.cityAdd svg{width:12px}.cityNo{font-size:8px;right:6px;top:6px;padding:4px 6px}.cityClosing{grid-template-columns:1fr;padding:35px 5%;gap:25px}.cityClosing>span{font-size:7px}.cityClosing h2{font-size:44px;letter-spacing:-1.3px}.cityClosing button{justify-self:start;font-size:11px}.noImage{font-size:10px;min-height:140px}}
 @media(prefers-reduced-motion:reduce){.attire *,.city *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.compactAttireHero {
+  --heading: var(--preview-font, Georgia, serif);
+  display: block;
+  padding: clamp(24px, 5vw, 60px) max(20px, calc((100% - 1200px) / 2));
+  border-block: 1px solid color-mix(in srgb, var(--preview-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--preview-accent) 8%, var(--preview-paper));
+  color: var(--preview-ink);
+}
+
+.compactAttireHero h1 {
+  max-width: 24ch;
+  margin: 0;
+  font-size: clamp(1.875rem, 5vw, 3.25rem);
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+
+.compactAttireHero p {
+  max-width: 48ch;
+  margin: 12px 0 0;
+  font-size: 1rem;
+  line-height: 1.55;
+  opacity: 1;
+}
+
+.compactAttireHero a {
+  margin-top: 18px;
+  background: var(--preview-accent);
+  color: var(--preview-accent-ink);
+}

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import type { CSSProperties } from "react";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
+import AdireHero from "@/components/themes/AdireHero";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import shop from "@/components/pilots/default-store-shop.module.css";
@@ -99,6 +100,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   if (catalogueAvailable && collectionSlug && !collection) notFound();
   const visibleCards = collection ? cards.filter(card => card.category === collection.name) : collectionSlug ? [] : cards;
 
+  const adire = design?.theme.id === "adire";
+  const collectionLinks = collections.length > 0 && (
+    <nav className={previewStyles.collectionLinks} aria-label="Collections">
+      {collections.map(item => (
+        <Link key={item.slug} aria-current={collectionSlug === item.slug ? "page" : undefined}
+          href={`${previewPath}/collections/${item.slug}?market=${marketCode}${extraSearch}`}>{item.name}</Link>
+      ))}
+    </nav>
+  );
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
   const menu = merchantPreviewMenu(copy, cards.length > 0);
@@ -128,7 +138,16 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         menu={menu}
         useDefaultMenu={copy?.menu === undefined}
         shopAllHref={collectionSlug ? `${homeHref}#merchant-preview-collection` : undefined}
-        hero={(
+        hero={adire ? (
+          <AdireHero compact headline={collection?.name ?? copy?.headline ?? store.name}
+            intro={collectionSlug ? undefined : copy?.intro}
+            actions={<>
+              {collectionSlug
+                ? <Link className={previewStyles.adireReturn} href={homeHref}>Back to storefront</Link>
+                : cards.length > 0 && <a className={previewStyles.adireAction} href="#merchant-preview-collection">Shop the collection</a>}
+              {collectionLinks}
+            </>} />
+        ) : (
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}
@@ -172,7 +191,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
             : <p className={previewStyles.sectionCopy}>{section.body}</p>}
         </section>
       ))}
-      <footer className={previewStyles.credit}><Link href="/platform">Powered by Zayvi</Link></footer>
+      <footer className={previewStyles.credit}>
+        {adire && <div className={previewStyles.adireFooter}>
+          <Link href={homeHref}>{store.name}</Link>
+          {menu.length > 0 && <nav aria-label="Footer store menu">
+            {menu.map(item => <a key={item.anchor} href={`#${item.anchor}`}>{item.label}</a>)}
+          </nav>}
+        </div>}
+        <Link href="/platform">Powered by Zayvi</Link>
+      </footer>
     </div>
   );
 }

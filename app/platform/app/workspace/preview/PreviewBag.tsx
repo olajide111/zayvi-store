@@ -39,8 +39,8 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
         marketSelector={marketSelector}
         bagCount={selected ? 1 : 0} onBag={() => bag.current?.showModal()} />
       {hero}
-      <section id={collectionId} className={`${shop.section} ${shop.homeProducts}`} aria-labelledby="merchant-preview-products">
-        <div className={shop.sectionHeading}>
+      <section id={collectionId} className={`${shop.section} ${shop.homeProducts} ${styles.catalogue}`} aria-labelledby="merchant-preview-products">
+        <div className={`${shop.sectionHeading} ${styles.catalogueHeading}`}>
           <h2 id="merchant-preview-products">{shopAllHref ? "Products in this collection" : "All products"}</h2>
           {marketLabel && <span>{marketLabel}</span>}
         </div>
@@ -60,7 +60,7 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
                 {card.content}
                 {card.checkoutHref ? (
                   <>
-                    <button type="button" className={shop.choose} disabled={selected?.id === card.id} onClick={() => setSelectedId(card.id)}>
+                    <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={selected?.id === card.id} onClick={() => setSelectedId(card.id)}>
                       {selected?.id === card.id ? "In your bag" : selected ? "Replace item in bag" : "Add to bag"}
                     </button>
                     <p role="status" className={shop.basketFeedback}>{selected?.id === card.id ? `${card.name} added` : ""}</p>
@@ -78,15 +78,15 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
             <>
               <p>{selected.name} · Qty 1 · {selected.price}</p>
               <p>Review delivery and the total in test checkout. No real money moves.</p>
-              <Link className={shop.primary} href={selected.checkoutHref} onClick={() => bag.current?.close()}>
+              <Link className={`${shop.primary} ${styles.bagCheckout}`} href={selected.checkoutHref} onClick={() => bag.current?.close()}>
                 Continue to test checkout
               </Link>
 
             </>
           ) : <p>Your bag is empty.</p>}
           <div className={styles.actions}>
-            <form method="dialog"><button className={shop.secondary}>Continue shopping</button></form>
-            {selected && <button type="button" className={shop.secondary} onClick={() => setSelectedId(null)}>Remove item</button>}
+            <form method="dialog"><button className={`${shop.secondary} ${styles.bagSecondary}`}>Continue shopping</button></form>
+            {selected && <button type="button" className={`${shop.secondary} ${styles.bagSecondary}`} onClick={() => setSelectedId(null)}>Remove item</button>}
           </div>
         </div>
       </dialog>

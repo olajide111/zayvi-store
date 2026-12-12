@@ -1,4 +1,5 @@
 'use client';
+import AdireHero from "./AdireHero";
 import ThemeIcon from "./ThemeIcon";
 import {useState} from 'react';
 import {ArrowRight,ArrowUpRight,Plus} from 'lucide-react';
@@ -12,7 +13,20 @@ export default function AfricanShopExperience({id,products,headline,demo,story,a
  const categories=[...new Set(products.map(p=>p.category))],hero=products[0];
  const price=themeProductPrice;
  if(id==='adire')return <div className={s.attire}>
-  <section className={s.attireHero}><div className={s.attireCopy}><span>ADIRE / THE ATTIRE HOUSE</span><h1>{headline||'Cloth with presence. Style with roots.'}</h1><p>A wardrobe with a sense of occasion. Explore expressive silhouettes, layered cloth and the art of dressing with presence.</p><button onClick={()=>onBrowse()}>Enter the attire house <ArrowUpRight size={21}/></button><div className={s.attireIndex}>{categories.slice(0,4).map((c,i)=><button key={c} onClick={()=>onBrowse(c)}><small>0{i+1}</small>{c}<ArrowRight size={15}/></button>)}</div></div><div className={s.portrait}>{hero?<button onClick={()=>onOpen(hero)} aria-label={`Explore ${hero.name}`}><Picture p={hero}/></button>:demo?<p>Your campaign image belongs here.</p>:null}<span className={s.portraitNumber}>01</span>{(hero||demo)&&<div><span>{demo?'ILLUSTRATED ATTIRE CONCEPT':'FROM YOUR COLLECTION'}</span><strong>{hero?.name||'Your next collection'}</strong></div>}</div></section>
+  <AdireHero
+    headline={headline || 'Cloth with presence. Style with roots.'}
+    label="ADIRE / THE ATTIRE HOUSE"
+    intro="A wardrobe with a sense of occasion. Explore expressive silhouettes, layered cloth and the art of dressing with presence."
+    actions={<>
+      <button onClick={() => onBrowse()}>Enter the attire house <ArrowUpRight size={21}/></button>
+      <div className={s.attireIndex}>{categories.slice(0,4).map((c,i)=><button key={c} onClick={()=>onBrowse(c)}><small>0{i+1}</small>{c}<ArrowRight size={15}/></button>)}</div>
+    </>}
+    portrait={<>
+      {hero ? <button onClick={() => onOpen(hero)} aria-label={`Explore ${hero.name}`}><Picture p={hero}/></button> : demo ? <p>Your campaign image belongs here.</p> : null}
+      <span className={s.portraitNumber}>01</span>
+      {(hero || demo) && <div><span>{demo ? 'ILLUSTRATED ATTIRE CONCEPT' : 'FROM YOUR COLLECTION'}</span><strong>{hero?.name || 'Your next collection'}</strong></div>}
+    </>}
+  />
   <div className={s.attireBand}><span>CLOTH / SILHOUETTE / OCCASION</span><span>YOUR STYLE, WITH ROOTS.</span></div>
   <section className={s.occasion}><div><span className={s.label}>DRESS FOR YOUR MOMENT</span><h2>For the gathering.<br/><em>For the everyday.</em></h2></div><p>Different shapes, one strong point of view. Give every piece its place in the story.</p><button onClick={()=>onBrowse()}>Explore all attire <ArrowUpRight size={18}/></button></section>
   <section className={s.attireGrid}>{products.map((p,i)=><article key={p.id}><button className={s.attireArt} onClick={()=>onOpen(p)}><Picture p={p}/><span>{String(i+1).padStart(2,'0')} / {p.category}</span></button><div><button onClick={()=>onOpen(p)}>{p.name}</button><strong>{price(p)}</strong></div><button className={s.addPiece} onClick={()=>onAdd(p)}>{addLabel} <Plus size={16}/></button></article>)}</section>
