@@ -34,14 +34,10 @@ function validateSeed(seed) {
 async function provisionHammyStore(tx, tenantId, seed) {
   const products = validateSeed(seed);
 
-  const store = await tx.query(
-    `INSERT INTO stores (tenant_id, name, slug, status, brand_name, default_market_code, storefront_market_codes, storefront_market_switcher)
-     VALUES ($1, 'My Store - Hammy', 'hammy', 'active', 'Hammy Store', 'GB', ARRAY['GB'], false)
-     ON CONFLICT (tenant_id, slug) DO UPDATE SET updated_at = now()
-     RETURNING id`,
-    [tenantId]
-  );
-  const storeId = store.rows[0].id;
+  // stores is not writable by the application role. This one function creates only Hammy's store (migration 0039).
+  const store = await tx.query("SELECT zayvi_hammy_setup.ensure_store($1::uuid) AS id", [tenantId]);
+  const storeId = store.rows[0]?.id;
+  if (!storeId) throw fail("The Hammy store could not be set up.", 500);
 
   let created = 0;
   for (const p of products) {

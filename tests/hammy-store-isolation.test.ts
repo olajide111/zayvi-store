@@ -78,7 +78,7 @@ function fakeTx(options: { foreignListing?: boolean } = {}) {
     calls,
     async query(sql: string, params: unknown[]) {
       calls.push({ sql, params });
-      if (/INSERT INTO stores/.test(sql)) return { rowCount: 1, rows: [{ id: "store-hammy" }] };
+      if (/ensure_store/.test(sql)) return { rowCount: 1, rows: [{ id: "store-hammy" }] };
       if (/INSERT INTO tenant_catalogue_products/.test(sql)) return options.foreignListing ? { rowCount: 0, rows: [] } : { rowCount: 1, rows: [{ id: "tcp-" + calls.length, inserted: true }] };
       return { rowCount: 1, rows: [] };
     },
@@ -89,8 +89,9 @@ test("provisioning creates only Hammy's store, GB-only, and lists products under
   const tx = fakeTx();
   const result = await provisionHammyStore(tx, "tenant-1", buildHammyCatalogueSeed());
   assert.deepEqual({ slug: result.slug, products: result.products, markets: result.markets }, { slug: "hammy", products: 5, markets: ["GB"] });
-  const store = tx.calls.find(c => /INSERT INTO stores/.test(c.sql))!;
-  assert.match(store.sql, /'hammy'/); assert.match(store.sql, /ARRAY\['GB'\]/); assert.doesNotMatch(store.sql, /'main'/);
+  const store = tx.calls.find(c => /ensure_store/.test(c.sql))!;
+  assert.deepEqual(store.params, ["tenant-1"]);
+  assert.equal(tx.calls.some(c => /(INSERT INTO|UPDATE|DELETE FROM) stores/.test(c.sql)), false, "the Lambda never writes to stores itself");
   assert.equal(tx.calls.filter(c => /INSERT INTO tenant_catalogue_products/.test(c.sql)).every(c => c.params[1] === "store-hammy"), true);
   assert.equal(tx.calls.filter(c => /INSERT INTO catalogue_product_variants/.test(c.sql)).length, 50);
   for (const c of tx.calls) assert.doesNotMatch(c.sql, /slug = 'main'|DELETE|TRUNCATE/i);
@@ -100,7 +101,7 @@ test("provisioning creates only Hammy's store, GB-only, and lists products under
 
 test("provisioning twice is safe (every write is an upsert) and refuses to take over another store's listing", async () => {
   const sqls = fakeTx(); await provisionHammyStore(sqls, "t", buildHammyCatalogueSeed());
-  for (const c of sqls.calls) assert.match(c.sql, /ON CONFLICT/, c.sql.slice(0, 60));
+  for (const c of sqls.calls.filter(call => /^\s*INSERT/.test(call.sql))) assert.match(c.sql, /ON CONFLICT/, c.sql.slice(0, 60));
   await assert.rejects(provisionHammyStore(fakeTx({ foreignListing: true }), "t", buildHammyCatalogueSeed()), /different store/);
 });
 

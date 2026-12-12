@@ -7416,6 +7416,12 @@ const schemaMigrationDefinitions = [
     feature: "Printful allocation orders",
     description: "One Printful order per supplier allocation, with status and split-shipment tracking.",
     probe: { type: "column", table: "commerce_fulfilment_allocations", column: "printful_external_key" }
+  },
+  {
+    name: "0039_hammy_store_provisioning.sql",
+    feature: "Hammy store setup",
+    description: "A narrow database function that lets the application create Hammy's own store.",
+    probe: { type: "function_execute", schema: "zayvi_hammy_setup", name: "ensure_store" }
   }
 ];
 
@@ -7427,6 +7433,17 @@ async function probeSchemaMigration(client, definition) {
 
   if (definition.probe.type === "theme_draft_access") {
     const result = await client.query("SELECT CASE WHEN to_regclass('public.store_theme_versions') IS NULL THEN false ELSE has_table_privilege(current_user, 'public.store_theme_versions', 'SELECT') AND has_table_privilege(current_user, 'public.store_theme_versions', 'INSERT') END AS present");
+    return Boolean(result.rows[0]?.present);
+  }
+
+  if (definition.probe.type === "function_execute") {
+    const result = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = $1 AND p.proname = $2 AND has_function_privilege(current_user, p.oid, 'EXECUTE')
+       ) AS present`,
+      [definition.probe.schema, definition.probe.name]
+    );
     return Boolean(result.rows[0]?.present);
   }
 
@@ -7479,6 +7496,9 @@ async function checkSchemaMigrations(requiredNames) {
 }
 
 function requiredSchemaMigrationsForRoute(routePath) {
+  if (routePath.endsWith("/stores/hammy/provision")) {
+    return [marketsMigration, "0039_hammy_store_provisioning.sql"];
+  }
   if (/^\/payment-attempts\/square\/sandbox-(?:confirm|register|reconcile)$/.test(routePath)) {
     return ["0006_order_idempotency_payments.sql"];
   }
