@@ -51,9 +51,9 @@ export const HAMMY_COLOUR_IMAGES:Record<string,string>={};
 export function hammyColourImage(productId:string,colour:string,map:Record<string,string>=HAMMY_COLOUR_IMAGES):string|undefined{return map[`${productId}|${colour}`];}
 const hammyFirstPhoto=(id:string,colour:string)=>hammyColourPhoto(`hammy-print-${id}`,colour)?.garment||`/hammy-prints/hammy-print-${id}.webp`;
 const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way.';
-const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
+const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[],overlay=false):HammyProduct=>({
  id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
- colourImages:Object.fromEntries(colours.flatMap(c=>{const img=hammyColourImage(`hammy-print-${id}`,c);return img?[[c,img]]:[];})),image:hammyFirstPhoto(id,colours[0]),images:[hammyFirstPhoto(id,colours[0])],sizes,colours,
+ colourImages:Object.fromEntries(colours.flatMap(c=>{const img=hammyColourImage(`hammy-print-${id}`,c);return img?[[c,img]]:[];})),image:overlay?hammyFirstPhoto(id,colours[0]):`/hammy-prints/hammy-print-${id}.webp`,images:[overlay?hammyFirstPhoto(id,colours[0]):`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
 });
 export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('build-slowly-tee','Build Slowly tee','Men','All',28,['S','M','L','XL'],['White','Ash','Light Blue']),
@@ -61,11 +61,11 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('steady-always-polo','Steady Always polo','Men','All',38,['S','M','L','XL','2XL'],['White']),
  print('quiet-confidence-crop','Quiet Confidence crop top','Women','Women',30,['XS','S','M','L','XL'],['Pale Pink','Bone','Ecru']),
  print('steady-always-cap','Steady Always dad cap','Accessories','All',32,['One size'],['Light Blue','Pink','Stone']),
- print('steady-always-long-sleeve','Steady, always. long-sleeve tee','Men','All',36,['S','M','L','XL','2XL'],['White','Navy','Black']),
- print('still-becoming-sweatshirt','Still Becoming sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
- print('quiet-confidence-relax-hoodie','Quiet Confidence relax hoodie','Women','Women',58,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black']),
- print('build-slowly-oversized-tee','Build Slowly oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black']),
- print('good-energy-beanie','Good Energy pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy']),
- print('hammy-monogram-coastal-cap','Hammy monogram coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean']),
+ print('steady-always-long-sleeve','Steady, always. long-sleeve tee','Men','All',36,['S','M','L','XL','2XL'],['White','Navy','Black'],true),
+ print('still-becoming-sweatshirt','Still Becoming sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black'],true),
+ print('quiet-confidence-relax-hoodie','Quiet Confidence relax hoodie','Women','Women',58,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black'],true),
+ print('build-slowly-oversized-tee','Build Slowly oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black'],true),
+ print('good-energy-beanie','Good Energy pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy'],true),
+ print('hammy-monogram-coastal-cap','Hammy monogram coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean'],true),
 ];
 export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
