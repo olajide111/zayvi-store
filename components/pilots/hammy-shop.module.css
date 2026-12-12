@@ -331,3 +331,8 @@
 .colourMockup{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#e9ebf0}.colourFrame{position:relative;display:block;height:100%;max-width:100%;aspect-ratio:7/10;background:#fff}.colourFrame>img:first-child{display:block;width:100%;height:100%;object-fit:cover}.colourArt{position:absolute;height:auto;pointer-events:none}
 .mainPhoto.mainPhotoMockup{aspect-ratio:7/10}
 @media(max-width:600px){.mainPhoto.mainPhotoMockup{aspect-ratio:7/10}}
+/* The generic photo rules above (.mainPhoto img, .mainPhoto>span, .cardPhoto img) stretch every image to the panel; the design overlay must keep its own size. */
+.mainPhoto .colourMockup,.cardPhoto .colourMockup{padding:0;bottom:0;right:0}
+.mainPhoto .colourFrame>img:first-child,.cardPhoto .colourFrame>img:first-child{width:100%;height:100%;object-fit:cover}
+.mainPhoto .colourFrame>.colourArt,.cardPhoto .colourFrame>.colourArt{height:auto;object-fit:contain}
+@media(min-width:901px){.mainPhoto.mainPhotoMockup{width:min(100%,calc((100vh - 190px)*.7));margin-inline:auto}}
