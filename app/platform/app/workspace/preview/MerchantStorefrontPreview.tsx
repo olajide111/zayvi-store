@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
 import MerchantThemeShop from "./MerchantThemeShop";
+import { OlaCampaignCollections, OlaCampaignHero } from "./OlaPreviewCampaign";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
@@ -124,6 +125,15 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   );
 
   const sharedTheme = design && (design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
+  const olaHomepage = !collectionSlug && design?.theme.id === "adire" && (store.slug === "ola" || store.name.trim().toLowerCase() === "ola");
+  const campaign = olaHomepage ? {
+    hero: <OlaCampaignHero />,
+    collections: <OlaCampaignCollections hrefByName={new Map(
+      collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name)))
+        .map(item => [item.name, `${previewPath}/collections/${item.slug}?market=${marketCode}${extraSearch}`]),
+    )} />,
+    collectionsHref: "#ola-preview-featured",
+  } : undefined;
   const marketSelector = <MarketSwitcher market={marketCode} settings={settings} previewPath={previewPath} previewSearch={extraSearch} compact />;
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
@@ -162,7 +172,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? ""}`}
           theme={{ ...design.theme, ...design.appearance.colours }} storeName={store.name}
           headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font}
-          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation}
+          market={marketCode} collection={collection?.name} menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation} campaign={campaign}
           products={visibleCards.flatMap(card => card.checkoutHref ? [{ ...card.themeProduct, checkoutHref: card.checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
         storeName={store.name}
