@@ -8,7 +8,9 @@ export default function MerchantWorkspaceLayout({ children }: { children: React.
   return (
     <div className={styles.shell} data-merchant-workspace>
       <header className={styles.chrome}>
-        <Link className={styles.wordmark} href={workspace} aria-label="Zayvi merchant overview"><ZayviWordmark alt="" /></Link>
+        <Link className={styles.wordmark} href={workspace} aria-label="Zayvi merchant overview">
+          <ZayviWordmark alt="Zayvi" className={styles.workspaceLogo} />
+        </Link>
         <WorkspaceNavigation />
       </header>
       {children}

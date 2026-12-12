@@ -5,6 +5,7 @@ import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-desig
 import { notFound, redirect } from "next/navigation";
 import MerchantThemeShop from "./MerchantThemeShop";
 import MarketSwitcher from "@/components/MarketSwitcher";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import shop from "@/components/pilots/default-store-shop.module.css";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
@@ -147,7 +148,10 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview data-theme={design?.theme.id} style={themeVars}>
       <div className={previewStyles.toolbar}>
         <div>
-          <span>Private Preview · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
+          <Link className={previewStyles.previewBrand} href="/platform/app/workspace" aria-label="Zayvi merchant overview">
+            <ZayviWordmark alt="Zayvi" className={previewStyles.previewLogo} />
+          </Link>
+          <span><strong>Private Preview</strong> · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
           <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>
           {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
         </div>

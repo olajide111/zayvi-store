@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { saveShipment } from "./actions";
 import Link from "next/link";
+import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
+import ordersStyles from "./orders.module.css";
 
 export const metadata: Metadata = { title: "Seller orders | Zayvi", robots: { index: false } };
 
@@ -17,34 +20,58 @@ const shipmentFeedback = new Map([
   ["unavailable", "This shipment could not be updated. Check its current status and try again."],
 ]);
 
-export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ shipment?: string | string[] }> }) {
-  const { shipment } = await searchParams;
+const ordersPath = "/platform/app/workspace/orders";
+
+export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ shipment?: string | string[]; view?: string }> }) {
+  const { shipment, view } = await searchParams;
   const feedback = typeof shipment === "string" ? shipmentFeedback.get(shipment) : undefined;
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
   const orders = await session.runtime.readOrders(session.token).catch(() => null);
+  const showTests = view === "test";
+  const customerOrders = orders?.filter(order => !order.preview);
+  const testOrders = orders?.filter(order => order.preview);
+  const visibleOrders = showTests ? testOrders : customerOrders;
 
   return (
-    <main className={styles.innerPage}>
-      <Link className={styles.textLink} href="/platform/app/workspace">Back to seller workspace</Link>
-      <h1>Orders<span>.</span></h1>
-      <p className={styles.lead}>Track payment, dispatch and returns for orders placed with your store. Open shipment tracking to record dispatch or delivery when an order is ready.</p>
-      <p>Private checkout tests are shown in <Link className={styles.textLink} href="/platform/app/workspace/payments">Payments</Link>.</p>
-      {feedback && <p role="status">{feedback}</p>}
-      {orders === null ? (
-        <p role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
-      ) : orders.length === 0 ? (
-        <section className={styles.workspaceStatus} aria-label="Order status"><p>No orders for this store yet.</p></section>
+    <div className={ordersStyles.page}>
+      <header className={ordersStyles.heading}>
+        <div>
+          <h1>Orders</h1>
+          <p>Track payment, dispatch and returns for your store.</p>
+        </div>
+        <Link className={workspace.secondaryButton} href="/platform/app/workspace#checkout-tests">Run a checkout test</Link>
+      </header>
+      <nav className={ordersStyles.filters} aria-label="Order views">
+        <Link href={ordersPath} aria-current={showTests ? undefined : "page"}>Customer orders{customerOrders && ` (${customerOrders.length})`}</Link>
+        <Link href={ordersPath + "?view=test"} aria-current={showTests ? "page" : undefined}>Test orders{testOrders && ` (${testOrders.length})`}</Link>
+      </nav>
+      {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>This list shows Preview orders recorded for your store. See <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for Kredal test results.</span></p>}
+      {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
+      {!visibleOrders ? (
+        <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
+      ) : visibleOrders.length === 0 ? (
+        <section className={ordersStyles.empty} aria-labelledby="seller-orders-empty">
+          <h2 id="seller-orders-empty">{showTests ? "No recorded test orders yet" : "No customer orders yet"}</h2>
+          <p>{showTests ? "Check payment results after running a test checkout." : "Orders will appear here when customers buy from your store."}</p>
+          <Link className={workspace.secondaryButton} href={showTests ? "/platform/app/workspace/payments#test-checkout" : "/platform/app/workspace/preview"}>
+            {showTests ? "View payment results" : "Open buyer preview"}
+          </Link>
+        </section>
       ) : (
-        <section className={styles.workspaceStatus} aria-labelledby="seller-orders-list">
-          <h2 id="seller-orders-list">Recent orders</h2>
-          <ul className={styles.workspaceSteps}>
-            {orders.map((order) => (
-              <li className={styles.workspaceStep} key={order.orderNumber}>
-                <div><h3>{order.orderNumber}</h3>{order.preview && <span>Preview</span>}</div>
-                <p>{order.market} · <time dateTime={order.createdAt}>{date.format(new Date(order.createdAt))}</time></p>
-                <p>{new Intl.NumberFormat(order.market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency: order.currency }).format(Number(order.total))}</p>
+        <section className={ordersStyles.list} aria-labelledby="seller-orders-list">
+          <h2 id="seller-orders-list">{showTests ? "Recent test orders" : "Recent customer orders"}</h2>
+          <ul>
+            {visibleOrders.map((order) => (
+              <li className={ordersStyles.order} key={order.orderNumber}>
+                <div className={ordersStyles.orderHeading}>
+                  <div>
+                    <h3>{order.orderNumber}</h3>
+                    <p>{order.market === "NG" ? "Nigeria" : "United Kingdom"} · <time dateTime={order.createdAt}>{date.format(new Date(order.createdAt))}</time></p>
+                  </div>
+                  <strong>{new Intl.NumberFormat(order.market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency: order.currency }).format(Number(order.total))}</strong>
+                </div>
                 <dl className={styles.onboardingSummary}>
                   <div><dt>Order</dt><dd>{label(order.orderStatus)}</dd></div>
                   <div><dt>Payment</dt><dd>{label(order.paymentStatus)}</dd></div>
@@ -114,6 +141,6 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
           </ul>
         </section>
       )}
-    </main>
+    </div>
   );
 }

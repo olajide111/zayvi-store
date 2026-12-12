@@ -94,6 +94,9 @@
   min-height: 36px;
 }
 
+.toolbar .previewBrand { min-height: 44px; }
+.previewLogo { display: block; width: 72px; height: auto; }
+
 .storeHero {
   padding: clamp(28px, 6vw, 86px) max(18px, calc((100% - 1200px) / 2));
   background: #eaf0dc;
@@ -208,11 +211,11 @@
 
 .previewStore[data-theme] > header { background: var(--preview-paper); }
 
-.previewStore[data-theme] .toolbar,
 .previewStore[data-theme] .storeHero {
   background: color-mix(in srgb, var(--preview-paper) 92%, var(--preview-accent));
 }
 
+.previewStore[data-theme] .toolbar { color: #26351f; background: #eef1e5; border-color: #c9d1bf; }
 .previewStore[data-theme] .storeHero a {
   background: var(--preview-accent);
   color: var(--preview-accent-ink);

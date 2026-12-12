@@ -8,7 +8,8 @@
   background: var(--paper);
 }
 
-.shell:has([data-merchant-buyer-preview]) .chrome {
+.shell:has([data-merchant-buyer-preview]) .chrome,
+.shell:has([data-merchant-checkout]) .chrome {
   display: none;
 }
 
@@ -18,6 +19,8 @@
   min-height: 44px;
   flex-shrink: 0;
 }
+
+.workspaceLogo { display: block; width: 112px; height: auto; }
 
 .navigation {
   display: flex;
@@ -93,23 +96,38 @@
 }
 
 .nextStep {
-  margin-top: 28px;
-  padding: clamp(20px, 4vw, 32px);
-  border: 1px solid #c6d5b5;
-  border-radius: 16px;
-  background: #edf2e2;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(180px, .65fr);
+  align-items: center;
+  gap: clamp(18px, 4vw, 36px);
+  margin-top: 24px;
+  padding: clamp(22px, 5vw, 46px);
+  border-radius: 18px;
+  background: #26351f;
+  color: #fffef6;
 }
 
 .nextStep h2,
 .testTools h2 {
-  font-size: clamp(1.35rem, 3vw, 2rem);
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  line-height: 1.15;
 }
 
 .nextStep p {
   max-width: 58ch;
   margin: 6px 0 15px;
-  color: var(--muted);
+  color: #dfe8d4;
 }
+
+.nextStep .primaryButton { background: #deefb6; color: #202b19; }
+.nextStep .primaryButton:hover { background: #edf8d6; }
+.nextStep .secondaryButton { background: transparent; border-color: #9eae8b; color: #fffef6; }
+.nextStep .secondaryButton:hover { background: #37472f; }
+.readiness { border-left: 1px solid #79896e; padding-inline-start: 22px; }
+.readiness h3 { font-size: 1.125rem; font-weight: 700; }
+.readiness progress { display: block; width: 100%; height: 10px; accent-color: #deefb6; }
+.banner { display: flex; align-items: flex-start; gap: 9px; padding: 12px 15px; border-radius: 10px; background: #edf2e2; color: #26351f; }
+.banner svg { flex-shrink: 0; margin-top: 2px; }
 
 .progress {
   display: flex;
@@ -145,6 +163,9 @@
   .heading {
     align-items: flex-start;
   }
+
+  .nextStep { grid-template-columns: minmax(0, 1fr); }
+  .readiness { border-left: 0; border-top: 1px solid #79896e; padding: 15px 0 0; }
 }
 
 .eyebrow {
