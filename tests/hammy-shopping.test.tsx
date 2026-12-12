@@ -2,7 +2,7 @@ import React from 'react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {HAMMY_SAMPLE_PRODUCTS,HAMMY_PILOT} from '../lib/hammy-pilot';
+import {HAMMY_SAMPLE_PRODUCTS,HAMMY_PILOT,hammyColourImage} from '../lib/hammy-pilot';
 import {addHammyLine,bagKey,readHammyBag,hammyGallery,filterHammyProducts,relatedHammyProducts,updateHammyVariant} from '../lib/hammy-shopping';
 import {hammyHref,readHammyFilters,hammyFiltersFromSearchParams} from '../lib/hammy-navigation';
 import Preview from '../app/admin/pilots/hammy/preview/page';
@@ -122,4 +122,10 @@ test('real print products are priced, sized and previewed, and demo products sta
  assert.equal(real.length,5);
  assert(real.every(item=>item.price>0&&item.sizes.length>0&&item.colours.length>0&&item.image.startsWith('/hammy-prints/')&&!/not yet connected|sample/i.test(item.description)));
  assert(HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-demo-')).every(item=>/Demonstration/.test(item.description)));
+});
+
+test('a colour with its own mockup shows that picture; other colours fall back to the main picture',()=>{
+  const map={'hammy-print-x|Bone':'/hammy-prints/x-bone.webp'};
+  assert.equal(hammyColourImage('hammy-print-x','Bone',map),'/hammy-prints/x-bone.webp');
+  assert.equal(hammyColourImage('hammy-print-x','Ecru',map),undefined);
 });
