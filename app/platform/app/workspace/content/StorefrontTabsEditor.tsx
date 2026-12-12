@@ -9,8 +9,9 @@ import {
   type MerchantStorefrontTab,
 } from "@/lib/merchant-preview-content";
 import styles from "./content-editor.module.css";
+import { isOlaDesignArtworkTab, olaCollectionDesigns, olaDesignArtworkTab } from "@/lib/ola-collection-designs";
 
-export default function StorefrontTabsEditor({ initialTabs }: { initialTabs: MerchantStorefrontTab[] }) {
+export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }: { initialTabs: MerchantStorefrontTab[]; olaArtwork?: boolean }) {
   const [tabs, setTabs] = useState(initialTabs);
 
   function change(id: string, field: "title" | "body", value: string) {
@@ -39,7 +40,7 @@ export default function StorefrontTabsEditor({ initialTabs }: { initialTabs: Mer
             <label htmlFor={`tab-title-${tab.id}`}>Tab name</label>
             <input id={`tab-title-${tab.id}`} name="tabTitle" required maxLength={merchantTabTitleLimit}
               value={tab.title} onChange={event => change(tab.id, "title", event.target.value)} />
-            <label htmlFor={`tab-body-${tab.id}`}>{isMerchantCollectionsTab(tab) ? "Collection names, one per line" : "Page content"}</label>
+            <label htmlFor={`tab-body-${tab.id}`}>{isMerchantCollectionsTab(tab) ? "Collection names, one per line" : olaArtwork && isOlaDesignArtworkTab(tab.title) ? "Artwork directory and optional slot IDs" : "Page content"}</label>
             <textarea id={`tab-body-${tab.id}`} name="tabBody" required rows={4} maxLength={merchantTabBodyLimit}
               value={tab.body} onChange={event => change(tab.id, "body", event.target.value)} />
             <div className={styles.controls}>
@@ -56,6 +57,11 @@ export default function StorefrontTabsEditor({ initialTabs }: { initialTabs: Mer
         setTabs(current => current.length < merchantTabLimit ? [...current, { id, title: "", body: "" }] : current);
       }}>Add a tab</button>
       {tabs.length >= merchantTabLimit && <p>All {merchantTabLimit} custom tab slots are in use.</p>}
+      {olaArtwork && <details>
+        <summary>Replace Ola’s collection artwork</summary>
+        <p>Upload WebP images to your HTTPS image directory and name them with the slot IDs below. Add a tab named {olaDesignArtworkTab}. Enter the directory URL on line one. On line two, enter <code>all</code> or the specific slot IDs separated by commas. Preview the draft before publishing.</p>
+        <ul>{olaCollectionDesigns.map(([key, name]) => <li key={key}>{name} <code>{key}-1.webp</code> to <code>{key}-4.webp</code></li>)}</ul>
+      </details>}
     </section>
   );
 }

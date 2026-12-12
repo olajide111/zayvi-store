@@ -5,6 +5,8 @@ import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-desig
 import { notFound, redirect } from "next/navigation";
 import MerchantThemeShop from "./MerchantThemeShop";
 import { OlaCampaignCollections, OlaCampaignHero } from "./OlaPreviewCampaign";
+import OlaCollectionDesigns from "./OlaCollectionDesigns";
+import { isOlaCollectionStore, isOlaDesignArtworkTab } from "@/lib/ola-collection-designs";
 import MarketSwitcher from "@/components/MarketSwitcher";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
@@ -125,7 +127,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   );
 
   const sharedTheme = design && (design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
-  const olaHomepage = !collectionSlug && design?.theme.id === "adire" && (store.slug === "ola" || store.name.trim().toLowerCase() === "ola");
+  const isOla = isOlaCollectionStore(store);
+  const olaHomepage = !collectionSlug && design?.theme.id === "adire" && isOla;
+  const artwork = isOla ? copy?.tabs?.find(tab => isOlaDesignArtworkTab(tab.title))?.body : undefined;
+  const isStorePage = (tab: { title: string; id: string; body: string }) =>
+    !isMerchantCollectionsTab(tab) && !(isOla && isOlaDesignArtworkTab(tab.title));
   const campaign = olaHomepage ? {
     hero: <OlaCampaignHero />,
     collections: <OlaCampaignCollections hrefByName={new Map(
@@ -137,22 +143,25 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const marketSelector = <MarketSwitcher market={marketCode} settings={settings} previewPath={previewPath} previewSearch={extraSearch} compact />;
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
   const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
-  const menu = merchantPreviewMenu(copy ? { ...copy, tabs: copy.tabs?.filter(tab => !isMerchantCollectionsTab(tab)) } : copy, visibleCards.length > 0);
+  const menu = merchantPreviewMenu(copy ? { ...copy, tabs: copy.tabs?.filter(isStorePage) } : copy, visibleCards.length > 0);
   const sections = [
     ...(copy?.about ? [{ id: merchantMenuDestinations.about.anchor, title: merchantMenuDestinations.about.label, body: copy.about }] : []),
     ...(copy?.contactEmail ? [{ id: merchantMenuDestinations.contact.anchor, title: merchantMenuDestinations.contact.label, email: copy.contactEmail }] : []),
     ...(copy?.deliveryAndReturns ? [{ id: merchantMenuDestinations.delivery.anchor, title: merchantMenuDestinations.delivery.label, body: copy.deliveryAndReturns }] : []),
-    ...(copy?.tabs ?? []).filter(tab => !isMerchantCollectionsTab(tab)).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
+    ...(copy?.tabs ?? []).filter(isStorePage).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
   ];
 
-  const storeInformation = sections.map(section => (
+  const storeInformation = <>
+    {isOla && collection && <OlaCollectionDesigns collection={collection.name} artwork={artwork} />}
+    {sections.map(section => (
         <section key={section.id} id={section.id} className={`${shop.section} ${previewStyles.storeSection}`} aria-labelledby={section.id + "-title"}>
           <div className={shop.sectionHeading}><h2 id={section.id + "-title"}>{section.title}</h2></div>
           {"email" in section
             ? <a className={shop.secondary} href={`mailto:${section.email}`}>{section.email}</a>
             : <p className={previewStyles.sectionCopy}>{section.body}</p>}
         </section>
-      ));
+      ))}
+  </>;
 
   return (
     <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview data-theme={design?.theme.id} style={themeVars}>

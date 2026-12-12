@@ -10,7 +10,7 @@ import { THEME_FONTS, themePalettes } from "@/lib/theme-appearance";
 import editor from "./content-editor.module.css";
 import styles from "../../../platform.module.css";
 
-export default function ContentEditor({ content, selectedThemeId }: { content: MerchantPreviewContent; selectedThemeId?: string }) {
+export default function ContentEditor({ content, selectedThemeId, olaArtwork = false }: { content: MerchantPreviewContent; selectedThemeId?: string; olaArtwork?: boolean }) {
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
   const [headline, setHeadline] = useState(content.draft?.headline ?? "");
   const [intro, setIntro] = useState(content.draft?.intro ?? "");
@@ -107,7 +107,7 @@ export default function ContentEditor({ content, selectedThemeId }: { content: M
             ))}
           </>}
         </section>
-        <StorefrontTabsEditor initialTabs={content.draft?.tabs ?? []} />
+        <StorefrontTabsEditor initialTabs={content.draft?.tabs ?? []} olaArtwork={olaArtwork} />
         <div className={styles.actions}>
           <button className={styles.onboardingSecondary} type="submit" name="intent" value="save">Save storefront draft</button>
           <button className={styles.primary} type="submit" name="intent" value="publish">Publish to private Preview</button>

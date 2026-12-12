@@ -5,6 +5,8 @@ import Page from "../app/platform/app/workspace/preview/collections/[slug]/page"
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
 import { declaredMerchantCollections } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
+import { olaArtworkOverrides, olaCollectionDesigns } from "../lib/ola-collection-designs";
+import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
 
@@ -52,4 +54,18 @@ test("declared collections keep their order and empty entries without duplicatin
   const catalogue = merchantCollections([{ category: "Aso Oke" }, { category: "Travel" }], declared);
   assert.deepEqual(catalogue.map(item => item.name), ["Aso-Òkè", "Ankara", "Palm & Raffia", "Travel"]);
   assert.equal(catalogue[1].slug, merchantCollections([], ["Ankara"])[0].slug);
+});
+
+test("each Ola collection renders four concepts and uses only the selected hosted artwork overrides", () => {
+  assert.equal(olaCollectionDesigns.length, 11);
+  for (const [, name] of olaCollectionDesigns) {
+    const markup = renderToStaticMarkup(<OlaCollectionDesigns collection={name} />);
+    assert.equal((markup.match(/<h3>/g) ?? []).length, 4);
+    assert.doesNotMatch(markup, /Add to (bag|cart)/);
+  }
+  const markup = renderToStaticMarkup(<OlaCollectionDesigns collection="Ankara" artwork={"https://images.example.com/ola\nankara-2"} />);
+  assert.match(markup, /https:\/\/images\.example\.com\/ola\/ankara-2\.webp/);
+  assert.doesNotMatch(markup, /https:\/\/images\.example\.com\/ola\/ankara-1\.webp/);
+  assert.equal(olaArtworkOverrides("http://images.example.com/ola"), null);
+  assert.equal(olaArtworkOverrides("https://user@images.example.com/ola"), null);
 });

@@ -1,0 +1,20 @@
+.designs { max-width: 1500px; margin-inline: auto; padding: 30px 5% clamp(30px, 6vw, 72px); color: var(--ink, var(--preview-ink)); }
+.heading { margin-bottom: 22px; }
+.heading h2 { font-family: var(--heading, var(--preview-font)); font-size: clamp(1.65rem, 4vw, 2.8rem); line-height: 1.12; }
+.heading p, .card p { margin-top: 7px; font-size: .9rem; line-height: 1.55; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 18px; padding: 0; list-style: none; }
+.card { min-width: 0; }
+.card h3 { margin-top: 12px; font-family: var(--heading, var(--preview-font)); font-size: clamp(1rem, 2.5vw, 1.45rem); line-height: 1.15; }
+.artwork {
+  --sample: #463d6d;
+  --accent: #d2aa67;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: repeating-linear-gradient(105deg, transparent 0 20px, #ffffff18 20px 23px, transparent 23px 31px),
+    repeating-linear-gradient(15deg, var(--sample) 0 34px, color-mix(in srgb, var(--sample) 75%, var(--accent)) 34px 41px, var(--sample) 41px 55px);
+}
+.card:nth-child(2) .artwork { --sample: #20425a; --accent: #94acdb; }
+.card:nth-child(3) .artwork { --sample: #844427; --accent: #f2c46d; }
+.card:nth-child(4) .artwork { --sample: #28544d; --accent: #c2db98; }
+.artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 760px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
