@@ -27,6 +27,12 @@ test("each mapping carries a SKU, variant, approved artwork and a known placemen
   }
 });
 
+test("dark garments print with light ink, never navy on black", () => {
+  for (const item of HAMMY_VARIANT_MAP.filter(v => /^(Black|Navy|Faded Black|Blue Jean)$/.test(v.colour) && HAMMY_HELD_PRODUCT_IDS.includes(v.productId))) {
+    assert.match(item.artworkUrl, /-(white|gold)\.png$/, `${item.sku} ${item.colour}`);
+  }
+});
+
 test("the unverified 2XL and unavailable items are not in the sellable range", () => {
   assert(!HAMMY_VARIANT_MAP.some(item => item.printfulVariantId === 4015));
   assert(!HAMMY_VARIANT_MAP.some(item => item.productId === "hammy-print-build-slowly-tee" && item.size === "2XL"));
@@ -74,12 +80,12 @@ test("a variant is verified only when in stock, deliverable and costed with no f
 
 test("the mapping page lists every variant, starts unchecked and keeps Nigeria off", () => {
   const html = renderToStaticMarkup(<PrintfulMappingTable />);
-  assert.match(html, /UK verified: 0 of 116 variants/);
+  assert.match(html, /UK verified: 0 of 113 variants/);
   assert.match(html, /Check all UK variants/);
   assert.match(html, /HAM-CAP-STN-OS/);
   assert.match(html, /Nigeria stays off/);
   assert.match(html, /Held out of the sellable range/);
-  assert.equal((html.match(/Not checked/g) ?? []).length, 116);
+  assert.equal((html.match(/Not checked/g) ?? []).length, 113);
 });
 
 test("the check route is admin-only, accepts only mapped SKUs and never creates an order", () => {

@@ -35,7 +35,6 @@ const lst=(g:string,tone:Tone)=>photo(g,'steady-always',tone,[23.9,25,52]);
 const swt=(g:string,tone:Tone)=>photo(g,'still-becoming',tone,[27,24.3,46]);
 const hoo=(g:string,tone:Tone)=>photo(g,'quiet-confidence',tone,[31.5,29.1,36.9]);
 const ovt=(g:string,tone:Tone)=>photo(g,'build-slowly',tone,[30.5,16.2,38]);
-const bni=(g:string,tone:Tone)=>photo(g,'good-energy',tone,[30.3,35.3,39.5]);
 const ccp=(g:string,tone:Tone)=>photo(g,'monogram',tone,[25,25.4,50]);
 Object.assign(HAMMY_COLOUR_PHOTOS,{
  'hammy-print-steady-always-long-sleeve|White':lst('356/10141_1556619718','navy'),
@@ -50,9 +49,6 @@ Object.assign(HAMMY_COLOUR_PHOTOS,{
  'hammy-print-build-slowly-oversized-tee|Faded Bone':ovt('713/17570_1787750427','navy'),
  'hammy-print-build-slowly-oversized-tee|Faded White':ovt('713/52804_1787750427','navy'),
  'hammy-print-build-slowly-oversized-tee|Faded Black':ovt('713/17569_1787750428','gold'),
- 'hammy-print-good-energy-beanie|White':bni('451/11732_1601557427','navy'),
- 'hammy-print-good-energy-beanie|Black':bni('451/11733_1601559135','gold'),
- 'hammy-print-good-energy-beanie|French Navy':bni('451/11736_1601557342','white'),
  'hammy-print-hammy-monogram-coastal-cap|Ivory':ccp('1686/53146_1787575129','navy'),
  'hammy-print-hammy-monogram-coastal-cap|Black':ccp('1686/53139_1787575097','gold'),
  'hammy-print-hammy-monogram-coastal-cap|Blue Jean':ccp('1686/53140_1787575107','white'),

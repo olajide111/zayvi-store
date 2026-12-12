@@ -65,7 +65,6 @@ export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('still-becoming-sweatshirt','Still Becoming sweatshirt','Men','All',48,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black'],true),
  print('quiet-confidence-relax-hoodie','Quiet Confidence relax hoodie','Women','Women',58,['S','M','L','XL','2XL'],['Bone','Athletic Heather','Black'],true),
  print('build-slowly-oversized-tee','Build Slowly oversized tee','Women','Women',34,['S','M','L','XL','2XL'],['Faded Bone','Faded White','Faded Black'],true),
- print('good-energy-beanie','Good Energy pom-pom beanie','Accessories','All',22,['One size'],['White','Black','French Navy'],true),
  print('hammy-monogram-coastal-cap','Hammy monogram coastal cap','Accessories','All',30,['One size'],['Ivory','Black','Blue Jean'],true),
 ];
 export const HAMMY_SAMPLE_PRODUCTS:HammyProduct[]=HAMMY_CATALOGUE_MODE==='launch'?[...HAMMY_PRINT_PRODUCTS]:[...HAMMY_DEMO_PRODUCTS,...HAMMY_PRINT_PRODUCTS];
