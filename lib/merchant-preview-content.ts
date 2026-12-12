@@ -44,6 +44,18 @@ export const merchantTabTitleLimit = 48;
 export const merchantTabBodyLimit = 500;
 export type MerchantStorefrontTab = { id: string; title: string; body: string };
 
+export const merchantCollectionsTabTitle = "Collections";
+
+export function isMerchantCollectionsTab(tab: MerchantStorefrontTab) {
+  return tab.title.trim().toLowerCase() === merchantCollectionsTabTitle.toLowerCase();
+}
+
+export function declaredMerchantCollections(tabs: readonly MerchantStorefrontTab[] = []) {
+  const collectionTab = tabs.find(isMerchantCollectionsTab);
+  return [...new Set(collectionTab?.body.split(/\r?\n/).map(line => line.trim())
+    .filter(line => line.length > 0 && line.length <= 64 && !/\p{Cc}/u.test(line)) ?? [])].slice(0, 16);
+}
+
 export function merchantTabAnchor(id: string) {
   return `merchant-preview-tab-${id}`;
 }
