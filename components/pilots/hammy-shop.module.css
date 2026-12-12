@@ -325,3 +325,6 @@
 .savedGrid article>div>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
 .savedGrid button{font-size:12px;min-height:44px}
 @media(max-width:700px){.savedGrid{grid-template-columns:1fr}.savedGrid article{grid-template-columns:84px minmax(0,1fr);gap:12px}}
+
+.brand{display:flex;align-items:center;gap:10px}.brand b{font-weight:900}@media(max-width:600px){.brand svg{width:30px;height:30px}}
+.storeFooterBrand a{display:inline-flex;align-items:center;gap:12px}.storeFooterBrand b{font-weight:inherit}
