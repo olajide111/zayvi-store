@@ -1,0 +1,21 @@
+.page { width: min(calc(100% - 32px), 1120px); margin-inline: auto; padding-block: 32px 60px; }
+.heading, .orderHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.heading h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; }
+.heading p, .orderHeading p, .empty p { color: var(--muted); margin-top: 6px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 20px 16px; border-bottom: 1px solid var(--line); }
+.filters a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-bottom: 3px solid transparent; }
+.filters a:hover, .filters a[aria-current="page"] { border-color: #475c39; color: #26351f; }
+.filters a[aria-current="page"] { font-weight: 700; }
+.empty, .order { border: 1px solid var(--line); border-radius: 13px; padding: clamp(16px, 4vw, 25px); background: white; }
+.empty, .list { margin-top: 16px; }
+.empty h2, .list h2 { font-size: 1.25rem; font-weight: 700; }
+.empty a { margin-top: 12px; }
+.list > ul { display: grid; gap: 12px; margin-top: 10px; }
+.order { overflow-wrap: anywhere; }
+.order h3 { font-weight: 700; }
+.orderHeading { margin-bottom: 14px; }
+.order > details { margin-top: 10px; border-top: 1px solid var(--line); }
+.order summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-weight: 650; }
+.order form { display: grid; gap: 10px; margin-block: 10px; max-width: 430px; }
+.order form label { display: grid; gap: 4px; }
+.order input { border: 1px solid var(--line); padding: 9px; border-radius: 6px; }

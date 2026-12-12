@@ -9,6 +9,7 @@ import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
 import MerchantPayments from "../payments/MerchantPayments";
+import CheckoutFrame, { CheckoutTotals } from "./CheckoutFrame";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
@@ -32,21 +33,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
-      <div className={styles.innerPage}>
-        <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Back to shop</Link>
-        <h1>Checkout<span>.</span></h1>
-        <section className={`${styles.merchantCheckout} ${styles.onboardingChecklist}`}>
-          <h2>UK test checkout</h2>
-          <p>Square sandbox · No real money moves.</p>
-          {sample && <p>Sample product and delivery. This test does not use your live catalogue or change your selling market.</p>}
-          <Link className={styles.textLink} href="/platform/app/workspace">Back to selling setup</Link>
-          {squareReturned !== "1" && (quote ? (
-            <ul>
-              <li><strong>{quote.product}</strong><p>{money.format(quote.price / 100)}</p></li>
-              <li><strong>Delivery to {quote.area}</strong><p>{money.format(quote.shipping / 100)}</p></li>
-              <li><strong>Total</strong><p>{money.format(quote.total / 100)}</p></li>
-            </ul>
-          ) : <p>A UK product and <Link href="/platform/app/workspace/delivery?market=GB">UK delivery settings</Link> are needed to show the order total. <Link href="/platform/app/workspace/preview?market=GB">Choose a UK product</Link>.</p>)}
+      <CheckoutFrame market="GB" provider="Square Sandbox" summary={quote && (
+        <CheckoutTotals product={quote.product} delivery={quote.area} subtotal={money.format(quote.price / 100)}
+          shipping={money.format(quote.shipping / 100)} total={money.format(quote.total / 100)} />
+      )}>
+          {sample && <p>This sample order uses test products and delivery.</p>}
           {squareReturned === "1" ? (
             <div role="status">
               <p>{result === "paid" ? "Square test payment verified." :
@@ -54,23 +45,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
               <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Return to store preview</Link>
             </div>
-          ) : !squareSandboxConfigured() ? <p>Square card testing is unavailable in this deployment.</p> : quote && (
-            <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined)}>
-              <button className={styles.primary}>Pay by card with Square</button>
-            </form>
+          ) : !quote ? (
+            <p>A UK product and <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">UK delivery settings</Link> are needed to show the order total.</p>
+          ) : !squareSandboxConfigured() ? <p role="status">Square card testing is unavailable in this deployment.</p> : (
+            <>
+              <p>Continue to Square to enter your sandbox card details.</p>
+              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined)}>
+                <button className={styles.primary}>Continue to Square</button>
+              </form>
+            </>
           )}
           {squareError === "quote" && <p role="alert">The order changed. Review the current total before paying.</p>}
           {squareError === "1" && <p role="alert">Square checkout could not open. Try again shortly.</p>}
-        </section>
-      </div>
+      </CheckoutFrame>
     );
   }
   if (selectedProduct !== undefined && (market !== "NG" || !productId)) return (
-    <div className={styles.innerPage}>
-      <h1>Checkout<span>.</span></h1>
-      <p>This product selection is unavailable for test checkout.</p>
-      <Link href="/platform/app/workspace/preview">Back to shop</Link>
-    </div>
+    <CheckoutFrame market="NG" provider="Kredal Pay">
+      <p role="status">This product selection is unavailable for test checkout.</p>
+    </CheckoutFrame>
   );
   return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper />;
 }

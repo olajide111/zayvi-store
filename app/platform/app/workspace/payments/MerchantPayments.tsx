@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import ConnectionForm from "./ConnectionForm";
 import TestCheckoutForm from "./TestCheckoutForm";
+import CheckoutFrame, { CheckoutTotals } from "../checkout/CheckoutFrame";
 import styles from "../../../platform.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
@@ -46,15 +47,82 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
   const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
+  const totals = quote && <CheckoutTotals product={quote.product} delivery={quote.area}
+    subtotal={formatAmount(quote.priceMinor)} shipping={formatAmount(quote.deliveryMinor)}
+    total={formatAmount(quote.priceMinor + quote.deliveryMinor)} />;
+  const paymentContent = <>
+    {shopper && !quote ? (
+      <><p>{binding && binding !== "active" ? "Confirm the payee in Payments before opening checkout." : "Test checkout needs a Nigeria catalogue product, saved delivery settings and a confirmed Kredal Pay connection."}</p>
+        <Link className={styles.textLink} href="/platform/app/workspace/payments">Open payment setup</Link></>
+    ) : !setup ? (
+      <p role="status">Test checkout is currently unavailable.</p>
+    ) : !setup.ready ? (
+      <p>Save your product and Nigeria delivery settings to unlock test checkout.</p>
+    ) : !connection ? (
+      <p>Connect Kredal Pay to try a checkout for {store.name}.</p>
+    ) : connection.status === "pending" ? (
+      <p>Approve your connection in Kredal Pay, then check its status here.</p>
+    ) : connection.status === "revoked" ? (
+      <p>Test checkout requires an active Kredal Pay connection.</p>
+    ) : !quote ? (
+      <p role="status">Test checkout is currently unavailable. Reopen this page to try again.</p>
+    ) : (
+      <>
+        {!shopper && <p>Nigeria · NGN · Test mode. No real money moves.</p>}
+        {differentSelection && (
+          <p role="status">
+            This summary is for the current test order. {payment && payment.status !== "pending"
+              ? replacementQuote ? "Review the selected product below before starting a new test." : "The selected product is unavailable for a new test."
+              : "Finish the current test before switching products."}
+          </p>
+        )}
+        {!shopper && totals}
+        {order && <details><summary>Order reference</summary><p>{order.reference}</p></details>}
+        {payment ? (
+          <>
+            <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
+            {payment.status === "pending" && payment.checkoutUrl && (
+              <>
+                <a className={styles.primary} href={payment.checkoutUrl}>
+                  Resume Kredal test checkout
+                </a>
+                <p>Complete the simulation in Kredal Pay. If the result stays pending after you return, select Check payment status.</p>
+              </>
+            )}
+            {payment.status === "paid" && (
+              <div className={styles.actions}>
+                <Link className={styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
+                {shopper && <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments</Link>}
+              </div>
+            )}
+            {payment.status === "pending" ? (
+              <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
+            ) : (!differentSelection || replacementQuote) && (
+              <details className={styles.testCheckoutActions}>
+                <summary>Test order options</summary>
+                {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
+                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} secondary={payment.status === "paid"} />
+              </details>
+            )}
+          </>
+        ) : differentSelection ? (
+          <Link className={styles.primary} href={currentCheckoutHref}>Open current test order</Link>
+        ) : shopper ? (
+          <><p>Continue to Kredal Pay to choose a test payment method.</p>
+            <TestCheckoutForm key={productId ?? "start"} intent="start" productId={productId} /></>
+        ) : <Link className={styles.primary} href={currentCheckoutHref}>Open test checkout</Link>}
+      </>
+    )}
+  </>;
+
+  if (shopper) return <CheckoutFrame market="NG" provider="Kredal Pay" summary={totals}>{paymentContent}</CheckoutFrame>;
+
   return (
     <div className={styles.innerPage}>
-      <Link href={shopper ? nigeriaPreviewHref : "/platform/app/workspace"} className={styles.textLink}>
-        {shopper ? "Back to shop" : `Back to ${store.name}`}
-      </Link>
-      <h1>{shopper ? "Checkout" : "Payments"}<span>.</span></h1>
-      {shopper && <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout · GBP</Link>}
-      <div className={shopper ? styles.merchantCheckout : styles.onboardingGrid}>
-        {!shopper && <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
+      <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
+      <h1>Payments<span>.</span></h1>
+      <div className={styles.onboardingGrid}>
+        <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
           <h2 id="kredal-pay">Kredal Pay</h2>
           <p>Nigeria · NGN · Test mode</p>
           {!setup ? <p role="status">Kredal Pay test setup is unavailable in this Preview.</p> : !setup.ready ? (
@@ -77,75 +145,10 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
               ) : connection.status === "pending" ? <ConnectionForm key="refresh" intent="refresh" /> : binding !== "active" ? <p>We couldn’t confirm the payee. Reload Payments to check again.</p> : null}
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
-        </section>}
+        </section>
         <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
-          <h2 id="test-checkout-heading">{shopper ? "Order summary" : "Test checkout"}</h2>
-          {shopper && !quote ? (
-            <><p>{binding && binding !== "active" ? "Confirm the payee in Payments before opening checkout." : "Test checkout needs a Nigeria catalogue product, saved delivery settings and a confirmed Kredal Pay connection."}</p>
-              <Link className={styles.textLink} href="/platform/app/workspace/payments">Open payment setup</Link></>
-          ) : !setup ? (
-            <p role="status">Test checkout is currently unavailable.</p>
-          ) : !setup.ready ? (
-            <p>Save your product and Nigeria delivery settings to unlock test checkout.</p>
-          ) : !connection ? (
-            <p>Connect Kredal Pay to try a checkout for {store.name}.</p>
-          ) : connection.status === "pending" ? (
-            <p>Approve your connection in Kredal Pay, then check its status here.</p>
-          ) : connection.status === "revoked" ? (
-            <p>Test checkout requires an active Kredal Pay connection.</p>
-          ) : !quote ? (
-            <p role="status">Test checkout is currently unavailable. Reopen this page to try again.</p>
-          ) : (
-            <>
-              <p>Nigeria · NGN · Test mode. No real money moves.</p>
-              {differentSelection && (
-                <p role="status">
-                  This summary is for the current test order. {payment && payment.status !== "pending"
-                    ? replacementQuote ? "Review the selected product below before starting a new test." : "The selected product is unavailable for a new test."
-                    : "Finish the current test before switching products."}
-                </p>
-              )}
-              <ul>
-                <li><strong>{quote.product}</strong><p>{formatAmount(quote.priceMinor)}</p></li>
-                <li><strong>Delivery to {quote.area}</strong><p>{formatAmount(quote.deliveryMinor)}</p></li>
-                <li><strong>Test order total</strong><p>{formatAmount(quote.priceMinor + quote.deliveryMinor)}</p></li>
-              </ul>
-              {order && <details><summary>Order reference</summary><p>{order.reference}</p></details>}
-              {payment ? (
-                <>
-                  <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
-                  {payment.status === "pending" && payment.checkoutUrl && (
-                    <>
-                      <a className={styles.primary} href={payment.checkoutUrl}>
-                        Resume Kredal test checkout
-                      </a>
-                      <p>Complete the simulation in Kredal Pay. If the result stays pending after you return, select Check payment status.</p>
-                    </>
-                  )}
-                  {payment.status === "paid" && (
-                    <div className={styles.actions}>
-                      <Link className={styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
-                      {shopper && <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments</Link>}
-                    </div>
-                  )}
-                  {payment.status === "pending" ? (
-                    <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
-                  ) : (!differentSelection || replacementQuote) && (
-                    <details className={styles.testCheckoutActions}>
-                      <summary>Test order options</summary>
-                      {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
-                      <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} secondary={payment.status === "paid"} />
-                    </details>
-                  )}
-                </>
-              ) : differentSelection ? (
-                <Link className={styles.primary} href={currentCheckoutHref}>Open current test order</Link>
-              ) : shopper ? (
-                <><h3>Payment</h3><p>Continue to Kredal’s hosted checkout to see the available payment methods.</p>
-                  <TestCheckoutForm key={productId ?? "start"} intent="start" productId={productId} /></>
-              ) : <Link className={styles.primary} href={currentCheckoutHref}>Open test checkout</Link>}
-            </>
-          )}
+          <h2 id="test-checkout-heading">Test checkout</h2>
+          {paymentContent}
         </section>
       </div>
     </div>

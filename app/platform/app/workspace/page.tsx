@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import Link from "next/link";
+import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
@@ -98,23 +99,29 @@ export default async function MerchantWorkspace() {
         </div>
       </div>
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
-        <p className={workspace.eyebrow}>Next step</p>
-        <h2 id="workspace-next-step">{nextStep.title}</h2>
-        <p>{nextStep.detail}</p>
-        <div className={workspace.nextActions}>
-          <Link className={workspace.primaryButton} href={nextStep.href}>{nextStep.action}</Link>
-          {nextStep.href !== "/platform/app/workspace/preview" && content?.published?.design && (
-            <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
-          )}
-          {nextStep.href === "/platform/app/workspace/preview" && (
-            <Link className={workspace.secondaryButton} href="#checkout-tests">Open checkout tests</Link>
-          )}
+        <div>
+          <p className={workspace.eyebrow}>Next step</p>
+          <h2 id="workspace-next-step">{nextStep.title}</h2>
+          <p>{nextStep.detail}</p>
+          <div className={workspace.nextActions}>
+            <Link className={workspace.primaryButton} href={nextStep.href}>{nextStep.action}</Link>
+            {nextStep.href !== "/platform/app/workspace/preview" && content?.published?.design && (
+              <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
+            )}
+            {nextStep.href === "/platform/app/workspace/preview" && (
+              <Link className={workspace.secondaryButton} href="#checkout-tests">Open checkout tests</Link>
+            )}
+          </div>
         </div>
+        <aside className={workspace.readiness} aria-label="Setup progress">
+          <h3>Launch preparation</h3>
+          <p>{completedSteps} of {setupCards.length} setup steps complete</p>
+          <progress aria-label="Store setup completion" value={completedSteps} max={setupCards.length} />
+        </aside>
       </section>
       <section className={workspace.section} aria-labelledby="workspace-status">
         <div className={workspace.progress}>
           <h2 id="workspace-status">Store setup</h2>
-          <p>{completedSteps} of {setupCards.length} steps complete</p>
         </div>
         <div className={workspace.cardGrid}>
           {setupCards.map(({ title, detail, href, action, complete }) => (
@@ -139,6 +146,7 @@ export default async function MerchantWorkspace() {
       <StoreOperations orders={recentOrders} />
       <section id="checkout-tests" className={workspace.testTools} aria-labelledby="checkout-tests-heading">
         <h2 id="checkout-tests-heading">Checkout tests</h2>
+        <p className={workspace.banner}><Info size={17} aria-hidden="true" /> Preview payments use sandbox settings. Customers are never charged by these tests.</p>
         <div className={workspace.tests}>
           <div className={styles.workspaceSteps}>
             <article className={styles.workspaceStep}>
