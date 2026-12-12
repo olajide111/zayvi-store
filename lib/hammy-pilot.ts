@@ -15,7 +15,7 @@ export const HAMMY_THEME=ALL_STUDIO_THEMES.find(theme=>theme.id===HAMMY_PILOT.th
 const babyPhoto='https://images.unsplash.com/photo-1768693602418-260d828b878d?auto=format&fit=crop&w=1000&q=80';
 const kidsPhoto='https://images.unsplash.com/photo-1777397660834-67c6d0eabe15?auto=format&fit=crop&w=1000&q=80';
 const note='Demonstration catalogue entry and example GBP price. The editorial image may not show the exact garment. Sizes, materials, stock and selling countries must be supplied before this becomes a real product.';
-export type HammyProduct=StudioProduct&{images:string[];sizes:string[];colours:string[];department:string;kind:string};
+export type HammyProduct=StudioProduct&{colourImages?:Record<string,string>;images:string[];sizes:string[];colours:string[];department:string;kind:string};
 const shirt='https://images.unsplash.com/photo-1722310752951-4d459d28c678?auto=format&fit=crop&w=1200&q=80';
 const sports='https://images.unsplash.com/photo-1774414489812-f863c5bd32f4?auto=format&fit=crop&w=1200&q=80';
 const shoes='https://images.unsplash.com/photo-1637437757614-6491c8e915b5?auto=format&fit=crop&w=1200&q=80';
@@ -44,10 +44,14 @@ const HAMMY_DEMO_PRODUCTS:HammyProduct[]=[
 }));
 // Real print-on-demand styles (Printful variants mapped and test-drafted). Prices are proposed GBP prices incl. margin, excluding VAT.
 // Images are Printful mockups of the sample colour (verified placement; print legibility still needs a physical sample). Checkout is not connected: these are not yet orderable.
+/** Colour-specific mockups, added here as each Printful mockup file is hosted: 'product-id|Colour' -> image path.
+ *  A colour without an entry shows the product's main picture. Never tint a photo to imitate a colour. */
+export const HAMMY_COLOUR_IMAGES:Record<string,string>={};
+export function hammyColourImage(productId:string,colour:string,map:Record<string,string>=HAMMY_COLOUR_IMAGES):string|undefined{return map[`${productId}|${colour}`];}
 const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way.';
 const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
  id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
- image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
+ colourImages:Object.fromEntries(colours.flatMap(c=>{const img=hammyColourImage(`hammy-print-${id}`,c);return img?[[c,img]]:[];})),image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
 });
 export const HAMMY_PRINT_PRODUCTS:HammyProduct[]=[
  print('build-slowly-tee','Build Slowly tee','Men','All',28,['S','M','L','XL'],['White','Ash','Light Blue']),
