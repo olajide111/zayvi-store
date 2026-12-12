@@ -13,7 +13,7 @@ export type HammyColourPhoto={garment:string;art:string;box:[number,number,numbe
 
 const tee=(file:string):HammyColourPhoto=>({garment:`${P}71/${file}.jpg`,art:`${ARTWORK_BASE}build-slowly-navy.png`,box:[30,29,40]});
 const crop=(file:string):HammyColourPhoto=>({garment:`${P}636/${file}.jpg`,art:`${ARTWORK_BASE}quiet-confidence-crop-navy.png`,box:[30,25,40]});
-const cap=(file:string):HammyColourPhoto=>({garment:`${P}206/${file}.jpg`,art:`${ARTWORK_BASE}steady-mark-navy.png`,box:[38,33,24]});
+const cap=(file:string):HammyColourPhoto=>({garment:`${P}206/${file}.jpg`,art:`${ARTWORK_BASE}steady-mark-navy.png`,box:[34,31,32]});
 
 export const HAMMY_COLOUR_PHOTOS:Record<string,HammyColourPhoto>={
  'hammy-print-build-slowly-tee|White':tee('4011_1752236284'),
@@ -31,10 +31,10 @@ export const HAMMY_COLOUR_PHOTOS:Record<string,HammyColourPhoto>={
 /** Second range: the premium designs. Navy ink on light garments, gold on black, white on other dark colours. Boxes place the design's artwork square on the garment photo, checked against Printful's photos. */
 type Tone='navy'|'white'|'gold';
 const photo=(garment:string,art:string,tone:Tone,box:[number,number,number]):HammyColourPhoto=>({garment:`${P}${garment}.jpg`,art:`${A}${art}-${tone}.png`,box});
-const lst=(g:string,tone:Tone)=>photo(g,'steady-always',tone,[23.9,23,52]);
-const swt=(g:string,tone:Tone)=>photo(g,'still-becoming',tone,[31.4,27.3,37.3]);
+const lst=(g:string,tone:Tone)=>photo(g,'steady-always',tone,[23.9,25,52]);
+const swt=(g:string,tone:Tone)=>photo(g,'still-becoming',tone,[27,24.3,46]);
 const hoo=(g:string,tone:Tone)=>photo(g,'quiet-confidence',tone,[31.5,29.1,36.9]);
-const ovt=(g:string,tone:Tone)=>photo(g,'build-slowly',tone,[37.5,20.2,24.1]);
+const ovt=(g:string,tone:Tone)=>photo(g,'build-slowly',tone,[30.5,16.2,38]);
 const bni=(g:string,tone:Tone)=>photo(g,'good-energy',tone,[30.3,35.3,39.5]);
 const ccp=(g:string,tone:Tone)=>photo(g,'monogram',tone,[25,25.4,50]);
 Object.assign(HAMMY_COLOUR_PHOTOS,{
