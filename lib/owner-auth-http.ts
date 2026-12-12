@@ -1,3 +1,4 @@
+import {merchantWorkspaceResume} from './merchant-workspace-resume';
 import {BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN} from './merchant-login-origin';
 import {createOwnerLoginContext,type OwnerLoginContext} from './owner-login-context';
 import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
@@ -44,7 +45,10 @@ export function createOwnerAuthHandlers(config:OwnerHttpConfig,dependencies?:Own
 }
 
 export function createMerchantSignInHandlers(config:OwnerHttpConfig,dependencies?:OwnerAuthHttpDependencies){
-  return createHostedOwnerHandlers(config,dependencies,dependencies&&(()=>dependencies.flow.begin()),'merchant-sign-in');
+  return createHostedOwnerHandlers(config,dependencies,dependencies&&(request=>{
+    const resume=new URL(request.url).searchParams.getAll('resume');
+    return dependencies.flow.begin(resume.length===1?merchantWorkspaceResume(resume[0]):undefined);
+  }),'merchant-sign-in');
 }
 
 export function createMerchantRegistrationHandlers(config:OwnerHttpConfig,dependencies?:RegistrationHttpDependencies){

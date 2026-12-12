@@ -1,3 +1,4 @@
+import { merchantWorkspaceResume } from "./merchant-workspace-resume";
 import {
   createMerchantRegistrationHandlers,
   createMerchantSignInHandlers,
@@ -15,7 +16,7 @@ import {
 const registration = createMerchantRegistrationHandlers({ origin, context, enabled: false });
 const signIn = createMerchantSignInHandlers({
   origin,
-  context: { ...context, key: "merchant-returning-sign-in" },
+  context: { ...context, key: "merchant-returning-sign-in", allowsAdditionalPath: destination => merchantWorkspaceResume(destination) !== undefined },
   enabled: false,
 });
 

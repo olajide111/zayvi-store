@@ -406,4 +406,27 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
   assert(!logout.headers.getSetCookie().some(cookie => cookie.startsWith(OWNER_SESSION_COOKIE + "=")));
   assert.equal((await status(merchantCookie)).status, 401);
 
+  const orders = "/platform/app/workspace/orders?view=test";
+  const collection = "/platform/app/workspace/preview/collections/travel-luggage?market=GB";
+  for (const [resume, expected] of [
+    [orders, orders],
+    [collection, collection],
+    ["//other.example/orders", "/platform/app/workspace"],
+    ["/platform/app/workspace/preview/collections/../orders", "/platform/app/workspace"],
+  ]) {
+    const started = await handlers.signIn.start(startSignIn(
+      MERCHANT_SIGN_IN_START + "?" + new URLSearchParams({ resume }),
+    ));
+    assert.equal(started.status, 303);
+    const hosted = new URL(started.headers.get("location")!);
+    authNonce = hosted.searchParams.get("nonce")!;
+    returningCallback.search = new URLSearchParams({
+      code: "returning-code",
+      state: hosted.searchParams.get("state")!,
+    }).toString();
+    const cookie = started.headers.get("set-cookie")!.split(";")[0];
+    const resumed = await handlers.signIn.callback(new Request(returningCallback, { headers: { cookie } }));
+    assert.equal(resumed.headers.get("location"), origin + expected);
+  }
+
 });
