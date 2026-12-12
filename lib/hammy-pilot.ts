@@ -44,7 +44,7 @@ const HAMMY_DEMO_PRODUCTS:HammyProduct[]=[
 }));
 // Real print-on-demand styles (Printful variants mapped and test-drafted). Prices are proposed GBP prices incl. margin, excluding VAT.
 // Images are Printful mockups of the sample colour (verified placement; print legibility still needs a physical sample). Checkout is not connected: these are not yet orderable.
-const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way. Checkout is not yet connected.';
+const printNote='Printed to order. The picture is a mockup in one colour; other colours are printed the same way.';
 const print=(id:string,name:string,category:string,department:string,price:number,sizes:string[],colours:string[]):HammyProduct=>({
  id:`hammy-print-${id}`,name,category,department,kind:'Printed to order',price,currency:'GBP',description:printNote,
  image:`/hammy-prints/hammy-print-${id}.webp`,images:[`/hammy-prints/hammy-print-${id}.webp`],sizes,colours,
