@@ -16,3 +16,5 @@
   color: inherit;
   text-underline-offset: 4px;
 }
+
+.photoFrame > div { height: 100%; }

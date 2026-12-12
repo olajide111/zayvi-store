@@ -311,6 +311,11 @@ test("the Adire buyer preview uses the shared shop with merchant content and a t
       }} />
   );
   assert.match(html, /data-theme="adire"/);
+  assert.match(html, /data-adire-editorial/);
+  assert.match(html, /THE ATTIRE HOUSE/);
+  assert.match(html, /CLOTH \/ SILHOUETTE \/ OCCASION/);
+  assert.match(html, /For the gathering\.<br\/><em>For the everyday\./);
+  assert.match(html, /Tradition has<br\/><em>room to move\./);
   assert.match(html, /From our own catalogue/);
   assert.match(html, /Ola’s headwrap/);
   assert.match(html, /Add to bag/);

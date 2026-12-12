@@ -9,7 +9,7 @@ import { PreviewBagDialog } from "./PreviewBag";
 
 type PreviewProduct = StudioProduct & { checkoutHref: string };
 
-export default function MerchantThemeShop({ theme, storeName, headline, intro, font, market, products, collection, menu, marketSelector }: {
+export default function MerchantThemeShop({ theme, storeName, headline, intro, font, market, products, collection, menu, marketSelector, content }: {
   theme: StudioTheme;
   storeName: string;
   headline: string;
@@ -20,6 +20,7 @@ export default function MerchantThemeShop({ theme, storeName, headline, intro, f
   collection?: string;
   menu: ReadonlyArray<{ anchor: string; label: string }>;
   marketSelector: ReactNode;
+  content: ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -31,7 +32,7 @@ export default function MerchantThemeShop({ theme, storeName, headline, intro, f
         theme={theme} brand={storeName} headline={headline} motion="off" font={font}
         view={collection ? "collection" : "home"} initialCategory={collection}
         source="merchant" palette="theme" market={market}
-        merchantPreview={{ intro, marketSelector, menu }}
+        merchantPreview={{ intro, marketSelector, menu, content }}
         shopping={{
           products,
           loading: false,

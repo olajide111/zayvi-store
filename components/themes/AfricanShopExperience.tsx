@@ -9,17 +9,17 @@ import {themeProductPrice} from '@/lib/theme-catalogue';
 import ProductPhotoPlaceholder from './ProductPhotoPlaceholder';
 import type {PublishedStory} from './PremiumExperience';
 function Picture({p,className}:{p:StudioProduct;className?:string}){const [failed,setFailed]=useState(false);return !p.image?<ProductPhotoPlaceholder name={p.name}/>:failed?<div className={s.noImage}>Image unavailable<br/>{p.name}</div>:<img src={p.image} alt={p.name} className={className} onError={()=>setFailed(true)} loading="lazy"/>;}
-export default function AfricanShopExperience({id,products,headline,demo,story,merchantIntro,buyerPreview=false,addLabel='Add to preview bag',onOpen,onAdd,onBrowse}:{story?:PublishedStory;merchantIntro?:string;buyerPreview?:boolean;addLabel?:string;id:'adire'|'accra';products:StudioProduct[];headline:string;demo:boolean;onOpen:(p:StudioProduct)=>void;onAdd:(p:StudioProduct)=>void;onBrowse:(category?:string)=>void}){
+export default function AfricanShopExperience({id,products,headline,demo,story,merchantIntro,merchantName,buyerPreview=false,addLabel='Add to preview bag',onOpen,onAdd,onBrowse}:{story?:PublishedStory;merchantIntro?:string;merchantName?:string;buyerPreview?:boolean;addLabel?:string;id:'adire'|'accra';products:StudioProduct[];headline:string;demo:boolean;onOpen:(p:StudioProduct)=>void;onAdd:(p:StudioProduct)=>void;onBrowse:(category?:string)=>void}){
  const categories=[...new Set(products.map(p=>p.category))],hero=products[0];
  const price=themeProductPrice;
- if(id==='adire')return <div className={s.attire} data-buyer-preview={buyerPreview ? "" : undefined}>
+ if(id==='adire')return <div className={s.attire} data-adire-editorial>
   <AdireHero
     headline={headline || 'Cloth with presence. Style with roots.'}
-    label={buyerPreview ? undefined : "ADIRE / THE ATTIRE HOUSE"}
+    label={`${merchantName ?? "Adire"} / THE ATTIRE HOUSE`}
     intro={buyerPreview ? merchantIntro : "A wardrobe with a sense of occasion. Explore expressive silhouettes, layered cloth and the art of dressing with presence."}
     actions={<>
       <button onClick={() => onBrowse()}>{buyerPreview ? "Shop the collection" : "Enter the attire house"} <ArrowUpRight size={21}/></button>
-      <div className={s.attireIndex}>{categories.slice(0,4).map((c,i)=><button key={c} onClick={()=>onBrowse(c)}>{!buyerPreview && <small>0{i+1}</small>}{c}<ArrowRight size={15}/></button>)}</div>
+      <div className={s.attireIndex}>{categories.slice(0,4).map((c,i)=><button key={c} onClick={()=>onBrowse(c)}><small>{String(i+1).padStart(2, "0")}</small>{c}<ArrowRight size={15}/></button>)}</div>
     </>}
     compact={buyerPreview && !hero}
     portrait={(hero || !buyerPreview) && <>
@@ -28,14 +28,15 @@ export default function AfricanShopExperience({id,products,headline,demo,story,m
       {(hero || demo) && <div><span>{demo ? 'ILLUSTRATED ATTIRE CONCEPT' : 'FROM YOUR COLLECTION'}</span><strong>{hero?.name || 'Your next collection'}</strong></div>}
     </>}
   />
-  {!buyerPreview && <div className={s.attireBand}><span>CLOTH / SILHOUETTE / OCCASION</span><span>YOUR STYLE, WITH ROOTS.</span></div>}
-  {!buyerPreview && <section className={s.occasion}><div><span className={s.label}>DRESS FOR YOUR MOMENT</span><h2>For the gathering.<br/><em>For the everyday.</em></h2></div><p>Different shapes, one strong point of view. Give every piece its place in the story.</p><button onClick={()=>onBrowse()}>Explore all attire <ArrowUpRight size={18}/></button></section>}
-  {buyerPreview && <div className={s.buyerCollectionHeading}>
-    <h2>The collection</h2>
-    {products.length === 0 && <p>No products are listed for this market yet.</p>}
-  </div>}
-  <section className={s.attireGrid}>{products.map((p,i)=><article key={p.id}><button className={s.attireArt} onClick={()=>onOpen(p)}><Picture p={p}/><span>{!buyerPreview && `${String(i+1).padStart(2, "0")} / `}{p.category}</span></button><div><button onClick={()=>onOpen(p)}>{p.name}</button><strong>{price(p)}</strong></div><button className={s.addPiece} onClick={()=>onAdd(p)}>{addLabel} <Plus size={16}/></button></article>)}</section>
-  {!buyerPreview && <section className={s.attireStatement}><span className={s.label}>A MODERN INTERPRETATION</span><h2>Tradition has<br/><em>room to move.</em></h2>{demo?<p>Original sample garment concepts inspired by African attire. Real stores should credit the people, materials and processes behind each piece.</p>:story?<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{story.body.slice(0,320)}</p>:null}<button onClick={()=>onBrowse()}>Find your silhouette <ArrowRight size={19}/></button></section>}
+  <div className={s.attireBand}><span>CLOTH / SILHOUETTE / OCCASION</span><span>YOUR STYLE, WITH ROOTS.</span></div>
+  <section className={s.occasion}>
+    <div><span className={s.label}>DRESS FOR YOUR MOMENT</span><h2>For the gathering.<br/><em>For the everyday.</em></h2></div>
+    {buyerPreview && !products.length ? <p>No products are listed for this market yet.</p>
+      : <p>Different shapes, one strong point of view. Give every piece its place in the story.</p>}
+    {products.length > 0 && <button onClick={() => onBrowse()}>Explore the collection <ArrowUpRight size={18}/></button>}
+  </section>
+  <section className={s.attireGrid}>{products.map((p,i)=><article key={p.id}><button className={s.attireArt} onClick={()=>onOpen(p)}><Picture p={p}/><span>{String(i+1).padStart(2, "0")} / {p.category}</span></button><div><button onClick={()=>onOpen(p)}>{p.name}</button><strong>{price(p)}</strong></div><button className={s.addPiece} onClick={()=>onAdd(p)}>{addLabel} <Plus size={16}/></button></article>)}</section>
+  <section className={s.attireStatement}><span className={s.label}>A MODERN INTERPRETATION</span><h2>Tradition has<br/><em>room to move.</em></h2>{demo?<p>Original sample garment concepts inspired by African attire. Real stores should credit the people, materials and processes behind each piece.</p>:story?<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{story.body.slice(0,320)}</p>:null}<button onClick={()=>onBrowse()}>Find your silhouette <ArrowRight size={19}/></button></section>
  </div>;
  return <div className={s.city}>
   <section className={s.cityHero}><div className={s.cityPoster}><span>ACCRA / THE CITY EDIT</span><h1>{headline||'A city full of good finds.'}</h1>{buyerPreview ? merchantIntro && <p>{merchantIntro}</p> : <p>Your daily carry. Your listening room. Your next little discovery.</p>}<button onClick={()=>onBrowse()}>Shop the city edit <ArrowRight size={20}/></button><span className={s.cityStamp}>GOOD<br/>FINDS<br/>{"HERE "}<ThemeIcon name="external"/></span></div><div className={s.cityStack}>{products.slice(0,2).map((p,i)=><button key={p.id} onClick={()=>onOpen(p)}><Picture p={p}/><span>EDIT / 0{i+1}</span><strong>{p.name}<ArrowUpRight size={20}/></strong></button>)}</div></section>
