@@ -13,10 +13,11 @@ export default function HammyPreviewSetup() {
     setFailed(false);
     try {
       const response = await fetch("/api/admin/hammy/provision", { method: "POST" });
-      const result = await response.json();
+      const payload = await response.json();
+      const result = payload?.hammy;
       if (!response.ok || result?.slug !== "hammy" || typeof result.products !== "number") {
         setFailed(true);
-        setMessage(typeof result?.error === "string" ? result.error : "Hammy setup could not be verified.");
+        setMessage(typeof payload?.error === "string" ? payload.error : "Hammy setup could not be verified.");
         return;
       }
       setMessage(`Hammy’s UK Preview catalogue is ready. ${result.products} products configured.`);
