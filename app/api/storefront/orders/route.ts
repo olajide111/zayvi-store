@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { callZayviAwsApi } from "@/lib/aws-api";
+import { hasAdminSession } from "@/lib/admin-auth";
+import { orderStoreForRequest } from "@/lib/store-payment-scope";
 import { storefrontApiMarket } from "@/lib/storefront-market-server";
 import { isDeliveryQuote } from "@/lib/delivery";
 import {
@@ -42,6 +44,7 @@ export async function POST(request: NextRequest) {
     deliveryAddress?: unknown;
     shippingMinor?: unknown;
     expectedSubtotalMinor?: unknown;
+    store?: unknown;
   };
 
   const customerName =
@@ -109,6 +112,9 @@ export async function POST(request: NextRequest) {
     };
   });
 
+  const store = orderStoreForRequest({ host: request.headers.get("host"), requested: payload.store, isStaff: hasAdminSession(request) });
+  if (!store.ok) return NextResponse.json({ error: store.error }, { status: store.status });
+
   const selection = await storefrontApiMarket(requestedMarket);
   if (selection.error) return selection.error;
   const { market: marketCode } = selection;
@@ -136,6 +142,7 @@ export async function POST(request: NextRequest) {
       deliveryAddress: payload.deliveryAddress,
       shippingMinor: payload.shippingMinor,
       expectedSubtotalMinor: payload.expectedSubtotalMinor,
+      storeSlug: store.storeSlug,
     },
   });
 

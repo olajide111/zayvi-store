@@ -2,6 +2,8 @@ const { cjImportCosts, recordCjCostRefresh } = require("./cj-discovery-costs");
 const { recordCjTracking } = require("./cj-allocation-tracking");
 const { providerKeyFrom, insertSupplierOnce } = require("./supplier-registry");
 const printfulAllocation = require("./printful-allocation");
+const { normalizeOrderStoreSlug, productBelongsToStore, MAIN_CATALOGUE_ONLY_SQL } = require("./store-scope");
+const { provisionHammyStore } = require("./hammy-store");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -297,6 +299,7 @@ async function listProducts(marketCode = "GB") {
            AND tpm.market_code = $2
           WHERE tcp.tenant_id = $1
             AND tcp.status <> 'archived'
+            ${MAIN_CATALOGUE_ONLY_SQL}
           ORDER BY tcp.updated_at DESC, cp.name ASC
         `,
         [tenantId, normalizedMarket]
@@ -1003,6 +1006,7 @@ async function createOrder(input) {
   const idempotencyKey = String(input?.idempotencyKey || "").trim();
   const marketCode = String(input?.marketCode || "GB").trim().toUpperCase();
   const items = Array.isArray(input?.items) ? input.items : [];
+  const storeSlug = normalizeOrderStoreSlug(input?.storeSlug);
 
   const expectedSubtotalMinor = input?.expectedSubtotalMinor;
   if (expectedSubtotalMinor !== undefined &&
@@ -1075,6 +1079,7 @@ async function createOrder(input) {
         phone,
         marketCode,
         items: normalizedItems,
+        ...(storeSlug !== "main" ? { storeSlug } : {}),
         ...(deliveryAddress ? { deliveryAddress } : {})
       })
     )
@@ -1089,13 +1094,13 @@ async function createOrder(input) {
       const storeResult = await tx.query(
         marketsReady
           ? `SELECT id, default_market_code, storefront_market_codes, storefront_market_switcher
-             FROM stores WHERE tenant_id = $1 AND slug = 'main' AND status = 'active' FOR SHARE`
-          : "SELECT id FROM stores WHERE tenant_id = $1 AND slug = 'main' AND status = 'active'",
-        [tenantId]
+             FROM stores WHERE tenant_id = $1 AND slug = $2 AND status = 'active' FOR SHARE`
+          : "SELECT id FROM stores WHERE tenant_id = $1 AND slug = $2 AND status = 'active'",
+        [tenantId, storeSlug]
       );
 
       if (storeResult.rowCount === 0) {
-        throw new Error("Active main store not found.");
+        throw new Error(`Active ${storeSlug} store not found.`);
       }
 
       const storeId = storeResult.rows[0].id;
@@ -1198,6 +1203,7 @@ async function createOrder(input) {
             cp.name,
             tcp.id AS tenant_product_id,
             tcp.merchant_sku,
+            tcp.store_id,
             tcp.status AS tenant_status,
             cp.lifecycle_status,
             cp.attributes,
@@ -1217,8 +1223,12 @@ async function createOrder(input) {
         [tenantId, productIds, marketCode]
       );
 
+      // A product that belongs to another store looks exactly like a missing one.
+      const orderStore = { id: storeId, slug: storeSlug };
       const productMap = new Map(
-        productResult.rows.map((row) => [row.product_id, row])
+        productResult.rows
+          .filter((row) => productBelongsToStore(row, orderStore))
+          .map((row) => [row.product_id, row])
       );
 
       const pricedLines = normalizedItems.map((item) => {
@@ -1469,6 +1479,7 @@ async function getOrder(orderId) {
             o.tax_total,
             o.total,
             o.source,
+            (SELECT st.slug FROM stores st WHERE st.tenant_id = o.tenant_id AND st.id = o.store_id) AS store_slug,
             o.created_at,
             o.updated_at
           FROM commerce_orders o
@@ -1593,6 +1604,7 @@ async function getOrder(orderId) {
         taxTotal: Number(row.tax_total),
         total: Number(row.total),
         source: row.source,
+        storeSlug: row.store_slug ?? null,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         fulfilmentSafety: {
@@ -12414,6 +12426,23 @@ exports.handler = async (event, context) => {
             ? error.message
             : "fulfilment_execution_update_failed"
       });
+    }
+  }
+
+  if (method === "POST" && routePath.endsWith("/stores/hammy/provision")) {
+    let client;
+    try {
+      const seed = parseBody(event);
+      client = await getPool().connect();
+      const result = await withTenant(client, (tx, tenantId) => provisionHammyStore(tx, tenantId, seed));
+      return response(200, { source: "postgresql", hammy: result });
+    } catch (error) {
+      console.error("Hammy store provisioning failed:", { name: error?.name, message: error?.message, code: error?.code });
+      return response(error?.statusCode || 500, {
+        error: error?.statusCode && error.statusCode < 500 ? error.message : "hammy_store_provision_failed"
+      });
+    } finally {
+      client?.release();
     }
   }
 

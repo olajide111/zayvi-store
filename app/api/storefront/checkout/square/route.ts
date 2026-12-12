@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { createSquareSandboxLink, issueSquareCheckout, squareCheckoutCookie, squareCheckoutMaxAge } from "@/lib/merchant-square-preview";
 import { resolveCheckoutConnection } from "@/lib/checkout-connection";
-import { storeIdForHost } from "@/lib/store-payment-scope";
+import { paymentStoreIdForOrder } from "@/lib/store-payment-scope";
 import { previewBuyerDraftCookie, previewBuyerDraftKey, readPreviewBuyerDraft } from "@/lib/preview-buyer-draft";
 
 export async function POST(request: NextRequest) {
@@ -14,16 +14,12 @@ export async function POST(request: NextRequest) {
   if (!id || typeof body?.orderNumber !== "string" || !/^[A-Za-z0-9_.:-]{1,64}$/.test(body.orderNumber)) {
     return NextResponse.json({ error: "Open Square from your saved UK bag." }, { status: 404, headers });
   }
-  const connection = await resolveCheckoutConnection("GB", { storeId: storeIdForHost(request.headers.get("host")) });
-  if (!connection.available) {
-    return NextResponse.json({ error: connection.message, code: "payment_unavailable" }, { status: 409, headers });
-  }
   let stage = "read-draft";
   try {
     const result = await callZayviAwsApi("/orders/" + encodeURIComponent(id));
     const order = result.ok ? result.data as { order?: {
       id: string; orderNumber: string; total: number | string; currency: string; marketCode: string;
-      source: string; orderStatus: string; paymentStatus: string; deliveryAddress?: { countryCode?: string };
+      source: string; storeSlug?: string | null; orderStatus: string; paymentStatus: string; deliveryAddress?: { countryCode?: string };
     } } : null;
     const draft = order?.order;
     const amount = Number(draft?.total) * 100;
@@ -33,6 +29,12 @@ export async function POST(request: NextRequest) {
         draft.orderStatus !== "draft" || draft.paymentStatus !== "unpaid" ||
         !Number.isSafeInteger(total) || total <= 0 || Math.abs(amount - total) > 0.000001) {
       return NextResponse.json({ error: "This checkout requires an unpaid UK Preview order." }, { status: 409, headers });
+    }
+
+    // The order's own store decides which payment connection may be used, never the host it is being paid from.
+    const connection = await resolveCheckoutConnection("GB", { storeId: paymentStoreIdForOrder(draft.storeSlug) });
+    if (!connection.available) {
+      return NextResponse.json({ error: connection.message, code: "payment_unavailable" }, { status: 409, headers });
     }
 
     stage = "create-payment-link";
