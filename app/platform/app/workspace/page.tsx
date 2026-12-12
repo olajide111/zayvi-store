@@ -3,11 +3,10 @@ import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DEFAULT_STORE_THEME } from "@/lib/default-store-pilot";
+import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantAccountAction from "../onboarding/MerchantAccountAction";
-import FirstProductDraft from "./FirstProductDraft";
 import FirstProductForm from "./FirstProductForm";
 import StoreOperations from "./StoreOperations";
 import styles from "../../platform.module.css";
@@ -39,6 +38,7 @@ export default async function MerchantWorkspace() {
   const paymentConnected = activeConnection ? kredalSellerBinding(
     await getKredalStoreConnection(activeConnection.id).catch(() => null), activeConnection.id, store,
   ) === "active" : false;
+  const theme = resolveMerchantStorefrontDesign(content?.published?.design)?.theme.name;
   const steps = [
     { title: "Catalogue", detail: product ? product.name : product === undefined ? "Status unavailable" : "Add a product to start selling", href: product ? "/platform/app/workspace/catalogue" : "#first-product", action: product ? "Manage catalogue" : "Add first product", complete: Boolean(product) },
     ...([
@@ -53,7 +53,7 @@ export default async function MerchantWorkspace() {
     })),
     {
       title: "Storefront design",
-      detail: content?.published?.design ? "Published to private Preview" : content === null
+      detail: theme ? `${theme} · Published to private preview` : content === null
         ? "Design status unavailable" : "Choose a theme and publish a buyer preview",
       href: "/platform/app/workspace/content#storefront-design",
       action: "Design storefront",
@@ -68,6 +68,7 @@ export default async function MerchantWorkspace() {
     }] : []),
   ];
 
+  const setupCards = [steps[0], steps[3], ...steps.slice(1, 3), ...steps.slice(4)];
   const marketDelivery = product?.market === "NG" ? nigeriaDelivery : ukDelivery;
   const nextStep = product === undefined
     ? { title: "Check your catalogue", detail: "Product status is temporarily unavailable.", href: "/platform/app/workspace/catalogue", action: "Open catalogue" }
@@ -85,35 +86,38 @@ export default async function MerchantWorkspace() {
     <div className={`${styles.innerPage} ${workspace.overview}`}>
       <div className={workspace.heading}>
         <div>
-          <p>Store overview</p>
+          <p className={workspace.eyebrow}>Merchant workspace</p>
           <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
         </div>
         <div className={workspace.accountActions}>
-          <Link className={styles.textLink} href="/platform/app/workspace/content#storefront-design">Design storefront</Link>
-          <Link className={styles.textLink} href="/platform/app/workspace/preview">Buyer preview</Link>
+          <Link className={workspace.secondaryButton} href="/platform/app/workspace/setup-guide">Setup guide</Link>
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
         </div>
       </div>
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
+        <p className={workspace.eyebrow}>Next step</p>
         <h2 id="workspace-next-step">{nextStep.title}</h2>
         <p>{nextStep.detail}</p>
         <div className={workspace.nextActions}>
-          <Link className={styles.primary} href={nextStep.href}>{nextStep.action}</Link>
-          <Link className={styles.textLink} href="/platform/app/workspace/setup-guide">Setup guide</Link>
+          <Link className={workspace.primaryButton} href={nextStep.href}>{nextStep.action}</Link>
+
         </div>
       </section>
-      <section className={styles.workspaceStatus} aria-labelledby="workspace-status">
-        <h2 id="workspace-status">Selling setup</h2>
-        <div className={styles.workspaceSteps}>
-          {steps.map(({ title, detail, href, action, complete }) => (
-            <article className={styles.workspaceStep} key={title}>
-              <div><h3>{title}</h3>{complete && <span className={styles.workspaceComplete}>Set up</span>}</div>
+      <section className={workspace.section} aria-labelledby="workspace-status">
+        <h2 id="workspace-status">Store setup</h2>
+        <div className={workspace.cardGrid}>
+          {setupCards.map(({ title, detail, href, action, complete }) => (
+            <article className={workspace.card} key={title}>
+              <div className={workspace.cardHeading}><h3>{title}</h3>{complete && <span className={styles.workspaceComplete}>Ready</span>}</div>
               <p>{detail}</p>
-              {href && <Link href={href} className={styles.textLink}>{action}</Link>}
+              <Link href={href} className={workspace.secondaryButton}>{action}</Link>
             </article>
           ))}
         </div>
       </section>
+      {(nextStep.href !== "/platform/app/workspace/preview") && (
+        <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
+      )}
       <StoreOperations orders={recentOrders} />
       <details className={workspace.testTools}>
         <summary>Test checkout</summary>
@@ -137,34 +141,16 @@ export default async function MerchantWorkspace() {
           </div>
         </div>
       </details>
-      <div className={styles.onboardingGrid}>
+      {!product && (
         <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          {product ? (
+          {product === undefined ? (
             <>
-              <h2 id="first-product-heading">Your first product</h2>
-              <FirstProductDraft product={product} storeName={store.name} />
+              <h2 id="first-product-heading">First product</h2>
+              <p role="status">The catalogue is temporarily unavailable.</p>
             </>
-          ) : product === undefined ? (
-            <>
-              <h2 id="first-product-heading">Add your first product</h2>
-              <p role="status">The catalogue is unavailable in this Preview. Try again later.</p>
-            </>
-          ) : (
-            <FirstProductForm storeName={store.name} />
-          )}
+          ) : <FirstProductForm storeName={store.name} />}
         </section>
-        <div className={styles.onboardingAside}>
-          <section className={styles.onboardingChecklist} aria-labelledby="starter-heading">
-            <h2 id="starter-heading">Store setup</h2>
-            <dl className={styles.onboardingSummary}>
-              <div><dt>Store status</dt><dd>{store.status === "draft" ? "Draft" : "Active"}</dd></div>
-              <div><dt>Starter theme</dt><dd>{DEFAULT_STORE_THEME.name}</dd></div>
-            </dl>
-            <Link href="/platform/app/workspace/themes" className={styles.textLink}>Browse theme demos</Link>
-
-          </section>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
