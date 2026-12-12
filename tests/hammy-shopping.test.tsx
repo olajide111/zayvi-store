@@ -120,6 +120,6 @@ test('filtered pages render their initial selection and product return links ret
 test('real print products are priced, sized and previewed, and demo products stay marked as demo',()=>{
  const real=HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-print-'));
  assert.equal(real.length,5);
- assert(real.every(item=>item.price>0&&item.sizes.length>0&&item.colours.length>0&&item.image.startsWith('/hammy-prints/')&&/not yet connected/.test(item.description)));
+ assert(real.every(item=>item.price>0&&item.sizes.length>0&&item.colours.length>0&&item.image.startsWith('/hammy-prints/')&&!/not yet connected|sample/i.test(item.description)));
  assert(HAMMY_SAMPLE_PRODUCTS.filter(item=>item.id.startsWith('hammy-demo-')).every(item=>/Demonstration/.test(item.description)));
 });

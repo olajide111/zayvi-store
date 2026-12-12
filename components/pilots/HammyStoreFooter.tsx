@@ -16,6 +16,6 @@ export default function HammyStoreFooter(){
    <nav aria-label="Footer information"><h2>Information</h2><Link href={hammyCareHref('privacy')}>Privacy</Link><Link href={hammyCareHref('terms')}>Terms of use</Link><Link href={hammyHref('bag')}>Your basket</Link></nav>
   </div>
   <div className={s.storeFooterBottom}><p>© {new Date().getFullYear()} Hammy Store</p><p>Powered by Zayvi</p></div>
-  <details className={s.storeFooterPreview}><summary>About this preview</summary><p>Sample products, options and prices. Photos are illustrative. Checkout is unavailable.</p></details>
+  <details className={s.storeFooterPreview}><summary>{HAMMY_CATALOGUE_MODE==='launch'?'About our products':'About this preview'}</summary><p>{HAMMY_CATALOGUE_MODE==='launch'?'Every piece is printed to order. Pictures are mockups of the design. Online ordering opens soon.':'Sample products, options and prices. Photos are illustrative. Checkout is unavailable.'}</p></details>
  </div></footer>;
 }
