@@ -5,10 +5,11 @@ import {hammyPolicyGaps,hammyPolicyValue} from '../lib/hammy-store-policy';
 
 const full={operatorName:'Op Ltd',contactEmail:'help@example.test',contactReplyTime:'2 working days',ukDeliveryEstimate:'4 to 7 working days',ukDeliveryCharge:'£3.99',returnAddress:'1 Test Road'};
 test('unset owner facts are listed as launch gaps and shown as to be confirmed',()=>{
-  assert.equal(hammyPolicyGaps().length,6);
+  assert.deepEqual(hammyPolicyGaps(),['Store operator name','Returns address']);
   assert.equal(hammyPolicyGaps(full).length,0);
   assert.match(hammyPolicyValue({...full,contactEmail:null},'contactEmail'),/to be confirmed/);
-  assert.match(HAMMY_CUSTOMER_CARE.delivery.sections.map(x=>x.text).join(' '),/to be confirmed/);
+  assert.match(HAMMY_CUSTOMER_CARE.returns.sections.map(x=>x.text).join(' '),/to be confirmed/);
+  assert.match(HAMMY_CUSTOMER_CARE.delivery.sections.map(x=>x.text).join(' '),/3 to 7 working days[\s\S]*£3\.99, free on orders over £80/);
 });
 test('care copy states real policy: UK only, 14-day cancellation, faulty items',()=>{
   const all=JSON.stringify(HAMMY_CUSTOMER_CARE);
