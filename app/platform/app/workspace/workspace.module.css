@@ -177,9 +177,25 @@
   border-block: 1px solid var(--line);
 }
 
+.testHeading, .testActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.testHeading { justify-content: space-between; margin-bottom: 12px; }
+
 .tests {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 12px;
   margin-top: 14px;
 }
+
+.testActions { margin-top: auto; }
+
+#checkout-tests { scroll-margin-top: 20px; }
 
 @media (max-width: 600px) {
   .heading {
