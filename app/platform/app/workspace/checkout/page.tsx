@@ -29,7 +29,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         ? readSquareQuote(session, session.token, productId ?? undefined)
         : Promise.resolve(null)).catch(() => null);
     const result = squareReturned === "1"
-      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId).catch(() => "unavailable")
+      ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
+        // Square's hosted Sandbox panel can return without an order ID.
+        allowMissingOrderId: true,
+      }).catch(() => "unavailable")
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
