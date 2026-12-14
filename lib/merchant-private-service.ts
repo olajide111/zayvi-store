@@ -12,7 +12,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -41,6 +41,7 @@ export function createMerchantPrivateService(
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
   };
   const updateShipment = createPrivateMerchantShipment(config, proofKey, storeAccess);
+  const recordSquareOrder = createPrivateMerchantSquareOrder(config, proofKey, storeAccess);
   const readOrders = createPrivateMerchantOrders(config, proofKey, storeAccess);
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
   const confirmCheckout = createPrivateMerchantCheckoutConfirmation(proofKey, lookup, database);
@@ -66,6 +67,8 @@ export function createMerchantPrivateService(
           return register(event);
         case "merchant.orders.shipment":
           return updateShipment(event);
+        case "merchant.orders.square.record":
+          return recordSquareOrder(event);
         case "merchant.orders.list":
           return readOrders(event);
         case "merchant.store.summary":

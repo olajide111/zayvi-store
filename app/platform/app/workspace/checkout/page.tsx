@@ -32,6 +32,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
         // Square's hosted Sandbox panel can return without an order ID.
         allowMissingOrderId: true,
+        recordPayment: productId ? (payment, savedQuote) => {
+          if (!savedQuote || savedQuote.productId !== productId || savedQuote.total !== payment.amountMinor) return Promise.resolve(false);
+          return session.runtime.recordSquareOrder(session.token!, {
+            ...payment, storeId: savedQuote.storeId, productId, productName: savedQuote.product,
+            priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
+          });
+        } : undefined,
       }).catch(() => "unavailable")
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
@@ -43,7 +50,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           {sample && <p>This sample order uses test products and delivery.</p>}
           {squareReturned === "1" ? (
             <div role="status">
-              <p>{result === "paid" ? "Square test payment verified." :
+              <p>{result === "paid" ? (productId ? "Square test payment verified and recorded in Test orders." : "Square test payment verified.") :
+                result === "paid_unrecorded" ? "Square confirmed the test payment. Refresh this page to retry recording it in Test orders." :
                 result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
                 "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
               <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Return to store preview</Link>

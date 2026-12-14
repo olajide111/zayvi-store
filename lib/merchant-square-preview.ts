@@ -97,9 +97,10 @@ function signCheckout(body: string, sessionToken: string) {
     .digest();
 }
 
-export function issueSquareCheckout(orderId: string, total: number, sessionToken: string) {
+export function issueSquareCheckout(orderId: string, total: number, sessionToken: string, productQuote?: SquareQuote) {
   const expiry = Math.floor(Date.now() / 1000) + squareCheckoutMaxAge;
-  const body = `${orderId}.${total}.${expiry}`;
+  const snapshot = productQuote?.productId ? Buffer.from(JSON.stringify(productQuote)).toString("base64url") : undefined;
+  const body = [orderId, total, expiry, ...(snapshot ? [snapshot] : [])].join(".");
   return body + "." + signCheckout(body, sessionToken).toString("hex");
 }
 
@@ -109,19 +110,21 @@ export async function verifySquareCheckout(
   returnedOrderId: unknown,
   { allowMissingOrderId = false, recordPayment }: {
     allowMissingOrderId?: boolean;
-    recordPayment?: (payment: { squareOrderId: string; paymentId: string; amountMinor: number }) => Promise<boolean>;
+    recordPayment?: (payment: { squareOrderId: string; paymentId: string; amountMinor: number }, quote?: SquareQuote) => Promise<boolean>;
   } = {},
 ) {
   if (!squareSandboxConfigured()) return "unconfigured";
-  if (!cookie || cookie.length > 300) return "missing_checkout";
-  const [orderId, amount, expiry, signature, extra] = cookie.split(".");
+  if (!cookie || cookie.length > 2500) return "missing_checkout";
+  const segments = cookie.split(".");
+  const signature = segments.pop();
+  const [orderId, amount, expiry, snapshot, extra] = segments;
   const missingOrderId = allowMissingOrderId && returnedOrderId === undefined;
   if (extra !== undefined || !validSquareId(orderId) || (!missingOrderId && orderId !== returnedOrderId) ||
       !/^[1-9]\d{0,11}$/.test(amount ?? "") ||
       !/^\d{1,12}$/.test(expiry ?? "") ||
-      !/^[a-f0-9]{64}$/.test(signature ?? "")) return "unavailable";
+      typeof signature !== "string" || !/^[a-f0-9]{64}$/.test(signature)) return "unavailable";
   if (Number(expiry) <= Math.floor(Date.now() / 1000)) return "expired_checkout";
-  const expected = signCheckout(`${orderId}.${amount}.${expiry}`, sessionToken);
+  const expected = signCheckout(segments.join("."), sessionToken);
   if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) return "checkout_mismatch";
 
   const location = process.env.SQUARE_SANDBOX_LOCATION_ID;
@@ -138,7 +141,8 @@ export async function verifySquareCheckout(
   if (payment.status === "COMPLETED") {
     if (payment.refunded_money?.amount) return "refunded";
     if (recordPayment) {
-      const recorded = await recordPayment({ squareOrderId: orderId, paymentId, amountMinor: Number(amount) }).catch(() => false);
+      const quote: SquareQuote | undefined = snapshot ? JSON.parse(Buffer.from(snapshot, "base64url").toString()) : undefined;
+      const recorded = await recordPayment({ squareOrderId: orderId, paymentId, amountMinor: Number(amount) }, quote).catch(() => false);
       if (!recorded) return "paid_unrecorded";
     }
     return "paid";
