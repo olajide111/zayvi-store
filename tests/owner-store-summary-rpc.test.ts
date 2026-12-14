@@ -521,18 +521,18 @@ test('signed private store read checks current PostgreSQL access in the data tra
    `);
    await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
    await admin(`UPDATE commerce_orders SET payment_status='paid' WHERE id='${own.orderId}'`);
-   assert.equal((await orders(token))[0].shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
    await assert.rejects(updateShipment(token,{...own,...deliveryDetails}),OwnerOperationUnavailable);
    assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
    assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
-   const afterDispatch=(await orders(token))[0];
+   const afterDispatch=(await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!;
    assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.trackingNumber,'HANDOVER-42');
    assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'deliver');
    assert.equal(await updateShipment(token,{...own,...deliveryDetails}),true);
-   assert.equal((await orders(token))[0].fulfilmentStatus,'processing');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.fulfilmentStatus,'processing');
    assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
    assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
-   assert.equal((await orders(token))[0].fulfilmentStatus,'fulfilled');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.fulfilmentStatus,'fulfilled');
    await db.exec('RESET ROLE');
    try {
     const movement=await db.query(`SELECT m.quantity_delta, m.reserved_delta, m.actor, l.on_hand, l.reserved
