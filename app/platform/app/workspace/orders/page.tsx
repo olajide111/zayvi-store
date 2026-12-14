@@ -44,11 +44,11 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
         </div>
         <Link className={workspace.secondaryButton} href="/platform/app/workspace#checkout-tests">Run a checkout test</Link>
       </header>
-      <nav className={ordersStyles.filters} aria-label="Order views">
+      <nav className={`${workspace.tabs} ${ordersStyles.filters}`} aria-label="Order views">
         <Link href={ordersPath} aria-current={showTests ? undefined : "page"}>Customer orders{customerOrders && ` (${customerOrders.length})`}</Link>
         <Link href={ordersPath + "?view=test"} aria-current={showTests ? "page" : undefined}>Test orders{testOrders && ` (${testOrders.length})`}</Link>
       </nav>
-      {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>This list shows Preview orders recorded for your store. See <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for Kredal test results.</span></p>}
+      {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>This list shows Preview orders recorded for your store. See <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for Kredal test results.</span></p>}
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>

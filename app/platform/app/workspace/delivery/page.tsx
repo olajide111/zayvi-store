@@ -6,6 +6,7 @@ import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import DeliveryForm from "./DeliveryForm";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
 
 export const metadata: Metadata = { title: "Delivery settings | Zayvi", robots: { index: false } };
 
@@ -23,10 +24,9 @@ export default async function MerchantDeliveryPage({ searchParams }: { searchPar
     <div className={styles.innerPage}>
       <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
       <h1>Set up delivery<span>.</span></h1>
-      <nav className={styles.actions} aria-label="Delivery market">
+      <nav className={workspace.tabs} aria-label="Delivery market">
         {Object.values(INITIAL_MARKETS).map((country) => (
           <Link key={country.countryCode} href={`/platform/app/workspace/delivery?market=${country.countryCode}`}
-            className={country.countryCode === market ? styles.primary : styles.textLink}
             aria-current={country.countryCode === market ? "page" : undefined}>
             {country.name} · {country.currency}
           </Link>

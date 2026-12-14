@@ -8,6 +8,7 @@ import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
 import DescriptionForm from "./DescriptionForm";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
 
 const cataloguePath = "/platform/app/workspace/catalogue";
 const catalogueMarkets = [null, "GB", "NG"] as const;
@@ -47,12 +48,12 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
-              <nav className={styles.actions} aria-label="Filter drafts by market">
+              <nav className={workspace.tabs} aria-label="Filter drafts by market">
                 {catalogueMarkets.map(filter => {
                   const selected = filter === (preferredMarket ?? null);
                   return (
                     <Link key={filter ?? "all"} href={filter ? `${cataloguePath}?market=${filter}` : cataloguePath}
-                      className={selected ? styles.primary : styles.textLink} aria-current={selected ? "page" : undefined}>
+                      aria-current={selected ? "page" : undefined}>
                       {filter ? INITIAL_MARKETS[filter].name : "All markets"}
                     </Link>
                   );
