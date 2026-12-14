@@ -90,8 +90,8 @@ export default async function MerchantWorkspace() {
     <div className={`${styles.innerPage} ${workspace.overview}`}>
       <div className={workspace.heading}>
         <div>
-          <p className={workspace.eyebrow}>Merchant workspace</p>
-          <h1 className={styles.onboardingStoreName}>{store.name}<span>.</span></h1>
+          <p className={workspace.eyebrow}>{store.name}</p>
+          <h1>Store overview</h1>
         </div>
         <div className={workspace.accountActions}>
           <Link className={workspace.secondaryButton} href="/platform/app/workspace/setup-guide">Setup guide</Link>
@@ -100,7 +100,7 @@ export default async function MerchantWorkspace() {
       </div>
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
         <div>
-          <p className={workspace.eyebrow}>Next step</p>
+          <p className={workspace.nextLabel}>Next step</p>
           <h2 id="workspace-next-step">{nextStep.title}</h2>
           <p>{nextStep.detail}</p>
           <div className={workspace.nextActions}>

@@ -1,6 +1,9 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { ArrowRight, ExternalLink, Menu, X } from "lucide-react";
+import ZayviWordmark from "@/components/ZayviWordmark";
 import { usePathname } from "next/navigation";
 import styles from "./workspace.module.css";
 
@@ -28,7 +31,7 @@ const guidance: Record<string, { detail: string; href: string; label: string }> 
   themes: { detail: "Compare themes, then set the design, homepage and collections for your store.", href: "/content#storefront-design", label: "Edit storefront" },
   delivery: { detail: "After saving delivery for a market, check its payment setup.", href: "/payments", label: "Open payments" },
   payments: { detail: "After setting up test payments, try a checkout in your market.", href: "#checkout-tests", label: "Open checkout tests" },
-  orders: { detail: "Review incoming orders, dispatch and returns from this page.", href: "/payments", label: "Review payments" },
+
   checkout: { detail: "Check whether the payment appears in your test order history.", href: "/orders?view=test", label: "View test orders" },
   "setup-guide": { detail: "Use the overview to see which setup steps apply to your store.", href: "", label: "Back to overview" },
 };
@@ -36,30 +39,62 @@ const guidance: Record<string, { detail: string; href: string; label: string }> 
 export default function WorkspaceNavigation() {
   const pathname = usePathname();
   const section = pathname.slice(workspace.length).split("/")[1];
+  const sectionPath = section ? `/${section}` : "";
+  const currentPage = [overview, ...groups.flatMap(group => [...group.pages])]
+    .find(([path]) => path === sectionPath)?.[1] ?? (section === "setup-guide" ? "Setup guide" : "Workspace");
   const next = guidance[section];
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath === pathname;
+  const closeMenu = () => setMenuPath(null);
+
   const pageLink = ([path, label]: readonly [string, string]) => (
-    <Link key={path} href={workspace + path} aria-current={path === (section ? `/${section}` : "") ? "page" : undefined}>
+    <Link key={path} href={workspace + path} aria-current={path === sectionPath ? "page" : undefined} onClick={closeMenu}>
       {label}
     </Link>
   );
 
   return (
-    <>
-      <nav className={styles.navigation} aria-label="Merchant workspace">
-        {pageLink(overview)}
-        {groups.map(({ title, pages }) => (
-          <div key={title} className={styles.navigationGroup}>
-            <span className={styles.navigationLabel}>{title}</span>
-            <div className={styles.navigationLinks}>{pages.map(pageLink)}</div>
+    <header className={styles.chrome}>
+      <div className={styles.workspaceBar}>
+        <Link href={workspace} className={styles.wordmark} aria-label="Zayvi merchant overview" onClick={closeMenu}>
+          <ZayviWordmark alt="Zayvi" className={styles.workspaceLogo} />
+        </Link>
+        <button ref={menuToggle} type="button" className={styles.menuToggle} aria-controls="merchant-workspace-menu"
+          aria-label={menuOpen ? "Close workspace menu" : `Open workspace menu, ${currentPage}`}
+          aria-expanded={menuOpen} onClick={() => setMenuPath(menuOpen ? null : pathname)}>
+          {menuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          {menuOpen ? "Close menu" : currentPage}
+        </button>
+      </div>
+      <div id="merchant-workspace-menu" className={styles.workspaceMenu} data-open={menuOpen}
+        onKeyDown={event => {
+          if (event.key === "Escape" && menuOpen) {
+            closeMenu();
+            menuToggle.current?.focus();
+          }
+        }}>
+        <nav className={styles.navigation} aria-label="Merchant workspace">
+          {pageLink(overview)}
+          {groups.map(({ title, pages }) => (
+            <div key={title} className={styles.navigationGroup}>
+              <span className={styles.navigationLabel}>{title}</span>
+              <div className={styles.navigationLinks}>{pages.map(pageLink)}</div>
+            </div>
+          ))}
+        </nav>
+        <Link className={styles.previewLink} href={workspace + "/preview"} onClick={closeMenu}>
+          Buyer preview <ExternalLink size={15} aria-hidden="true" />
+        </Link>
+        {next && (
+          <div className={styles.journey}>
+            <p>{next.detail}</p>
+            <Link href={workspace + next.href} onClick={closeMenu}>
+              {next.label} <ArrowRight size={15} aria-hidden="true" />
+            </Link>
           </div>
-        ))}
-      </nav>
-      {next && (
-        <div className={styles.journey}>
-          <p>{next.detail}</p>
-          <Link href={workspace + next.href}>{next.label} <span aria-hidden="true">→</span></Link>
-        </div>
-      )}
-    </>
+        )}
+      </div>
+    </header>
   );
 }
