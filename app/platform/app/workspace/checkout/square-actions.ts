@@ -24,7 +24,7 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
     if (!quote) throw new Error("UK delivery and a GBP product are required.");
     if (squareQuoteFingerprint(quote) === reviewedQuote) {
       const checkout = await createSquareSandboxLink(quote, attemptId, sample === true);
-      (await cookies()).set(squareCheckoutCookie, issueSquareCheckout(checkout.orderId, quote.total, session.token), {
+      (await cookies()).set(squareCheckoutCookie, issueSquareCheckout(checkout.orderId, quote.total, session.token, sample ? undefined : quote), {
         httpOnly: true, secure: true, sameSite: "lax",
         path: "/platform/app/workspace/checkout", maxAge: squareCheckoutMaxAge,
       });
