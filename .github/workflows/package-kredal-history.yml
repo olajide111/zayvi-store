@@ -1,0 +1,28 @@
+name: Package Kredal Preview history
+on:
+  push:
+    branches: [codex/package-kredal-history-338]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: efa49c0f17b218f9cd2ba8e22413cf3d3e6c97ad
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci --prefix infra/lambda
+      - run: npm --prefix infra/lambda run package:merchant-registration
+      - run: unzip -t infra/terraform/zayvi-preview-merchant-registration.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zayvi-preview-merchant-registration
+          path: infra/terraform/zayvi-preview-merchant-registration.zip
+          if-no-files-found: error
+          retention-days: 3
