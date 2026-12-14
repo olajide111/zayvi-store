@@ -1,11 +1,13 @@
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import checkoutStyles from "../checkout/checkout.module.css";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import ConnectionForm from "./ConnectionForm";
 import TestCheckoutForm from "./TestCheckoutForm";
-import CheckoutFrame, { CheckoutTotals } from "../checkout/CheckoutFrame";
+import CheckoutFrame, { CheckoutTotals, CheckoutVerified } from "../checkout/CheckoutFrame";
 import styles from "../../../platform.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
@@ -80,7 +82,9 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
         {order && <details><summary>Order reference</summary><p>{order.reference}</p></details>}
         {payment ? (
           <>
-            <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>
+            {shopper && payment.status === "paid"
+              ? <CheckoutVerified>{testPaymentStatus[payment.status]}</CheckoutVerified>
+              : <p role="status"><strong>{testPaymentStatus[payment.status]}</strong></p>}
             {payment.status === "pending" && payment.checkoutUrl && (
               <>
                 <a className={styles.primary} href={payment.checkoutUrl}>
@@ -90,9 +94,9 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
               </>
             )}
             {payment.status === "paid" && (
-              <div className={styles.actions}>
-                <Link className={styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
-                {shopper && <Link className={styles.textLink} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments</Link>}
+              <div className={shopper ? checkoutStyles.resultLinks : styles.actions}>
+                <Link className={shopper ? checkoutStyles.primaryAction : styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
+                {shopper && <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments <ArrowRight size={17} aria-hidden="true" /></Link>}
               </div>
             )}
             {payment.status === "pending" ? (

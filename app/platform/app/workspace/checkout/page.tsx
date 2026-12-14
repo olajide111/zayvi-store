@@ -9,7 +9,7 @@ import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
 import MerchantPayments from "../payments/MerchantPayments";
-import CheckoutFrame, { CheckoutTotals } from "./CheckoutFrame";
+import CheckoutFrame, { CheckoutTotals, CheckoutVerified } from "./CheckoutFrame";
 import checkoutStyles from "./checkout.module.css";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
@@ -50,16 +50,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       )}>
           {sample && <p>This sample order uses test products and delivery.</p>}
           {squareReturned === "1" ? (
-            <div role="status">
-              <p>{result === "paid" ? (productId ? "Square test payment verified and recorded in Test orders." : "Square test payment verified.") :
+            <div>
+              {result === "paid" ? <CheckoutVerified>{productId ? "Square test payment verified and recorded in Test orders." : "Square test payment verified."}</CheckoutVerified> : <p role="status">{
                 result === "paid_unrecorded" ? "Square confirmed the test payment. Refresh this page to retry recording it in Test orders." :
                 result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
-                "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
+                "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>}
               <div className={checkoutStyles.resultLinks}>
                 {result === "paid" && productId && (
-                  <Link className={styles.primary} href="/platform/app/workspace/orders?view=test">View test orders</Link>
+                  <Link className={checkoutStyles.primaryAction} href="/platform/app/workspace/orders?view=test">View test orders</Link>
                 )}
-                <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB&shop=collections">Continue browsing</Link>
+                <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/preview?market=GB&shop=collections">Continue browsing</Link>
               </div>
             </div>
           ) : !quote ? (
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <>
               <p>Continue to Square to enter your sandbox card details.</p>
               <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined)}>
-                <button className={styles.primary}>Continue to Square</button>
+                <button className={checkoutStyles.primaryAction}>Continue to Square</button>
               </form>
             </>
           )}
