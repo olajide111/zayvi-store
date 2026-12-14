@@ -198,7 +198,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
     LIMIT 50
     ), kredal AS (
       SELECT history.key AS "orderNumber", 'NG' AS market, 'NGN' AS currency,
-        ((history.value->>'totalMinor')::numeric / 100)::text AS total,
+        round((history.value->>'totalMinor')::numeric / 100, 2)::text AS total,
         'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
         'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
         true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments
