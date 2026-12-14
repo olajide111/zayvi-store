@@ -132,7 +132,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const namedCollections = collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name)));
   const collectionHref = (slug: string) => `${previewPath}/collections/${slug}?market=${marketCode}${extraSearch}`;
   const collectionNavigation = declaredCollections.length > 0 && (
-    <nav className={previewStyles.collectionsNav} aria-label="Shop collections">
+    <nav className={isOla && browseCollections ? previewStyles.olaCollectionDirectory : previewStyles.collectionsNav}
+      aria-label={browseCollections ? "Collection directory" : "Shop collections"}>
+      {isOla && !browseCollections && (
+        <Link className={previewStyles.olaAllCollections} href={browseHref}>All collections</Link>
+      )}
       {namedCollections.map(item => (
         <Link key={item.slug} aria-current={collection?.slug === item.slug ? "page" : undefined}
           href={collectionHref(item.slug)}>{item.name}</Link>

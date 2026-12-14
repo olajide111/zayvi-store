@@ -10,6 +10,7 @@ import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
 import MerchantPayments from "../payments/MerchantPayments";
 import CheckoutFrame, { CheckoutTotals } from "./CheckoutFrame";
+import checkoutStyles from "./checkout.module.css";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
@@ -54,7 +55,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 result === "paid_unrecorded" ? "Square confirmed the test payment. Refresh this page to retry recording it in Test orders." :
                 result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
                 "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>
-              <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Return to store preview</Link>
+              <div className={checkoutStyles.resultLinks}>
+                {result === "paid" && productId && (
+                  <Link className={styles.primary} href="/platform/app/workspace/orders?view=test">View test orders</Link>
+                )}
+                <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB&shop=collections">Continue browsing</Link>
+              </div>
             </div>
           ) : !quote ? (
             <p>A UK product and <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">UK delivery settings</Link> are needed to show the order total.</p>
