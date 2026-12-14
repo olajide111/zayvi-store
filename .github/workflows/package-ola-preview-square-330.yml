@@ -1,0 +1,30 @@
+name: Package Ola Preview merchant Lambda
+on:
+  push:
+    branches: [codex/package-ola-preview-square-330]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 608a55fffe466df37916ab12d495fcc9e7afc175
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci --prefix infra/lambda
+      - run: npm --prefix infra/lambda run package:merchant-registration
+      - run: |
+          unzip -t infra/terraform/zayvi-preview-merchant-registration.zip
+          sha256sum infra/terraform/zayvi-preview-merchant-registration.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zayvi-preview-merchant-registration
+          path: infra/terraform/zayvi-preview-merchant-registration.zip
+          if-no-files-found: error
+          retention-days: 3
