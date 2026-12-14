@@ -1,67 +1,88 @@
-.chrome {
+.shell {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px 24px;
-  padding: 16px max(16px, calc((100% - 1200px) / 2));
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.workspaceContent { min-width: 0; }
+
+.chrome {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 22px 16px;
+  border-inline-end: 1px solid var(--line);
   background: var(--paper);
 }
 
+.shell:has([data-merchant-buyer-preview]),
+.shell:has([data-merchant-checkout]) { display: block; }
+
 .shell:has([data-merchant-buyer-preview]) .chrome,
-.shell:has([data-merchant-checkout]) .chrome {
-  display: none;
-}
+.shell:has([data-merchant-checkout]) .chrome { display: none; }
 
-.wordmark {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  flex-shrink: 0;
-}
-
-.workspaceLogo { display: block; width: 112px; height: auto; }
-
-.navigation {
+.workspaceBar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 22px;
-  font-size: .9rem;
-}
-
-.navigationGroup { display: grid; gap: 2px; }
-.navigationLabel { padding-inline: 8px; color: var(--muted); font-size: .75rem; font-weight: 650; }
-.navigationLinks { display: flex; flex-wrap: wrap; gap: 2px; }
-
-.navigation a {
-  display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding-inline: 9px;
-  border-radius: 8px;
-  white-space: nowrap;
-}
-
-.navigation a:hover { background: #edf2e2; }
-.navigation a[aria-current="page"] { background: #25321d; color: white; font-weight: 650; }
-
-.journey {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: 4px 20px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-size: .9rem;
+  gap: 12px;
 }
 
+.wordmark { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 8px; }
+.workspaceLogo { display: block; width: 112px; height: auto; }
+.menuToggle { display: none; }
+
+.workspaceMenu { display: grid; gap: 16px; padding-top: 16px; }
+.navigation, .navigationGroup, .navigationLinks { display: grid; gap: 4px; }
+.navigation { gap: 11px; font-size: .925rem; }
+.navigationLabel { padding: 6px 12px 2px; color: var(--muted); font-size: .75rem; font-weight: 650; }
+
+.navigation a, .previewLink, .journey a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  padding-inline: 12px;
+  border-radius: 8px;
+}
+
+.navigation a:hover, .previewLink:hover { background: #edf2e2; }
+.navigation a[aria-current="page"] { background: #25321d; color: white; font-weight: 650; }
+.previewLink { justify-content: space-between; border: 1px solid var(--line); font-size: .875rem; font-weight: 650; }
+.journey { padding: 12px; border-top: 1px solid var(--line); font-size: .84rem; }
 .journey p { color: var(--muted); }
-.journey a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 650; }
+.journey a { padding-inline: 0; font-weight: 650; }
 .journey a:hover { text-decoration: underline; }
+.chrome :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+@media (max-width: 840px) {
+  .shell { display: block; }
+  .chrome {
+    position: relative;
+    height: auto;
+    overflow: visible;
+    padding: 10px 16px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .menuToggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding-inline: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--ink);
+    font-size: .875rem;
+    font-weight: 650;
+  }
+  .workspaceMenu[data-open="false"] { display: none; }
+  .navigationGroup { grid-template-columns: 108px minmax(0, 1fr); align-items: start; }
+  .navigationLabel { padding-top: 12px; }
+}
 
 .overview {
   max-width: 1120px;
@@ -151,15 +172,6 @@
 }
 
 @media (max-width: 600px) {
-  .chrome {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-
-  .navigation {
-    column-gap: 8px;
-  }
-
   .heading {
     align-items: flex-start;
   }
@@ -224,3 +236,5 @@
   .card { padding: 12px; }
   .card > a { width: 100%; }
 }
+
+.nextStep .nextLabel { margin: 0 0 6px; color: #deefb6; font-size: .875rem; font-weight: 650; }
