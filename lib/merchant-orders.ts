@@ -138,6 +138,7 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
 
 export async function listMerchantOrders(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
+    WITH commerce AS (
     SELECT o.order_number AS "orderNumber", o.market_code AS market, o.currency_code AS currency,
       o.total::text AS total, o.order_status AS "orderStatus", o.payment_status AS "paymentStatus",
       o.fulfilment_status AS "fulfilmentStatus", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "createdAt",
@@ -194,6 +195,22 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
     FROM public.commerce_orders o
     WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
     ORDER BY o.created_at DESC, o.id DESC
+    LIMIT 50
+    ), kredal AS (
+      SELECT history.key AS "orderNumber", 'NG' AS market, 'NGN' AS currency,
+        round((history.value->>'totalMinor')::numeric / 100, 2)::text AS total,
+        'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
+        'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
+        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments
+      FROM public.stores s
+      CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
+      WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid
+        AND NOT EXISTS (SELECT 1 FROM commerce c WHERE c."orderNumber" = history.key)
+    )
+    SELECT * FROM commerce
+    UNION ALL
+    SELECT * FROM kredal
+    ORDER BY "createdAt" DESC, "orderNumber" DESC
     LIMIT 50
   `, [context.tenantId, context.store.id, context.store.status === "active" && hasTenantPermission(context.role, "orders.manage")]);
   const orders = parseMerchantOrders(rows);

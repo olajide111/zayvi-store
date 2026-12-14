@@ -59,11 +59,24 @@ export async function readTestCheckout(client: StoreDatabaseClient, context: Sto
   return { quote, order };
 }
 
-async function writeOrder(client: StoreDatabaseClient, context: StoreRequestContext, order: TestCheckoutOrder) {
+async function writeOrder(client: StoreDatabaseClient, context: StoreRequestContext, order: TestCheckoutOrder, completed = order) {
+  const payment = completed.payment;
+  const summary = payment && ['paid', 'partially_refunded', 'refunded'].includes(payment.status)
+    ? { status: payment.status, totalMinor: completed.quote.priceMinor + completed.quote.deliveryMinor } : null;
   const { rows } = await client.query(`
-    UPDATE public.stores SET setup_profile=jsonb_set(setup_profile,'{merchantTestCheckout}',$3::jsonb)
+    UPDATE public.stores SET setup_profile = CASE WHEN $5::jsonb IS NULL
+      THEN jsonb_set(setup_profile,'{merchantTestCheckout}',$3::jsonb)
+      ELSE jsonb_set(
+        jsonb_set(setup_profile,'{merchantTestCheckout}',$3::jsonb),
+        '{merchantKredalTestHistory}',
+        COALESCE(setup_profile->'merchantKredalTestHistory', '{}'::jsonb) ||
+          jsonb_build_object($4::text, $5::jsonb || jsonb_build_object(
+            'createdAt', COALESCE(setup_profile->'merchantKredalTestHistory'->($4::text)->>'createdAt',
+              to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+          ))
+      ) END
     WHERE tenant_id=$1::uuid AND id=$2::uuid RETURNING id
-  `, [context.tenantId, context.store.id, JSON.stringify(order)]);
+  `, [context.tenantId, context.store.id, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary)]);
   if (rows.length !== 1) throw new Error("Test checkout could not be saved.");
 }
 
@@ -93,7 +106,7 @@ export async function startTestCheckout(
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
   const order = { payeeVerified: true as const, quote: selected.quote, productId: selected.productId, connectionId: connection.id,
     reference: "zayvi-test-" + randomUUID(), payment: null };
-  await writeOrder(client, context, order);
+  await writeOrder(client, context, order, existing ?? order);
   return { quote: order.quote, order };
 }
 

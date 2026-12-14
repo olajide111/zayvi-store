@@ -472,7 +472,13 @@ test('signed private store read checks current PostgreSQL access in the data tra
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:service,
    });
    const token=await login();
-   assert.deepEqual(await orders(token),[{
+   const history = await orders(token);
+   const kredalHistory = history.filter(order => order.orderNumber.startsWith('zayvi-test-'));
+   assert.equal(kredalHistory.length, 1);
+   assert.equal(kredalHistory[0].total, '15.40');
+   assert.equal(kredalHistory[0].paymentStatus, 'paid');
+   assert.equal(kredalHistory[0].preview, true);
+   assert.deepEqual(history.filter(order => !order.orderNumber.startsWith('zayvi-test-')),[{
     orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
     paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
     returns:[
@@ -515,18 +521,18 @@ test('signed private store read checks current PostgreSQL access in the data tra
    `);
    await assert.rejects(updateShipment(token,{...own,...dispatchDetails}),OwnerOperationUnavailable);
    await admin(`UPDATE commerce_orders SET payment_status='paid' WHERE id='${own.orderId}'`);
-   assert.equal((await orders(token))[0].shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'dispatch');
    await assert.rejects(updateShipment(token,{...own,...deliveryDetails}),OwnerOperationUnavailable);
    assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
    assert.equal(await updateShipment(token,{...own,...dispatchDetails}),true);
-   const afterDispatch=(await orders(token))[0];
+   const afterDispatch=(await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!;
    assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.trackingNumber,'HANDOVER-42');
    assert.equal(afterDispatch.shipments?.find(row=>row.productName==='Still packing')?.nextAction,'deliver');
    assert.equal(await updateShipment(token,{...own,...deliveryDetails}),true);
-   assert.equal((await orders(token))[0].fulfilmentStatus,'processing');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.fulfilmentStatus,'processing');
    assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
    assert.equal(await updateShipment(token,{...secondParcel,...deliveryDetails}),true);
-   assert.equal((await orders(token))[0].fulfilmentStatus,'fulfilled');
+   assert.equal((await orders(token)).find(order => order.orderNumber === 'ZV-SELLER-ORDER')!.fulfilmentStatus,'fulfilled');
    await db.exec('RESET ROLE');
    try {
     const movement=await db.query(`SELECT m.quantity_delta, m.reserved_delta, m.actor, l.on_hand, l.reserved
