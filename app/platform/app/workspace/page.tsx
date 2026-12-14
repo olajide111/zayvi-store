@@ -145,26 +145,27 @@ export default async function MerchantWorkspace() {
       )}
       <StoreOperations orders={recentOrders} />
       <section id="checkout-tests" className={workspace.testTools} aria-labelledby="checkout-tests-heading">
-        <h2 id="checkout-tests-heading">Checkout tests</h2>
+        <div className={workspace.testHeading}>
+          <h2 id="checkout-tests-heading">Checkout tests</h2>
+          <Link className={workspace.secondaryButton} href="/platform/app/workspace/orders?view=test">View test orders</Link>
+        </div>
         <p className={workspace.banner}><Info size={17} aria-hidden="true" /> Preview payments use sandbox settings. Customers are never charged by these tests.</p>
         <div className={workspace.tests}>
-          <div className={styles.workspaceSteps}>
-            <article className={styles.workspaceStep}>
-              <h3>United Kingdom · GBP</h3>
-              <p>Run a sample order through Square Sandbox, or choose a UK product in your store preview.</p>
-              <div className={styles.actions}>
-                <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Run UK sample checkout</Link>
-                <Link className={styles.textLink} href="/platform/app/workspace/preview?market=GB">Preview UK products</Link>
-              </div>
-            </article>
-            <article className={styles.workspaceStep}>
-              <h3>Nigeria · NGN</h3>
-              <p>{paymentConnected ? "Choose a Nigeria product to test checkout with Kredal Pay." : "Set Nigeria delivery and connect Kredal Pay before testing."}</p>
-              <Link className={styles.textLink} href={paymentConnected ? "/platform/app/workspace/preview?market=NG" : "/platform/app/workspace/payments"}>
-                {paymentConnected ? "Preview Nigeria products" : "Open Nigeria payment setup"}
-              </Link>
-            </article>
-          </div>
+          <article className={workspace.card}>
+            <h3>United Kingdom · GBP</h3>
+            <p>Run a sample order through Square Sandbox, or choose a UK product in your store preview.</p>
+            <div className={workspace.testActions}>
+              <Link className={workspace.primaryButton} href="/platform/app/workspace/checkout?market=GB">Run UK sample checkout</Link>
+              <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview?market=GB">Preview UK products</Link>
+            </div>
+          </article>
+          <article className={workspace.card}>
+            <h3>Nigeria · NGN</h3>
+            <p>{paymentConnected ? "Choose a Nigeria product to test checkout with Kredal Pay." : "Set Nigeria delivery and connect Kredal Pay before testing."}</p>
+            <Link className={workspace.primaryButton} href={paymentConnected ? "/platform/app/workspace/preview?market=NG" : "/platform/app/workspace/payments"}>
+              {paymentConnected ? "Preview Nigeria products" : "Open Nigeria payment setup"}
+            </Link>
+          </article>
         </div>
       </section>
     </div>
