@@ -11,14 +11,17 @@ const workspace = "/platform/app/workspace";
 const overview = ["", "Overview"] as const;
 const groups = [
   {
+    id: "products",
     title: "Products",
     pages: [["/catalogue", "Catalogue"], ["/sourcing", "Sourcing"]],
   },
   {
+    id: "store-design",
     title: "Store design",
     pages: [["/content", "Storefront"], ["/themes", "Themes"]],
   },
   {
+    id: "selling",
     title: "Selling",
     pages: [["/delivery", "Delivery"], ["/payments", "Payments"], ["/orders", "Orders"]],
   },
@@ -76,9 +79,9 @@ export default function WorkspaceNavigation() {
         }}>
         <nav className={styles.navigation} aria-label="Merchant workspace">
           {pageLink(overview)}
-          {groups.map(({ title, pages }) => (
-            <div key={title} className={styles.navigationGroup}>
-              <span className={styles.navigationLabel}>{title}</span>
+          {groups.map(({ id, title, pages }) => (
+            <div key={id} role="group" aria-labelledby={`merchant-nav-${id}`} className={styles.navigationGroup}>
+              <h2 id={`merchant-nav-${id}`} className={styles.navigationLabel}>{title}</h2>
               <div className={styles.navigationLinks}>{pages.map(pageLink)}</div>
             </div>
           ))}
