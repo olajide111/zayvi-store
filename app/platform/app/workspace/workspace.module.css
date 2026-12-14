@@ -36,8 +36,18 @@
 
 .workspaceMenu { display: grid; gap: 16px; padding-top: 16px; }
 .navigation, .navigationGroup, .navigationLinks { display: grid; gap: 4px; }
-.navigation { gap: 11px; font-size: .925rem; }
-.navigationLabel { padding: 6px 12px 2px; color: var(--muted); font-size: .75rem; font-weight: 650; }
+.navigation { gap: 13px; font-size: .925rem; }
+.navigationGroup { border-top: 1px solid var(--line); padding-top: 10px; }
+.chrome .navigation .navigationLabel {
+  margin: 0;
+  padding: 3px 12px 4px;
+  color: #26351f;
+  font-size: .9375rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+}
+.navigationLinks { margin-inline-start: 8px; }
 
 .navigation a, .previewLink, .journey a {
   display: flex;
@@ -80,8 +90,7 @@
     font-weight: 650;
   }
   .workspaceMenu[data-open="false"] { display: none; }
-  .navigationGroup { grid-template-columns: 108px minmax(0, 1fr); align-items: start; }
-  .navigationLabel { padding-top: 12px; }
+  .navigationLinks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .overview {
