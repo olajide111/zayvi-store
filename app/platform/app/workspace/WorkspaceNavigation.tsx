@@ -29,7 +29,7 @@ const guidance: Record<string, { detail: string; href: string; label: string }> 
   delivery: { detail: "After saving delivery for a market, check its payment setup.", href: "/payments", label: "Open payments" },
   payments: { detail: "After setting up test payments, try a checkout in your market.", href: "#checkout-tests", label: "Open checkout tests" },
   orders: { detail: "Review incoming orders, dispatch and returns from this page.", href: "/payments", label: "Review payments" },
-  checkout: { detail: "After completing a test, open Orders to check the recorded result.", href: "/orders", label: "Open orders" },
+  checkout: { detail: "Check whether the payment appears in your test order history.", href: "/orders?view=test", label: "View test orders" },
   "setup-guide": { detail: "Use the overview to see which setup steps apply to your store.", href: "", label: "Back to overview" },
 };
 
