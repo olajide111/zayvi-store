@@ -29,7 +29,15 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect(merchantWorkspaceSignIn(view === "test" ? ordersPath + "?view=test" : ordersPath));
 
-  const orders = await session.runtime.readOrders(session.token).catch(() => null);
+  const [orders, kredal] = await Promise.all([
+    session.runtime.readOrders(session.token).catch(() => null),
+    session.runtime.checkout.read(session.token).catch(() => null),
+  ]);
+  const current = kredal?.order;
+  const payment = current?.payment;
+  const showKredal = current && payment &&
+    ["paid", "partially_refunded", "refunded"].includes(payment.status) &&
+    !orders?.some(order => order.preview && order.orderNumber === current.reference);
   const showTests = view === "test";
   const customerOrders = orders?.filter(order => !order.preview);
   const testOrders = orders?.filter(order => order.preview);
@@ -46,13 +54,31 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
       </header>
       <nav className={`${workspace.tabs} ${ordersStyles.filters}`} aria-label="Order views">
         <Link href={ordersPath} aria-current={showTests ? undefined : "page"}>Customer orders{customerOrders && ` (${customerOrders.length})`}</Link>
-        <Link href={ordersPath + "?view=test"} aria-current={showTests ? "page" : undefined}>Test orders{testOrders && ` (${testOrders.length})`}</Link>
+        <Link href={ordersPath + "?view=test"} aria-current={showTests ? "page" : undefined}>Test orders{testOrders && ` (${testOrders.length + (showKredal ? 1 : 0)})`}</Link>
       </nav>
       {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>This list shows Preview orders recorded for your store. See <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for Kredal test results.</span></p>}
+      {showTests && showKredal && (
+        <section className={ordersStyles.order} aria-labelledby="current-kredal-test">
+          <div className={ordersStyles.orderHeading}>
+            <div>
+              <h2 id="current-kredal-test">Current Kredal Pay test</h2>
+              <p>Nigeria · {current.quote.product}</p>
+            </div>
+            <strong>{new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(
+              (current.quote.priceMinor + current.quote.deliveryMinor) / 100
+            )}</strong>
+          </div>
+          <dl className={styles.onboardingSummary}>
+            <div><dt>Order reference</dt><dd>{current.reference}</dd></div>
+            <div><dt>Payment</dt><dd>{label(payment.status)}</dd></div>
+          </dl>
+          <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">View Kredal test payment</Link>
+        </section>
+      )}
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
-      ) : visibleOrders.length === 0 ? (
+      ) : visibleOrders.length === 0 && showTests && showKredal ? null : visibleOrders.length === 0 ? (
         <section className={ordersStyles.empty} aria-labelledby="seller-orders-empty">
           <h2 id="seller-orders-empty">{showTests ? "No recorded test orders yet" : "No customer orders yet"}</h2>
           <p>{showTests ? "Check payment results after running a test checkout." : "Orders will appear here when customers buy from your store."}</p>
