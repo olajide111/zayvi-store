@@ -472,7 +472,13 @@ test('signed private store read checks current PostgreSQL access in the data tra
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:service,
    });
    const token=await login();
-   assert.deepEqual(await orders(token),[{
+   const history = await orders(token);
+   const kredalHistory = history.filter(order => order.orderNumber.startsWith('zayvi-test-'));
+   assert.equal(kredalHistory.length, 1);
+   assert.equal(kredalHistory[0].total, '15.40');
+   assert.equal(kredalHistory[0].paymentStatus, 'paid');
+   assert.equal(kredalHistory[0].preview, true);
+   assert.deepEqual(history.filter(order => !order.orderNumber.startsWith('zayvi-test-')),[{
     orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
     paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,
     returns:[
