@@ -67,7 +67,7 @@ export default async function MerchantEntry() {
         </> : <section className={styles.merchantAccessCard}>
           <h2>Prepare your store brief</h2>
           <p>Capture your business name, industry and design preferences. Your brief saves in this browser.</p>
-          <Link className={styles.textLink} href={`${onboardingHref}#store-brief-heading`}>Open store brief <ArrowRight size={17} aria-hidden /></Link>
+          <Link className={styles.textLink} href={`${onboardingHref}?view=brief#store-brief-heading`}>Open store brief <ArrowRight size={17} aria-hidden /></Link>
         </section>}
       </div>
       <section id="store-setup" className={styles.innerSection}>
