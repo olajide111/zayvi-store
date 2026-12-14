@@ -242,3 +242,63 @@
 .shell:has([data-merchant-workspace]) > .footer {
   display: none;
 }
+
+/* Signed-in merchant pages use a compact app hierarchy rather than marketing-scale headings. */
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .innerPage {
+  width: min(calc(100% - 40px), 1140px);
+  padding-block: clamp(24px, 4vw, 42px) 56px;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .innerPage h1 {
+  font-size: clamp(2rem, 4vw, 3.15rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  font-weight: 680;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .innerPage h2 {
+  font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .lead {
+  max-width: 66ch;
+  margin-top: 10px;
+  font-size: .975rem;
+  line-height: 1.55;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) :is(.primary, .onboardingSecondary) {
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 15px;
+  border-radius: 9px;
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .textLink {
+  color: #33482a;
+  font-size: .875rem;
+  text-decoration: underline;
+  text-decoration-color: #8c9a82;
+  text-underline-offset: .19em;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .textLink:hover {
+  color: #1c2c16;
+  text-decoration-color: currentColor;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) :is(.primary, .onboardingSecondary, .textLink):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) :is(.primary, .onboardingSecondary):is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+  opacity: .65;
+}
