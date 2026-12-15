@@ -23,7 +23,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
     session.runtime.firstProduct.list(session.token).catch(() => null),
     olaPhotos ? session.runtime.content.read(session.token).catch(() => null) : null,
   ]);
-  const draftPhotos = olaArtworkOverrides(content?.draft?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
+  const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const { saved, market } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
