@@ -11,7 +11,7 @@ function firstProductSlug(storeId: string) {
 export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description, tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry,
-      tcp.listing_overrides->>'fulfilment' AS fulfilment, tpm.market_code AS market,
+      tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tpm.market_code AS market,
       trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id
@@ -42,7 +42,7 @@ async function createMerchantProduct(
       INSERT INTO public.tenant_catalogue_products (tenant_id, store_id, product_id, status, listing_overrides, created_by)
       VALUES ($1, $2, $3, 'draft', $4::jsonb, $5) RETURNING id
     `, [tenantId, store.id, rows[0].id, JSON.stringify({
-      industry: product.industry, category: product.category, fulfilment: product.fulfilment, firstMarket: product.market,
+      industry: product.industry, category: product.category, fulfilment: product.fulfilment, firstMarket: product.market, supplier: product.supplier,
     }), membershipId]);
     if (listing.rows.length !== 1) throw new Error("First product listing is unavailable.");
     await client.query(`
@@ -76,7 +76,7 @@ export async function createFirstMerchantProduct(
 export async function listMerchantDraftProducts(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT tcp.id, (cp.slug = $3) AS is_first, cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description,
-      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment,
+      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier,
       tpm.market_code AS market, trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id

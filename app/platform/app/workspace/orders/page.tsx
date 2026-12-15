@@ -105,6 +105,22 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                   <div><dt>Fulfilment</dt><dd>{label(order.fulfilmentStatus)}</dd></div>
                   <div><dt>Open returns</dt><dd>{order.openReturns}</dd></div>
                 </dl>
+                {order.supplierItems?.length ? (
+                  <details>
+                    <summary>Supplier purchase details</summary>
+                    <p>{order.preview ? "Preview only. Do not place a supplier order for this test." : "Review the current listing, cost and availability before ordering."}</p>
+                    <ul>
+                      {order.supplierItems.map(({ name, quantity, source }, index) => (
+                        <li key={index}>
+                          <strong>{name} × {quantity}</strong>
+                          {source.variant && <p>Variant or SKU: {source.variant}</p>}
+                          <p>Current supplier cost per unit: {order.currency} {source.itemCost} + {source.shipping} shipping</p>
+                          <a className={workspace.inlineLink} href={source.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
                 <details>
                   <summary>Shipment tracking {order.shipments?.length ? `(${order.shipments.length})` : null}</summary>
                   {order.shipments === null ? (

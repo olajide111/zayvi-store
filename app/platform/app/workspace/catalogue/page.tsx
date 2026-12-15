@@ -71,7 +71,8 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
               {visibleProducts.length === 0 && <p role="status">There are no drafts in this market among the products loaded.</p>}
               {visibleProducts.map(product => {
                 const market = INITIAL_MARKETS[product.market];
-                const price = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency }).format(Number(product.price));
+                const marketPrice = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency });
+                const price = marketPrice.format(Number(product.price));
                 const draftPhoto = olaProductPhoto(draftPhotos, product.id);
                 const publishedPhoto = olaProductPhoto(publishedPhotos, product.id);
                 const photoStatus = !content ? "Status unavailable" : draftPhoto !== publishedPhoto
@@ -81,6 +82,15 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                   <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
+                    {product.supplier && (
+                      <details>
+                        <summary>Supplier details</summary>
+                        <p>Item {marketPrice.format(Number(product.supplier.itemCost))} · Shipping {marketPrice.format(Number(product.supplier.shipping))}</p>
+                        <p>Price less supplier item and shipping costs: {marketPrice.format(Number(product.price) - Number(product.supplier.itemCost) - Number(product.supplier.shipping))}</p>
+                        {product.supplier.variant && <p>Variant or SKU: {product.supplier.variant}</p>}
+                        <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
+                      </details>
+                    )}
                     <DescriptionForm id={product.id} description={product.description} category={product.category} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product

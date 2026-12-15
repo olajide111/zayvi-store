@@ -7,11 +7,11 @@ import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<keyof MerchantFirstProduct, string>;
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
-function field(data: FormData, name: keyof MerchantFirstProduct, maxLength: number) {
+function field(data: FormData, name: string, maxLength: number) {
   const value = data.get(name);
   return typeof value === "string" ? value.slice(0, maxLength + 1) : "";
 }
@@ -36,8 +36,19 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     market: field(data, "market", 2),
     fulfilment: field(data, "fulfilment", 24),
     price: field(data, "price", 11),
+    supplier: {
+      url: field(data, "supplierUrl", 500).trim(),
+      variant: field(data, "supplierVariant", 120),
+      itemCost: field(data, "supplierItemCost", 11),
+      shipping: field(data, "supplierShipping", 11),
+    },
   };
-  const product = parseMerchantFirstProduct(values);
+  const { supplier: source, ...details } = values;
+  const hasSource = Object.values(source).some(Boolean);
+  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, shipping: source.shipping || "0" } } : {}) });
+  if (!product && hasSource && parseMerchantFirstProduct(details)) {
+    return { error: "Enter a valid HTTPS supplier link and item cost. Use up to two decimal places for costs.", values };
+  }
   if (!product) return { error: "Enter a product name, a positive price with no more than two decimal places, select a business category, market and fulfilment method, and keep any storefront category within 64 characters.", values };
 
   let savedProduct: MerchantFirstProduct;

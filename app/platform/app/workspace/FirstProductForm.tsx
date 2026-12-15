@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
 import { merchantFulfilmentOptions } from "@/lib/merchant-first-product";
@@ -13,6 +13,7 @@ import workspace from "./workspace.module.css";
 export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket }: {
   storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS;
 }) {
+  const [priceMessage, setPriceMessage] = useState("");
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(inCatalogue ? addCatalogueProduct.bind(null, requestId ?? null) : saveFirstProduct, {});
   const values = state.values ?? draft;
@@ -94,6 +95,55 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                 defaultValue={state.values?.description} />
               </div>
             </div>
+          </section>
+          <section className={workspace.draftSection} aria-labelledby="draft-supplier-heading">
+            <h3 id="draft-supplier-heading">Supplier details (optional)</h3>
+            <p>Save where to buy the item, even if you ship from your own stock. Use prices in the selected market’s currency.</p>
+            <div className={workspace.draftFields}>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="draft-supplier-url">Supplier product link</label>
+                <input id="draft-supplier-url" name="supplierUrl" type="url" maxLength={500} placeholder="https://…" defaultValue={state.values?.supplier?.url} />
+              </div>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="draft-supplier-variant">Exact variant or supplier SKU</label>
+                <input id="draft-supplier-variant" name="supplierVariant" maxLength={120} defaultValue={state.values?.supplier?.variant} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-cost">Supplier item cost</label>
+                <input id="draft-supplier-cost" name="supplierItemCost" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.itemCost} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-shipping">Supplier shipping per unit</label>
+                <input id="draft-supplier-shipping" name="supplierShipping" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.shipping} />
+              </div>
+            </div>
+            <div className={workspace.draftFields}>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-markup">Amount to add to supplier costs</label>
+                <input id="draft-supplier-markup" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" />
+              </div>
+              <div className={workspace.draftField}>
+                <button type="button" className={workspace.secondaryButton} onClick={event => {
+                  const form = event.currentTarget.form;
+                  const item = form?.querySelector<HTMLInputElement>("#draft-supplier-cost");
+                  const shipping = form?.querySelector<HTMLInputElement>("#draft-supplier-shipping");
+                  const markup = form?.querySelector<HTMLInputElement>("#draft-supplier-markup");
+                  const price = form?.querySelector<HTMLInputElement>("#first-product-price");
+                  if (!item?.value || !markup?.value || !price || ![item, shipping, markup].every(input => input?.checkValidity())) {
+                    setPriceMessage("Enter a valid item cost and amount to add.");
+                    return;
+                  }
+                  const total = [item, shipping, markup].reduce((sum, input) => sum + Math.round(Number(input?.value ?? "") * 100), 0);
+                  if (total < 1 || total > 9_999_999_999) {
+                    setPriceMessage("The resulting selling price is outside the allowed range.");
+                    return;
+                  }
+                  price.value = (total / 100).toFixed(2);
+                  setPriceMessage(`Selling price set to ${price.value} in the selected market’s currency.`);
+                }}>Set selling price</button>
+              </div>
+            </div>
+            <p role="status">{priceMessage}</p>
           </section>
           <button type="submit" className={workspace.primaryButton}>{pending ? "Saving product…" : "Save product draft"}</button>
         </fieldset>
