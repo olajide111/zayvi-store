@@ -96,9 +96,9 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
             </div>
           </section>
-          <section className={workspace.draftSection} aria-labelledby="draft-supplier-heading">
-            <h3 id="draft-supplier-heading">Supplier details (optional)</h3>
-            <p>Save where to buy the item, even if you ship from your own stock. Use prices in the selected market’s currency.</p>
+          <section id="source-by-link" className={workspace.draftSection} aria-labelledby="draft-supplier-heading">
+            <h3 id="draft-supplier-heading">Source by Link</h3>
+            <p>Already know where to buy this product? Save the supplier link and costs in your selling currency. You can also use the link to restock.</p>
             <div className={workspace.draftFields}>
               <div className={workspace.draftWideField}>
                 <label htmlFor="draft-supplier-url">Supplier product link</label>

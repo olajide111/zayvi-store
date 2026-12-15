@@ -84,7 +84,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     {product.supplier && (
                       <details>
-                        <summary>Supplier details</summary>
+                        <summary>Source by Link</summary>
                         <p>Item {marketPrice.format(Number(product.supplier.itemCost))} · Shipping {marketPrice.format(Number(product.supplier.shipping))}</p>
                         <p>Price less supplier item and shipping costs: {marketPrice.format(Number(product.price) - Number(product.supplier.itemCost) - Number(product.supplier.shipping))}</p>
                         {product.supplier.variant && <p>Variant or SKU: {product.supplier.variant}</p>}

@@ -6,6 +6,7 @@ import { sourceCurrency, sourcingPage, sourcingPageSize } from "@/lib/merchant-s
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { updateSellerSourcing } from "./actions";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
 
 const status = {
   requested: "Awaiting Zayvi review", offered: "Offer ready", declined: "Declined by Zayvi",
@@ -28,6 +29,12 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
     <main className={styles.innerPage}>
       <h1>Product sourcing<span>.</span></h1>
       <p className={styles.lead}>Tell Zayvi what you need. Review the supplier terms and add an offer you accept to your catalogue as a draft.</p>
+      {!draftId && (
+        <div className={workspace.catalogueActions}>
+          <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue#source-by-link">Source by Link</Link>
+          <Link className={workspace.secondaryButton} href="#request-product">Request a supplier</Link>
+        </div>
+      )}
       {result === "saved" && <p role="status">Request updated.</p>}
       {result === "unavailable" && <p role="alert">We couldn’t save that change. Check the fields and the current request status, then try again.</p>}
       {requests === null ? <p role="status">Product sourcing is temporarily unavailable.</p> : (
