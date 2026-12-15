@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { INITIAL_MARKETS } from "./commerce-intelligence";
-import { parseMerchantFirstProduct, type MerchantFirstProduct } from "./merchant-first-product";
+import { parseMerchantFirstProduct, type MerchantFirstProduct, type MerchantSupplierSource } from "./merchant-first-product";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
@@ -11,7 +11,7 @@ function firstProductSlug(storeId: string) {
 export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description, tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry,
-      tcp.listing_overrides->>'fulfilment' AS fulfilment, tpm.market_code AS market,
+      tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand, tpm.market_code AS market,
       trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id
@@ -42,7 +42,7 @@ async function createMerchantProduct(
       INSERT INTO public.tenant_catalogue_products (tenant_id, store_id, product_id, status, listing_overrides, created_by)
       VALUES ($1, $2, $3, 'draft', $4::jsonb, $5) RETURNING id
     `, [tenantId, store.id, rows[0].id, JSON.stringify({
-      industry: product.industry, category: product.category, fulfilment: product.fulfilment, firstMarket: product.market,
+      industry: product.industry, category: product.category, fulfilment: product.fulfilment, firstMarket: product.market, supplier: product.supplier, videoUrl: product.videoUrl, brand: product.brand,
     }), membershipId]);
     if (listing.rows.length !== 1) throw new Error("First product listing is unavailable.");
     await client.query(`
@@ -76,7 +76,7 @@ export async function createFirstMerchantProduct(
 export async function listMerchantDraftProducts(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT tcp.id, (cp.slug = $3) AS is_first, cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description,
-      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment,
+      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand,
       tpm.market_code AS market, trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id
@@ -111,7 +111,7 @@ export function createSourcedDraftProduct(
 }
 
 export async function editMerchantDraftDescription(
-  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string,
+  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string, supplier?: MerchantSupplierSource, videoUrl?: string, brand?: string,
 ) {
   const { rows } = await client.query(`
     UPDATE public.tenant_catalogue_products tcp
@@ -119,12 +119,15 @@ export async function editMerchantDraftDescription(
       WHEN $6::text IS NULL THEN tcp.listing_overrides
       WHEN $6::text = '' THEN tcp.listing_overrides - 'category'
       ELSE jsonb_set(tcp.listing_overrides, '{category}', to_jsonb($6::text))
-    END || jsonb_build_object('description', $4::text),
+    END || jsonb_build_object('description', $4::text)
+      || CASE WHEN $7::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('supplier', $7::jsonb) END
+      || CASE WHEN $8::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('videoUrl', NULLIF($8::text, '')) END
+      || CASE WHEN $9::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('brand', NULLIF($9::text, '')) END,
       updated_at = now()
     FROM public.catalogue_products cp
     WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.id = $3 AND tcp.status = 'draft'
       AND tcp.product_id = cp.id AND (cp.slug = $5 OR cp.slug LIKE 'merchant-draft-%')
     RETURNING tcp.id
-  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null]);
+  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null, supplier ? JSON.stringify(supplier) : null, videoUrl ?? null, brand ?? null]);
   return rows.length === 1;
 }

@@ -1,18 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
-import { merchantFulfilmentOptions } from "@/lib/merchant-first-product";
+import { detectSupplierPlatform, merchantFulfilmentOptions, supplierPlatforms } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
 import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
 
-export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket }: {
-  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS;
+export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket, preferOwnStock = false }: {
+  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS; preferOwnStock?: boolean;
 }) {
+  const [priceMessage, setPriceMessage] = useState("");
+  const [supplierLink, setSupplierLink] = useState<string>();
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(inCatalogue ? addCatalogueProduct.bind(null, requestId ?? null) : saveFirstProduct, {});
   const values = state.values ?? draft;
@@ -40,6 +42,10 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               <div className={workspace.draftWideField}>
                 <label htmlFor="first-product-name">Product name</label>
                 <input id="first-product-name" name="name" required maxLength={120} defaultValue={state.values?.name} />
+              </div>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="first-product-brand">Brand name (optional)</label>
+                <input id="first-product-brand" name="brand" maxLength={80} defaultValue={state.values?.brand} />
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-industry">Business category</label>
@@ -76,7 +82,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-fulfilment">Who fulfils orders?</label>
-                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={values?.fulfilment ?? ""}>
+                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={state.values?.fulfilment ?? (preferOwnStock ? "own_stock" : values?.fulfilment ?? "")}>
                 <option value="" disabled>Choose a fulfilment method</option>
                 {Object.entries(merchantFulfilmentOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select>
@@ -92,8 +98,70 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                 <textarea id="first-product-description" name="description" maxLength={1000} rows={4}
                 aria-describedby="first-product-description-help"
                 defaultValue={state.values?.description} />
+                <label htmlFor="first-product-video">Watch product video link (optional)</label>
+                <input id="first-product-video" name="videoUrl" type="url" maxLength={500} placeholder="Public TikTok, Instagram or YouTube link" defaultValue={state.values?.videoUrl} />
               </div>
             </div>
+          </section>
+          <section id="source-by-link" className={workspace.draftSection} aria-labelledby="draft-supplier-heading">
+            <h3 id="draft-supplier-heading">Source by Link</h3>
+            <p>Already know where to buy this product? Save the supplier link and costs in your selling currency. You can also use the link to restock.</p>
+            <div className={workspace.draftFields}>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="draft-supplier-url">Supplier product link</label>
+                <input id="draft-supplier-url" name="supplierUrl" type="url" maxLength={500} placeholder="https://…" defaultValue={state.values?.supplier?.url} onChange={event => setSupplierLink(event.target.value)} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-platform">Source platform</label>
+                <select id="draft-supplier-platform" name="supplierPlatform" defaultValue={state.values?.supplier?.platform ?? ""}>
+                  <option value="">From the link · {supplierPlatforms[detectSupplierPlatform(supplierLink ?? state.values?.supplier?.url ?? "")]}</option>
+                  {Object.entries(supplierPlatforms).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-company">Supplier company or seller</label>
+                <input id="draft-supplier-company" name="supplierCompany" maxLength={120} placeholder="Seller name, if known" defaultValue={state.values?.supplier?.company} />
+              </div>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="draft-supplier-variant">Exact variant or supplier SKU</label>
+                <input id="draft-supplier-variant" name="supplierVariant" maxLength={120} defaultValue={state.values?.supplier?.variant} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-cost">Supplier item cost</label>
+                <input id="draft-supplier-cost" name="supplierItemCost" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.itemCost} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-shipping">Supplier shipping per unit</label>
+                <input id="draft-supplier-shipping" name="supplierShipping" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.shipping} />
+              </div>
+            </div>
+            <div className={workspace.draftFields}>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-markup">Amount to add to supplier costs</label>
+                <input id="draft-supplier-markup" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" />
+              </div>
+              <div className={workspace.draftField}>
+                <button type="button" className={workspace.secondaryButton} onClick={event => {
+                  const form = event.currentTarget.form;
+                  const item = form?.querySelector<HTMLInputElement>("#draft-supplier-cost");
+                  const shipping = form?.querySelector<HTMLInputElement>("#draft-supplier-shipping");
+                  const markup = form?.querySelector<HTMLInputElement>("#draft-supplier-markup");
+                  const price = form?.querySelector<HTMLInputElement>("#first-product-price");
+                  if (!item?.value || !markup?.value || !price || ![item, shipping, markup].every(input => input?.checkValidity())) {
+                    setPriceMessage("Enter a valid item cost and amount to add.");
+                    return;
+                  }
+                  const total = [item, shipping, markup].reduce((sum, input) => sum + Math.round(Number(input?.value ?? "") * 100), 0);
+                  if (total < 1 || total > 9_999_999_999) {
+                    setPriceMessage("The resulting selling price is outside the allowed range.");
+                    return;
+                  }
+                  price.value = (total / 100).toFixed(2);
+                  setPriceMessage(`Selling price set to ${price.value} in the selected market’s currency.`);
+                }}>Set selling price</button>
+              </div>
+            </div>
+            <p role="status">{priceMessage}</p>
           </section>
           <button type="submit" className={workspace.primaryButton}>{pending ? "Saving product…" : "Save product draft"}</button>
         </fieldset>

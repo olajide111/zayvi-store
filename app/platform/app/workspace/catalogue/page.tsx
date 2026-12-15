@@ -1,3 +1,4 @@
+import { supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,7 +14,7 @@ import workspace from "../workspace.module.css";
 const cataloguePath = "/platform/app/workspace/catalogue";
 const catalogueMarkets = [null, "GB", "NG"] as const;
 
-export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string }> }) {
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -25,7 +26,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   ]);
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
-  const { saved, market } = await searchParams;
+  const { saved, market, source } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
 
@@ -41,7 +42,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
         <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} />
+          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} />
         </section>
       ) : (
         <>
@@ -53,7 +54,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           )}
           <div className={styles.onboardingGrid}>
             <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
@@ -71,7 +72,8 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
               {visibleProducts.length === 0 && <p role="status">There are no drafts in this market among the products loaded.</p>}
               {visibleProducts.map(product => {
                 const market = INITIAL_MARKETS[product.market];
-                const price = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency }).format(Number(product.price));
+                const marketPrice = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency });
+                const price = marketPrice.format(Number(product.price));
                 const draftPhoto = olaProductPhoto(draftPhotos, product.id);
                 const publishedPhoto = olaProductPhoto(publishedPhotos, product.id);
                 const photoStatus = !content ? "Status unavailable" : draftPhoto !== publishedPhoto
@@ -81,7 +83,17 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                   <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
-                    <DescriptionForm id={product.id} description={product.description} category={product.category} />
+                    {product.supplier && (
+                      <details>
+                        <summary>Source by Link · {supplierPlatforms[product.supplier.platform ?? "unknown"]}</summary>
+                        <p>Supplier: {product.supplier.company || "Unknown seller"}</p>
+                        <p>Item {marketPrice.format(Number(product.supplier.itemCost))} · Shipping {marketPrice.format(Number(product.supplier.shipping))}</p>
+                        <p>Price less supplier item and shipping costs: {marketPrice.format(Number(product.price) - Number(product.supplier.itemCost) - Number(product.supplier.shipping))}</p>
+                        {product.supplier.variant && <p>Variant or SKU: {product.supplier.variant}</p>}
+                        <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
+                      </details>
+                    )}
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} brand={product.brand} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>

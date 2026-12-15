@@ -1,5 +1,6 @@
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
+import SupplierBuyingQueue from "./SupplierBuyingQueue";
 import { saveShipment } from "./actions";
 import Link from "next/link";
 import { Info } from "lucide-react";
@@ -75,6 +76,9 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
           <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">View Kredal test payment</Link>
         </section>
       )}
+      {!showTests && customerOrders && <SupplierBuyingQueue orders={customerOrders.flatMap(order => order.supplierDelivery && order.supplierItems?.length ? [{
+        reference: order.orderNumber, currency: order.currency, delivery: order.supplierDelivery, items: order.supplierItems,
+      }] : [])} />}
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
@@ -105,6 +109,22 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                   <div><dt>Fulfilment</dt><dd>{label(order.fulfilmentStatus)}</dd></div>
                   <div><dt>Open returns</dt><dd>{order.openReturns}</dd></div>
                 </dl>
+                {order.supplierItems?.length ? (
+                  <details>
+                    <summary>Supplier purchase details</summary>
+                    <p>{order.preview ? "Preview only. Do not place a supplier order for this test." : "Review the current listing, cost and availability before ordering."}</p>
+                    <ul>
+                      {order.supplierItems.map(({ name, quantity, source }, index) => (
+                        <li key={index}>
+                          <strong>{name} × {quantity}</strong>
+                          {source.variant && <p>Variant or SKU: {source.variant}</p>}
+                          <p>Current supplier cost per unit: {order.currency} {source.itemCost} + {source.shipping} shipping</p>
+                          <a className={workspace.inlineLink} href={source.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
                 <details>
                   <summary>Shipment tracking {order.shipments?.length ? `(${order.shipments.length})` : null}</summary>
                   {order.shipments === null ? (

@@ -1,5 +1,6 @@
 import { merchantPreviewDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import Link from "next/link";
+import ProductVideoLink from "@/components/themes/ProductVideoLink";
 import Image from "next/image";
 import { headers } from "next/headers";
 import type { CSSProperties } from "react";
@@ -72,7 +73,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       price: formatPrice(item.price),
       themeProduct: {
         id: item.id, name: item.name, category: item.category ?? item.industry,
-        price: Number(item.price), currency: market.currency, description: item.description ?? "", image,
+        price: Number(item.price), currency: market.currency, description: item.description ?? "", image, videoUrl: item.videoUrl, brand: item.brand,
       },
       checkoutHref: item.id !== "first-product"
         ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
@@ -82,11 +83,13 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           {image && <Image src={image} unoptimized referrerPolicy="no-referrer" alt={item.name} width={400} height={500} className={previewStyles.merchantProductPhoto} />}
           <p className={shop.cardCategory}>{item.category ?? item.industry}</p>
           <h3 className={shop.cardTitle}>{item.name}</h3>
+          {item.brand && <p className={shop.cardCategory}>{item.brand}</p>}
           <p className={shop.cardPrice}>{formatPrice(item.price)}</p>
           {item.description && <details className={previewStyles.productDetails}>
             <summary>Product details</summary>
             <p className={previewStyles.sectionCopy}>{item.description}</p>
           </details>}
+          <ProductVideoLink href={item.videoUrl} />
         </>
       ),
     };

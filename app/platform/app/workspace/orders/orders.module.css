@@ -16,3 +16,14 @@
 .order form { display: grid; gap: 10px; margin-block: 10px; max-width: 430px; }
 .order form label { display: grid; gap: 4px; }
 .order input { border: 1px solid var(--line); padding: 9px; border-radius: 6px; }
+
+.buyingQueue { display: grid; gap: 12px; margin-block: 18px; }
+.buyingHeader { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding-block: 8px; }
+.buyingHeader :is(select, button), .buyingFields input { min-height: 44px; }
+.buyingHeader button:disabled { opacity: .55; cursor: default; }
+.buyingHeader select { display: block; padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.buyingFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: 10px; margin-block: 12px; }
+.buyingFields label { min-width: 0; display: grid; gap: 4px; font-size: .875rem; }
+.buyingFields input { width: 100%; }
+.buyingList { display: grid; gap: 10px; }
+.buyingList .order details { margin-top: 0; border: 0; }

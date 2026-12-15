@@ -1,17 +1,18 @@
 "use server";
 
+import { parseProductVideoLink } from "@/lib/product-video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseMerchantCategory, parseMerchantFirstProduct, type MerchantFirstProduct } from "@/lib/merchant-first-product";
+import { parseMerchantBrand, parseMerchantCategory, parseMerchantFirstProduct, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
 import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<keyof MerchantFirstProduct, string>;
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
-function field(data: FormData, name: keyof MerchantFirstProduct, maxLength: number) {
+function field(data: FormData, name: string, maxLength: number) {
   const value = data.get(name);
   return typeof value === "string" ? value.slice(0, maxLength + 1) : "";
 }
@@ -36,8 +37,25 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     market: field(data, "market", 2),
     fulfilment: field(data, "fulfilment", 24),
     price: field(data, "price", 11),
+    videoUrl: field(data, "videoUrl", 500).trim(),
+    brand: field(data, "brand", 80),
+    supplier: {
+      url: field(data, "supplierUrl", 500).trim(),
+      company: field(data, "supplierCompany", 120),
+      platform: field(data, "supplierPlatform", 16),
+      variant: field(data, "supplierVariant", 120),
+      itemCost: field(data, "supplierItemCost", 11),
+      shipping: field(data, "supplierShipping", 11),
+    },
   };
-  const product = parseMerchantFirstProduct(values);
+  if (parseMerchantBrand(values.brand) === null) return { error: "Enter a brand name of up to 80 characters.", values };
+  if (values.videoUrl && !parseProductVideoLink(values.videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", values };
+  const { supplier: source, ...details } = values;
+  const hasSource = Object.values(source).some(Boolean);
+  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
+  if (!product && hasSource && parseMerchantFirstProduct(details)) {
+    return { error: "Enter a valid HTTPS supplier link and item cost. Use up to two decimal places for costs.", values };
+  }
   if (!product) return { error: "Enter a product name, a positive price with no more than two decimal places, select a business category, market and fulfilment method, and keep any storefront category within 64 characters.", values };
 
   let savedProduct: MerchantFirstProduct;
@@ -70,11 +88,27 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
 
   const description = field(data, "description", 1000);
   if (description.length > 1000) return { error: "Use 1,000 characters or fewer.", description };
+  const videoUrl = data.has("videoUrl") ? field(data, "videoUrl", 500).trim() : undefined;
+  if (videoUrl && !parseProductVideoLink(videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", description };
+  const brand = data.has("brand") ? parseMerchantBrand(field(data, "brand", 80)) : undefined;
+  if (brand === null) return { error: "Enter a brand name of up to 80 characters.", description };
   const rawCategory = data.get("category");
   const category = rawCategory === null ? undefined : parseMerchantCategory(rawCategory);
   if (category === null) return { error: "Enter a storefront category of up to 64 characters.", description };
+  const source = {
+    url: field(data, "supplierUrl", 500).trim(),
+    company: field(data, "supplierCompany", 120),
+    platform: field(data, "supplierPlatform", 16),
+    variant: field(data, "supplierVariant", 120),
+    itemCost: field(data, "supplierItemCost", 11),
+    shipping: field(data, "supplierShipping", 11),
+  };
+  const supplier = Object.values(source).some(Boolean)
+    ? parseSupplierSource({ ...source, platform: source.platform || undefined, shipping: source.shipping || "0" })
+    : undefined;
+  if (supplier === null) return { error: "Check the supplier URL, platform and costs.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}), ...(brand !== undefined ? { brand } : {}) })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {
