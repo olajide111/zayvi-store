@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ComponentProps } from "react";
-import SupplierBuyingQueue from "../../platform/app/workspace/orders/SupplierBuyingQueue";
+import SupplierExportFixture from "./SupplierExportFixture";
 import workspace from "../../platform/app/workspace/workspace.module.css";
 
 export const metadata: Metadata = { title: "Supplier export QA", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-const orders: ComponentProps<typeof SupplierBuyingQueue>["orders"] = [1, 2].map(number => ({
+const orders: ComponentProps<typeof SupplierExportFixture>["orders"] = [1, 2].map(number => ({
   reference: `QA-ORDER-${number}`,
   currency: "GBP",
   delivery: {
@@ -43,7 +43,7 @@ export default function SupplierExportQaPage() {
     <main className={workspace.overview}>
       <h1>Supplier export QA</h1>
       <p>These two sample orders use fictional names and addresses.</p>
-      <SupplierBuyingQueue orders={orders} />
+      <SupplierExportFixture orders={orders} />
     </main>
   );
 }
