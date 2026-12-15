@@ -327,3 +327,5 @@
 .draftFields :is(input, select, textarea):focus-visible { outline: 2px solid #527233; outline-offset: 2px; }
 .draftFields p { color: var(--muted); font-size: .84rem; line-height: 1.45; }
 .draftSection + button { margin-top: 8px; }
+
+.catalogueActions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 18px; }

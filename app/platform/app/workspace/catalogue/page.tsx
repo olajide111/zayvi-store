@@ -28,6 +28,9 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Catalogue<span>.</span></h1>
       <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
+      <div className={workspace.catalogueActions}>
+        <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
+      </div>
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
@@ -39,7 +42,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           {saved === "1" && (
             <div className={styles.actions}>
               <p role="status">Product draft saved.</p>
-              {preferredMarket && <Link className={styles.textLink} href={`/platform/app/workspace/preview?market=${preferredMarket}#merchant-preview-collection`}>Preview this market</Link>}
+              {preferredMarket && <Link className={styles.textLink} href={`/platform/app/workspace/preview?market=${preferredMarket}&shop=collections`}>Preview this market</Link>}
             </div>
           )}
           <div className={styles.onboardingGrid}>
@@ -69,9 +72,10 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     <DescriptionForm id={product.id} description={product.description} category={product.category} />
                     {isOlaCollectionStore(store) && <details>
-                      <summary>Product photo filename</summary>
+                      <summary>Product photos</summary>
+                      <p>Use this filename when assigning a photo in the storefront editor.</p>
                       <p><code>{product.id}.webp</code></p>
-                      <Link className={styles.textLink} href="/platform/app/workspace/content#custom-tabs-heading">Manage storefront photos</Link>
+                      <Link className={workspace.secondaryButton} href="/platform/app/workspace/content#custom-tabs-heading">Open storefront photo settings</Link>
                     </details>}
                   </article>
                 );
