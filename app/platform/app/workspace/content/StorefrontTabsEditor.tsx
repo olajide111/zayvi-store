@@ -63,7 +63,7 @@ export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }
         <ul>{olaCollectionDesigns.map(([key, name]) => <li key={key}>{name} <code>{key}-1.webp</code> to <code>{key}-4.webp</code></li>)}</ul>
       </details>}
       {olaArtwork && <details>
-        <summary>Add photos to catalogue products</summary>
+        <summary id="catalogue-photo-guide">Add photos to catalogue products</summary>
         <p>Use a photo of the exact garment you stock or have permission to sell and photograph. Upload each WebP image to your HTTPS image directory with its catalogue draft ID as the filename. Add a tab named {olaProductPhotosTab}, enter the directory URL, then list the approved draft IDs on the second line, separated by commas.</p>
       </details>}
     </section>
