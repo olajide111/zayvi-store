@@ -18,6 +18,7 @@ export type MerchantFirstProduct = {
   description: string;
   supplier?: MerchantSupplierSource;
   videoUrl?: string;
+  brand?: string;
 };
 
 export const supplierPlatforms = {
@@ -76,13 +77,17 @@ export function parseSupplierSource(value: unknown): MerchantSupplierSource | nu
   }
 }
 
+export function parseMerchantBrand(value: unknown): string | null {
+  return typeof value === "string" && value.length <= 80 && !/\p{Cc}/u.test(value) ? value.trim() : null;
+}
+
 export function parseMerchantCategory(value: unknown): string | null {
   return typeof value === "string" && value.length <= 64 && !/\p{Cc}/u.test(value) ? value.trim() : null;
 }
 
 export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { name, industry, market, fulfilment, price, description, category, supplier, videoUrl } = value as Record<string, unknown>;
+  const { name, industry, market, fulfilment, price, description, category, supplier, videoUrl, brand } = value as Record<string, unknown>;
   const cleanName = typeof name === "string" ? name.trim() : "";
   if (!cleanName || cleanName.length > 120 || /\p{Cc}/u.test(cleanName) ||
       typeof industry !== "string" || !BUSINESS_TYPES.some(option => option === industry) ||
@@ -90,13 +95,15 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
       typeof fulfilment !== "string" || !Object.hasOwn(merchantFulfilmentOptions, fulfilment) ||
       typeof price !== "string" || !/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 ||
       typeof description !== "string" || description.length > 1000 || description.includes("\0")) return null;
+  const cleanBrand = brand === undefined || brand === null ? "" : parseMerchantBrand(brand);
+  if (cleanBrand === null) return null;
   const customCategory = parseMerchantCategory(category ?? "");
   if (customCategory === null) return null;
   const source = supplier === undefined || supplier === null ? undefined : parseSupplierSource(supplier);
   if (source === null) return null;
   const video = videoUrl === undefined || videoUrl === null || videoUrl === "" ? undefined : parseProductVideoLink(videoUrl);
   if (video === null) return null;
-  return { ...(video ? { videoUrl: video } : {}), ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
+  return { ...(cleanBrand ? { brand: cleanBrand } : {}), ...(video ? { videoUrl: video } : {}), ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
 }
 
 export function parseMerchantCheckoutProduct(value: unknown) {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { managedSourcingMethod, sourcingMethodLabels } from "@/lib/sourcing-methods";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { sourceCurrency, sourcingPage, sourcingPageSize } from "@/lib/merchant-sourcing";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -13,11 +14,12 @@ const status = {
   accepted: "Catalogue draft created", closed: "Closed by you",
 };
 
-export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string; draft?: string | string[] }> }) {
+export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string; draft?: string | string[]; method?: string | string[] }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const { result, page, draft } = await searchParams;
+  const { result, page, draft, method } = await searchParams;
   const current = sourcingPage(page);
+  const requestedMethod = managedSourcingMethod(method);
   const draftId = parseMerchantCheckoutProduct(draft);
   const [requests, products] = await Promise.all([
     session.runtime.sourcing.read(session.token, current).catch(() => null),
@@ -30,10 +32,23 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       <h1>Product sourcing<span>.</span></h1>
       <p className={styles.lead}>Tell Zayvi what you need. Review the supplier terms and add an offer you accept to your catalogue as a draft.</p>
       {!draftId && (
-        <div className={workspace.catalogueActions}>
-          <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue#source-by-link">Source by Link</Link>
-          {requests !== null && <Link className={workspace.secondaryButton} href="#request-product">Request a supplier</Link>}
-        </div>
+        <section className={workspace.section} aria-labelledby="merchant-sourcing-methods">
+          <h2 id="merchant-sourcing-methods">Choose how to source</h2>
+          <div className={workspace.cardGrid}>
+            <article className={workspace.card}><h3>{sourcingMethodLabels.own}</h3><p>Sell stock you own or products you make under your brand.</p>
+              <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue?source=own#first-product">Add your product</Link>
+            </article>
+            <article className={workspace.card}><h3>{sourcingMethodLabels.print}</h3><p>Request a product to print with your artwork through Printful.</p>
+              {requests !== null && <Link className={workspace.secondaryButton} href="?method=print#request-product">Request a print product</Link>}
+            </article>
+            <article className={workspace.card}><h3>{sourcingMethodLabels.cj}</h3><p>Request a CJ product and review supplier price and delivery before accepting.</p>
+              {requests !== null && <Link className={workspace.secondaryButton} href="?method=cj#request-product">Request a CJ product</Link>}
+            </article>
+            <article className={workspace.card}><h3>{sourcingMethodLabels.link}</h3><p>Save a known seller, exact variant, supplier link and costs.</p>
+              <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue#source-by-link">Add a supplier link</Link>
+            </article>
+          </div>
+        </section>
       )}
       {result === "saved" && <p role="status">Request updated.</p>}
       {result === "unavailable" && <p role="alert">We couldn’t save that change. Check the fields and the current request status, then try again.</p>}
@@ -50,8 +65,15 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
             <input type="hidden" name="request" value={randomUUID()} />
             <label>Product<input name="product" required maxLength={120} defaultValue={productDraft?.name} /></label>
             <label>Market<select name="market" required defaultValue={productDraft?.market ?? "GB"}><option value="GB">United Kingdom · GBP</option><option value="NG">Nigeria · NGN</option></select></label>
+            <label>Preferred sourcing method
+              <select name="method" defaultValue={requestedMethod ?? ""}>
+                <option value="">Any Zayvi-reviewed supplier</option>
+                <option value="print">{sourcingMethodLabels.print} · Printful</option>
+                <option value="cj">{sourcingMethodLabels.cj}</option>
+              </select>
+            </label>
             <label>Maximum landed cost per unit in market currency<input name="budget" type="number" inputMode="decimal" min="0.01" step="0.01" max="99999999.99" required /></label>
-            <label>Requirements<textarea name="details" maxLength={1000} placeholder="Include quantities, variants and delivery requirements." /></label>
+            <label>Requirements<textarea name="details" maxLength={960} placeholder="Include quantities, variants and delivery requirements." /></label>
             <button className={styles.primary}>Submit request</button>
           </form>
           <section className={styles.onboardingAside} aria-label="Recent sourcing requests">
@@ -61,6 +83,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
               <article key={request.id} className={styles.onboardingForm}>
                 <h3>{request.product}</h3>
                 <p>{status[request.status]} · {request.market === "GB" ? "UK" : "Nigeria"} · Budget {sourceCurrency(request.market, request.budgetMinor)}</p>
+                {request.details && <p>{request.details}</p>}
                 {request.reviewNote && <p>{request.reviewNote}</p>}
                 {request.offer && (
                   <>

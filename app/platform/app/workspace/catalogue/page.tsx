@@ -14,7 +14,7 @@ import workspace from "../workspace.module.css";
 const cataloguePath = "/platform/app/workspace/catalogue";
 const catalogueMarkets = [null, "GB", "NG"] as const;
 
-export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string }> }) {
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -26,7 +26,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   ]);
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
-  const { saved, market } = await searchParams;
+  const { saved, market, source } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
 
@@ -42,7 +42,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
         <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} />
+          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} />
         </section>
       ) : (
         <>
@@ -54,7 +54,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           )}
           <div className={styles.onboardingGrid}>
             <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
+              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
             <section className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
@@ -93,7 +93,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                         <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
                       </details>
                     )}
-                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} />
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} brand={product.brand} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sourcingMethodLabels } from "@/lib/sourcing-methods";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 
 import { useEffect, useMemo, useState } from "react";
@@ -234,9 +235,22 @@ export default function AdminSourcingPage() {
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Insights" title="Sourcing intelligence" description="Compare supplier offers and stock options by market.">
         <Link href="/admin/suppliers" prefetch={false} className={adminAction}>Suppliers</Link>
+        <Link href="/admin/staff/sourcing" prefetch={false} className={adminAction}>Merchant requests</Link>
       </AdminPageHeading>
 
       <section className="mx-auto max-w-[1500px] px-4 py-5 sm:px-7 lg:px-8">
+        <section className="mb-6" aria-labelledby="admin-sourcing-methods">
+          <h2 id="admin-sourcing-methods" className="mb-3 text-lg font-semibold">Sourcing methods</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {([["own","/admin/products","Manage catalogue","Manage merchant-owned products and stock listings."],["print","/admin/printful","Open Printful drafts","Review print designs and supplier draft readiness."],["cj","/admin/discovery/connections","Open source connections","Check the CJ connector, catalogue imports and supplier data."],["link","/admin/orders","Review order fulfilment","Review orders that may need manual supplier purchasing."]] as const).map(([method, href, action, detail]) => (
+              <article key={method} className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4">
+                <h3 className="font-semibold">{sourcingMethodLabels[method]}</h3>
+                <p className="text-sm text-gray-600">{detail}</p>
+                <Link href={href} prefetch={false} className={`${adminAction} mt-auto self-start`}>{action}</Link>
+              </article>
+            ))}
+          </div>
+        </section>
         <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>

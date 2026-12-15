@@ -10,8 +10,8 @@ import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
 
-export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket }: {
-  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS;
+export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket, preferOwnStock = false }: {
+  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS; preferOwnStock?: boolean;
 }) {
   const [priceMessage, setPriceMessage] = useState("");
   const [supplierLink, setSupplierLink] = useState<string>();
@@ -42,6 +42,10 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               <div className={workspace.draftWideField}>
                 <label htmlFor="first-product-name">Product name</label>
                 <input id="first-product-name" name="name" required maxLength={120} defaultValue={state.values?.name} />
+              </div>
+              <div className={workspace.draftWideField}>
+                <label htmlFor="first-product-brand">Brand name (optional)</label>
+                <input id="first-product-brand" name="brand" maxLength={80} defaultValue={state.values?.brand} />
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-industry">Business category</label>
@@ -78,7 +82,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-fulfilment">Who fulfils orders?</label>
-                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={values?.fulfilment ?? ""}>
+                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={state.values?.fulfilment ?? (preferOwnStock ? "own_stock" : values?.fulfilment ?? "")}>
                 <option value="" disabled>Choose a fulfilment method</option>
                 {Object.entries(merchantFulfilmentOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select>
