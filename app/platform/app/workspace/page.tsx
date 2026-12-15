@@ -124,9 +124,12 @@ export default async function MerchantWorkspace() {
           <h2 id="workspace-status">Store setup</h2>
         </div>
         <div className={workspace.cardGrid}>
-          {setupCards.map(({ title, detail, href, action, complete }) => (
+          {setupCards.map(({ title, detail, href, action, complete }, index) => (
             <article className={workspace.card} key={title}>
-              <div className={workspace.cardHeading}><h3>{title}</h3>{complete && <span className={styles.workspaceComplete}>Set up</span>}</div>
+              <div className={workspace.cardHeading}>
+                <h3>{index + 1}. {title}</h3>
+                {complete && <span className={styles.workspaceComplete}>Set up</span>}
+              </div>
               <p>{detail}</p>
               <Link href={href} className={workspace.secondaryButton}>{action}</Link>
             </article>
