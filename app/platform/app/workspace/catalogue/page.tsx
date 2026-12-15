@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { marketCode } from "@/lib/storefront-market";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
-import { isOlaCollectionStore } from "@/lib/ola-collection-designs";
+import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
 import DescriptionForm from "./DescriptionForm";
@@ -18,7 +18,13 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding");
-  const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
+  const olaPhotos = isOlaCollectionStore(store);
+  const [products, content] = await Promise.all([
+    session.runtime.firstProduct.list(session.token).catch(() => null),
+    olaPhotos ? session.runtime.content.read(session.token).catch(() => null) : null,
+  ]);
+  const draftPhotos = olaArtworkOverrides(content?.draft?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
+  const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const { saved, market } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
@@ -66,6 +72,11 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
               {visibleProducts.map(product => {
                 const market = INITIAL_MARKETS[product.market];
                 const price = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency }).format(Number(product.price));
+                const draftPhoto = olaProductPhoto(draftPhotos, product.id);
+                const publishedPhoto = olaProductPhoto(publishedPhotos, product.id);
+                const photoStatus = !content ? "Status unavailable" : draftPhoto !== publishedPhoto
+                  ? (draftPhoto ? "Draft change awaiting publication" : "Draft removal awaiting publication")
+                  : publishedPhoto ? "Assigned in published Preview" : "No photo assigned";
                 return (
                   <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
@@ -74,11 +85,11 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>
-                    {isOlaCollectionStore(store) && <details>
-                      <summary>Product photos</summary>
+                    {olaPhotos && <details>
+                      <summary>Product photos · {photoStatus}</summary>
                       <p>Use this filename when assigning a photo in the storefront editor.</p>
                       <p><code>{product.id}.webp</code></p>
-                      <Link className={workspace.secondaryButton} href="/platform/app/workspace/content#custom-tabs-heading">Open storefront photo settings</Link>
+                      <Link className={workspace.secondaryButton} href="/platform/app/workspace/content#catalogue-photo-guide">Open storefront photo settings</Link>
                     </details>}
                   </article>
                 );
