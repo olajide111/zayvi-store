@@ -5,9 +5,10 @@ import { supplierPlatforms, type MerchantSupplierSource } from "@/lib/merchant-f
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 
-export default function DescriptionForm({ id, description, category, supplier }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource }) {
+export default function DescriptionForm({ id, description, category, supplier, videoUrl }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string }) {
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
+  const [videoValue, setVideoValue] = useState(videoUrl ?? "");
   const [descriptionValue, setDescriptionValue] = useState(description);
   const [source, setSource] = useState({
     supplierUrl: supplier?.url ?? "",
@@ -31,6 +32,8 @@ export default function DescriptionForm({ id, description, category, supplier }:
         value={categoryValue} onChange={event => setCategoryValue(event.target.value)} disabled={pending} />
       <label htmlFor={id}>Product description</label>
       <textarea id={id} name="description" rows={4} maxLength={1000} value={descriptionValue} onChange={event => setDescriptionValue(event.target.value)} disabled={pending} />
+      <label htmlFor={id + "-video"}>Watch product video link (optional)</label>
+      <input id={id + "-video"} name="videoUrl" type="url" maxLength={500} value={videoValue} onChange={event => setVideoValue(event.target.value)} disabled={pending} />
       <details>
         <summary>Edit Source by Link</summary>
         <label htmlFor={id + "-supplier-platform"}>Source platform</label>

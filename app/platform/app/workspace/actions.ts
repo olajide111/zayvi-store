@@ -1,5 +1,6 @@
 "use server";
 
+import { parseProductVideoLink } from "@/lib/product-video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseMerchantCategory, parseMerchantFirstProduct, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
@@ -36,6 +37,7 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     market: field(data, "market", 2),
     fulfilment: field(data, "fulfilment", 24),
     price: field(data, "price", 11),
+    videoUrl: field(data, "videoUrl", 500).trim(),
     supplier: {
       url: field(data, "supplierUrl", 500).trim(),
       company: field(data, "supplierCompany", 120),
@@ -45,6 +47,7 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
       shipping: field(data, "supplierShipping", 11),
     },
   };
+  if (values.videoUrl && !parseProductVideoLink(values.videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", values };
   const { supplier: source, ...details } = values;
   const hasSource = Object.values(source).some(Boolean);
   const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
@@ -83,6 +86,8 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
 
   const description = field(data, "description", 1000);
   if (description.length > 1000) return { error: "Use 1,000 characters or fewer.", description };
+  const videoUrl = data.has("videoUrl") ? field(data, "videoUrl", 500).trim() : undefined;
+  if (videoUrl && !parseProductVideoLink(videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", description };
   const rawCategory = data.get("category");
   const category = rawCategory === null ? undefined : parseMerchantCategory(rawCategory);
   if (category === null) return { error: "Enter a storefront category of up to 64 characters.", description };
@@ -99,7 +104,7 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
     : undefined;
   if (supplier === null) return { error: "Check the supplier URL, platform and costs.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}) })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}) })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {

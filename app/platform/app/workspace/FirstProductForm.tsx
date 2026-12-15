@@ -94,6 +94,8 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                 <textarea id="first-product-description" name="description" maxLength={1000} rows={4}
                 aria-describedby="first-product-description-help"
                 defaultValue={state.values?.description} />
+                <label htmlFor="first-product-video">Watch product video link (optional)</label>
+                <input id="first-product-video" name="videoUrl" type="url" maxLength={500} placeholder="Public TikTok, Instagram or YouTube link" defaultValue={state.values?.videoUrl} />
               </div>
             </div>
           </section>

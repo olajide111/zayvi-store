@@ -1,3 +1,4 @@
+import { parseProductVideoLink } from "./product-video";
 import { BUSINESS_TYPES } from "./theme-studio";
 import { INITIAL_MARKETS } from "./commerce-intelligence";
 
@@ -16,6 +17,7 @@ export type MerchantFirstProduct = {
   price: string;
   description: string;
   supplier?: MerchantSupplierSource;
+  videoUrl?: string;
 };
 
 export const supplierPlatforms = {
@@ -80,7 +82,7 @@ export function parseMerchantCategory(value: unknown): string | null {
 
 export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { name, industry, market, fulfilment, price, description, category, supplier } = value as Record<string, unknown>;
+  const { name, industry, market, fulfilment, price, description, category, supplier, videoUrl } = value as Record<string, unknown>;
   const cleanName = typeof name === "string" ? name.trim() : "";
   if (!cleanName || cleanName.length > 120 || /\p{Cc}/u.test(cleanName) ||
       typeof industry !== "string" || !BUSINESS_TYPES.some(option => option === industry) ||
@@ -92,7 +94,9 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
   if (customCategory === null) return null;
   const source = supplier === undefined || supplier === null ? undefined : parseSupplierSource(supplier);
   if (source === null) return null;
-  return { ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
+  const video = videoUrl === undefined || videoUrl === null || videoUrl === "" ? undefined : parseProductVideoLink(videoUrl);
+  if (video === null) return null;
+  return { ...(video ? { videoUrl: video } : {}), ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
 }
 
 export function parseMerchantCheckoutProduct(value: unknown) {

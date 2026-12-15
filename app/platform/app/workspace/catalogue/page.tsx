@@ -93,7 +93,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                         <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
                       </details>
                     )}
-                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} />
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>
