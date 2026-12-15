@@ -130,10 +130,12 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
     try {
       const shipments = order.shipments === undefined ? null : parseShipments(order.shipments);
       const returns = order.returns === undefined ? null : parseReturns(order.returns);
-      const supplierItems = Array.isArray(order.supplierItems) ? order.supplierItems.flatMap(item => {
-        const source = parseSupplierSource(item?.source);
-        return source && typeof item.name === "string" && Number.isSafeInteger(item.quantity) && item.quantity > 0
-          ? [{ name: item.name, quantity: item.quantity, source }] : [];
+      const supplierItems = Array.isArray(order.supplierItems) ? order.supplierItems.flatMap((item: unknown) => {
+        if (!item || typeof item !== "object") return [];
+        const { name, quantity, source: rawSource } = item as Record<string, unknown>;
+        const source = parseSupplierSource(rawSource);
+        return source && typeof name === "string" && typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0
+          ? [{ name, quantity, source }] : [];
       }) : [];
       result.push({ ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
