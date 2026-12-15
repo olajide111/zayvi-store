@@ -32,7 +32,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       {!draftId && (
         <div className={workspace.catalogueActions}>
           <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue#source-by-link">Source by Link</Link>
-          <Link className={workspace.secondaryButton} href="#request-product">Request a supplier</Link>
+          {requests !== null && <Link className={workspace.secondaryButton} href="#request-product">Request a supplier</Link>}
         </div>
       )}
       {result === "saved" && <p role="status">Request updated.</p>}
