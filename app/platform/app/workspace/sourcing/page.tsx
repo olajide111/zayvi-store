@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { sourceCurrency, sourcingPage, sourcingPageSize } from "@/lib/merchant-sourcing";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { updateSellerSourcing } from "./actions";
@@ -11,12 +12,17 @@ const status = {
   accepted: "Catalogue draft created", closed: "Closed by you",
 };
 
-export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string }> }) {
+export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string; draft?: string | string[] }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const { result, page } = await searchParams;
+  const { result, page, draft } = await searchParams;
   const current = sourcingPage(page);
-  const requests = await session.runtime.sourcing.read(session.token, current).catch(() => null);
+  const draftId = parseMerchantCheckoutProduct(draft);
+  const [requests, products] = await Promise.all([
+    session.runtime.sourcing.read(session.token, current).catch(() => null),
+    draftId ? session.runtime.firstProduct.list(session.token).catch(() => null) : null,
+  ]);
+  const productDraft = products?.find(product => product.id === draftId);
 
   return (
     <main className={styles.innerPage}>
@@ -26,12 +32,17 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       {result === "unavailable" && <p role="alert">We couldn’t save that change. Check the fields and the current request status, then try again.</p>}
       {requests === null ? <p role="status">Product sourcing is temporarily unavailable.</p> : (
         <div className={styles.onboardingGrid}>
-          <form className={styles.onboardingForm} action={updateSellerSourcing}>
+          <form id="request-product" className={styles.onboardingForm} action={updateSellerSourcing}>
             <h2>Request a product</h2>
+            {productDraft ? (
+              <p>Check the details below and add your maximum landed cost. An accepted offer creates its own catalogue draft.{" "}
+                <Link href={`/platform/app/workspace/catalogue#draft-${productDraft.id}`} className={styles.textLink}>Open original draft</Link>
+              </p>
+            ) : draft !== undefined && <p role="status">The draft is unavailable. You can still enter the request details here.</p>}
             <input type="hidden" name="intent" value="request" />
             <input type="hidden" name="request" value={randomUUID()} />
-            <label>Product<input name="product" required maxLength={120} /></label>
-            <label>Market<select name="market" required><option value="GB">United Kingdom · GBP</option><option value="NG">Nigeria · NGN</option></select></label>
+            <label>Product<input name="product" required maxLength={120} defaultValue={productDraft?.name} /></label>
+            <label>Market<select name="market" required defaultValue={productDraft?.market ?? "GB"}><option value="GB">United Kingdom · GBP</option><option value="NG">Nigeria · NGN</option></select></label>
             <label>Maximum landed cost per unit in market currency<input name="budget" type="number" inputMode="decimal" min="0.01" step="0.01" max="99999999.99" required /></label>
             <label>Requirements<textarea name="details" maxLength={1000} placeholder="Include quantities, variants and delivery requirements." /></label>
             <button className={styles.primary}>Submit request</button>
