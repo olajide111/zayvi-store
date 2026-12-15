@@ -1,5 +1,6 @@
 "use client";
 
+import { supplierPlatforms } from "@/lib/merchant-first-product";
 import { useState } from "react";
 import type { MerchantOrderSummary, SupplierDelivery } from "@/lib/merchant-orders";
 import workspace from "../workspace.module.css";
@@ -27,6 +28,9 @@ type BuyingLine = {
   product: string;
   url: string;
   site: string;
+  company: string;
+  platform: string;
+  group: string;
   details: BuyingDetails;
 };
 
@@ -47,9 +51,9 @@ function csvCell(value: string) {
 }
 
 function download(rows: BuyingLine[]) {
-  const columns = ["Zayvi order", "Product", "Supplier link", "Currency", ...fields.map(([, label]) => label), "Country"];
+  const columns = ["Zayvi order", "Product", "Supplier link", "Source platform", "Supplier company or seller", "Currency", ...fields.map(([, label]) => label), "Country"];
   const csv = [columns, ...rows.map(row => [
-    row.reference, row.product, row.url, row.currency, ...fields.map(([name]) => row.details[name]), row.country,
+    row.reference, row.product, row.url, row.platform, row.company, row.currency, ...fields.map(([name]) => row.details[name]), row.country,
   ])].map(row => row.map(csvCell).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
@@ -64,19 +68,24 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
   const [edited, setEdited] = useState<Record<string, Partial<BuyingDetails>>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const rows = orders.flatMap(order => order.items.map(({ id, name, quantity, source }): BuyingLine => {
+    const site = new URL(source.url).hostname;
+    const company = source.company ?? "";
+    const platform = supplierPlatforms[source.platform ?? "unknown"];
+    const group = JSON.stringify([site, platform, company.toLowerCase(), order.currency]);
     return {
       id, reference: order.reference, currency: order.currency, country: order.delivery.countryCode,
-      product: name, url: source.url, site: new URL(source.url).hostname,
+      product: name, url: source.url, site, company, platform, group,
       details: {
         ...order.delivery, variant: source.variant, quantity: String(quantity),
         itemCost: source.itemCost, shipping: source.shipping, ...edited[id],
       },
     };
   }));
-  const sites = Array.from(new Set(rows.map(row => row.site))).sort();
+  const groups = new Map(rows.map(row => [row.group, [row.platform, row.company || "Unknown seller", row.site, row.currency].join(" · ")]));
+  const sites = Array.from(groups.keys()).sort();
   const currentSite = sites.includes(site) ? site : sites[0];
-  const visible = rows.filter(row => row.site === currentSite);
-  const batch = visible.filter(row => selected[row.id] && ready(row.details, row.country));
+  const visible = rows.filter(row => row.group === currentSite);
+  const batch = visible.filter(row => row.company && selected[row.id] && ready(row.details, row.country));
 
   if (!rows.length) return null;
 
@@ -85,9 +94,9 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
       <h2 id="supplier-buying-heading">Supplier buying queue</h2>
       <p>Check the supplier’s current price, stock and delivery before ordering. Edits apply to this download only.</p>
       <div className={styles.buyingHeader}>
-        <label>Supplier website
+        <label>Supplier or platform
           <select value={currentSite} onChange={event => setSite(event.target.value)}>
-            {sites.map(option => <option key={option}>{option}</option>)}
+            {sites.map(option => <option key={option} value={option}>{groups.get(option)}</option>)}
           </select>
         </label>
         <button className={workspace.primaryButton} type="button" disabled={!batch.length} onClick={() => download(batch)}>
@@ -116,8 +125,9 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
                 <p>Delivery: {row.country} · Currency: {row.currency}</p>
                 <p>Supplier total: {row.currency} {((Number(row.details.itemCost) + Number(row.details.shipping)) * Number(row.details.quantity) || 0).toFixed(2)}</p>
                 {!valid && <p>Complete the quantity, costs and delivery address before exporting.</p>}
+                {!row.company && <p>Unknown seller. Download this line on its own, or record the seller on the product before batching.</p>}
                 <div className={styles.buyingHeader}>
-                  <label><input type="checkbox" disabled={!valid} checked={Boolean(selected[row.id]) && valid}
+                  <label><input type="checkbox" disabled={!valid || !row.company} checked={Boolean(selected[row.id]) && valid && Boolean(row.company)}
                     onChange={event => {
                       const checked = event.target.checked;
                       setSelected(previous => ({ ...previous, [row.id]: checked }));

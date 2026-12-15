@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
-import { merchantFulfilmentOptions } from "@/lib/merchant-first-product";
+import { detectSupplierPlatform, merchantFulfilmentOptions, supplierPlatforms } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
 import { addCatalogueProduct, saveFirstProduct } from "./actions";
@@ -14,6 +14,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
   storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS;
 }) {
   const [priceMessage, setPriceMessage] = useState("");
+  const [supplierLink, setSupplierLink] = useState<string>();
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(inCatalogue ? addCatalogueProduct.bind(null, requestId ?? null) : saveFirstProduct, {});
   const values = state.values ?? draft;
@@ -102,7 +103,18 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
             <div className={workspace.draftFields}>
               <div className={workspace.draftWideField}>
                 <label htmlFor="draft-supplier-url">Supplier product link</label>
-                <input id="draft-supplier-url" name="supplierUrl" type="url" maxLength={500} placeholder="https://…" defaultValue={state.values?.supplier?.url} />
+                <input id="draft-supplier-url" name="supplierUrl" type="url" maxLength={500} placeholder="https://…" defaultValue={state.values?.supplier?.url} onChange={event => setSupplierLink(event.target.value)} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-platform">Source platform</label>
+                <select id="draft-supplier-platform" name="supplierPlatform" defaultValue={state.values?.supplier?.platform ?? ""}>
+                  <option value="">From the link · {supplierPlatforms[detectSupplierPlatform(supplierLink ?? state.values?.supplier?.url ?? "")]}</option>
+                  {Object.entries(supplierPlatforms).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="draft-supplier-company">Supplier company or seller</label>
+                <input id="draft-supplier-company" name="supplierCompany" maxLength={120} placeholder="Seller name, if known" defaultValue={state.values?.supplier?.company} />
               </div>
               <div className={workspace.draftWideField}>
                 <label htmlFor="draft-supplier-variant">Exact variant or supplier SKU</label>

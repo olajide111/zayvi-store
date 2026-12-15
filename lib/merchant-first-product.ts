@@ -18,7 +18,38 @@ export type MerchantFirstProduct = {
   supplier?: MerchantSupplierSource;
 };
 
+export const supplierPlatforms = {
+  amazon: "Amazon",
+  tiktok: "TikTok Shop",
+  cj: "CJdropshipping",
+  ebay: "eBay",
+  aliexpress: "AliExpress",
+  etsy: "Etsy",
+  direct: "Supplier website",
+  unknown: "Unknown",
+} as const;
+
+export type SupplierPlatform = keyof typeof supplierPlatforms;
+
+export function detectSupplierPlatform(value: string): SupplierPlatform {
+  try {
+    const { hostname } = new URL(value);
+    const matches = (...domains: string[]) => domains.some(domain => hostname === domain || hostname.endsWith("." + domain));
+    if (matches("amazon.co.uk", "amazon.com", "amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.ca", "amazon.com.au", "amzn.to")) return "amazon";
+    if (matches("tiktok.com", "tiktokshop.com")) return "tiktok";
+    if (matches("cjdropshipping.com")) return "cj";
+    if (matches("ebay.co.uk", "ebay.com", "ebay.de")) return "ebay";
+    if (matches("aliexpress.com", "aliexpress.us")) return "aliexpress";
+    if (matches("etsy.com")) return "etsy";
+  } catch {
+    // A link that cannot be read has no platform suggestion.
+  }
+  return "unknown";
+}
+
 export type MerchantSupplierSource = {
+  company?: string;
+  platform?: SupplierPlatform;
   url: string;
   variant: string;
   itemCost: string;
@@ -27,15 +58,17 @@ export type MerchantSupplierSource = {
 
 export function parseSupplierSource(value: unknown): MerchantSupplierSource | null {
   if (!value || typeof value !== "object") return null;
-  const { url, variant, itemCost, shipping } = value as Record<string, unknown>;
+  const { url, variant, itemCost, shipping, company, platform } = value as Record<string, unknown>;
   const money = (amount: unknown) => typeof amount === "string" && /^\d{1,8}(?:\.\d{1,2})?$/.test(amount);
   if (typeof url !== "string" || url.length > 500 || /\s/.test(url) ||
       typeof variant !== "string" || variant.length > 120 || /\p{Cc}/u.test(variant) ||
+      (company !== undefined && (typeof company !== "string" || company.length > 120 || /\p{Cc}/u.test(company))) ||
+      (platform !== undefined && (typeof platform !== "string" || !Object.hasOwn(supplierPlatforms, platform))) ||
       !money(itemCost) || !money(shipping)) return null;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return null;
-    return { url: parsed.href, variant: variant.trim(), itemCost: Number(itemCost).toFixed(2), shipping: Number(shipping).toFixed(2) };
+    return { company: typeof company === "string" ? company.trim() : "", platform: (platform as SupplierPlatform | undefined) ?? detectSupplierPlatform(url), url: parsed.href, variant: variant.trim(), itemCost: Number(itemCost).toFixed(2), shipping: Number(shipping).toFixed(2) };
   } catch {
     return null;
   }

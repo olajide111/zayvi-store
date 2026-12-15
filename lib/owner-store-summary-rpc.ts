@@ -17,7 +17,7 @@ import type {StoredOwnerSession,OwnerSessionLifecycleStore} from './owner-sessio
 import type {createStoreDatabaseAdapters,StoreDatabaseClient} from './store-database';
 import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
-import {parseMerchantCheckoutProduct,parseMerchantFirstProduct,type MerchantFirstProduct} from './merchant-first-product';
+import {parseMerchantCheckoutProduct,parseMerchantFirstProduct,parseSupplierSource,type MerchantFirstProduct,type MerchantSupplierSource} from './merchant-first-product';
 import {parseMerchantCategory} from "./merchant-first-product";
 import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,listMerchantDraftProducts,readFirstMerchantProduct} from './merchant-first-product-db';
 import {parseDeliveryUpdate,parseDeliveryMarket,parseMerchantDelivery,type DeliveryUpdate,type MerchantDelivery} from './merchant-delivery';
@@ -54,7 +54,7 @@ const productListProtocol={...productReadProtocol,operation:'merchant.product.li
 const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
 const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
 type DraftAdd = { product: MerchantFirstProduct; requestId: string };
-type DraftDescription = { id: string; description: string; category?: string };
+type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource };
 const isUuid = (value: unknown): value is string => typeof value === "string" &&
  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 function checkedDraftAdd(value: unknown): DraftAdd {
@@ -65,7 +65,9 @@ function checkedDraftDescription(value: unknown): DraftDescription {
  if(!record(value)||!isUuid(value.id)||typeof value.description!=='string'||value.description.length>1000||value.description.includes("\0"))throw new OwnerOperationUnavailable();
  const category=value.category===undefined?undefined:parseMerchantCategory(value.category);
  if(category===null)throw new OwnerOperationUnavailable();
- return {id:value.id,description:value.description.trim(),category};
+ const supplier=value.supplier===undefined?undefined:parseSupplierSource(value.supplier);
+ if(supplier===null)throw new OwnerOperationUnavailable();
+ return {id:value.id,description:value.description.trim(),category,...(supplier?{supplier}:{})};
 }
 const contentReadProtocol={...merchantProtocol,operation:'merchant.content.read',typ:'zayvi-merchant-content-read+jwt',resultKey:'content',permission:'store.read'} as const;
 const contentSaveProtocol={...contentReadProtocol,operation:'merchant.content.save',typ:'zayvi-merchant-content-save+jwt',inputKey:'content',permission:'store.update'} as const;
@@ -360,8 +362,8 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   return addMerchantDraftProduct(client,context,product,requestId);
  });
  const describe = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,(client,context,value)=>{
-  const {id,description,category}=checkedDraftDescription(value);
-  return editMerchantDraftDescription(client,context,id,description,category);
+  const {id,description,category,supplier}=checkedDraftDescription(value);
+  return editMerchantDraftDescription(client,context,id,description,category,supplier);
  });
  return {read,create,list,add,describe};
 }

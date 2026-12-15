@@ -1,3 +1,4 @@
+import { supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -84,14 +85,15 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     {product.supplier && (
                       <details>
-                        <summary>Source by Link</summary>
+                        <summary>Source by Link · {supplierPlatforms[product.supplier.platform ?? "unknown"]}</summary>
+                        <p>Supplier: {product.supplier.company || "Unknown seller"}</p>
                         <p>Item {marketPrice.format(Number(product.supplier.itemCost))} · Shipping {marketPrice.format(Number(product.supplier.shipping))}</p>
                         <p>Price less supplier item and shipping costs: {marketPrice.format(Number(product.price) - Number(product.supplier.itemCost) - Number(product.supplier.shipping))}</p>
                         {product.supplier.variant && <p>Variant or SKU: {product.supplier.variant}</p>}
                         <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
                       </details>
                     )}
-                    <DescriptionForm id={product.id} description={product.description} category={product.category} />
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>

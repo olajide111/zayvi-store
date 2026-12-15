@@ -1,13 +1,29 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { supplierPlatforms, type MerchantSupplierSource } from "@/lib/merchant-first-product";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 
-export default function DescriptionForm({ id, description, category }: { id: string; description: string; category?: string }) {
+export default function DescriptionForm({ id, description, category, supplier }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource }) {
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [descriptionValue, setDescriptionValue] = useState(description);
+  const [source, setSource] = useState({
+    supplierUrl: supplier?.url ?? "",
+    supplierCompany: supplier?.company ?? "",
+    supplierPlatform: supplier?.platform ?? "",
+    supplierVariant: supplier?.variant ?? "",
+    supplierItemCost: supplier?.itemCost ?? "",
+    supplierShipping: supplier?.shipping ?? "",
+  });
+  const labels = [
+    ["supplierUrl", "Supplier product link", "url", 500],
+    ["supplierCompany", "Supplier company or seller", "text", 120],
+    ["supplierVariant", "Variant or supplier SKU", "text", 120],
+    ["supplierItemCost", "Supplier item cost", "number", 11],
+    ["supplierShipping", "Supplier shipping per unit", "number", 11],
+  ] as const;
   return (
     <form action={submit}>
       <label htmlFor={id + "-category"}>Storefront category (optional)</label>
@@ -15,6 +31,23 @@ export default function DescriptionForm({ id, description, category }: { id: str
         value={categoryValue} onChange={event => setCategoryValue(event.target.value)} disabled={pending} />
       <label htmlFor={id}>Product description</label>
       <textarea id={id} name="description" rows={4} maxLength={1000} value={descriptionValue} onChange={event => setDescriptionValue(event.target.value)} disabled={pending} />
+      <details>
+        <summary>Edit Source by Link</summary>
+        <label htmlFor={id + "-supplier-platform"}>Source platform</label>
+        <select id={id + "-supplier-platform"} name="supplierPlatform" value={source.supplierPlatform} disabled={pending}
+          onChange={event => setSource({ ...source, supplierPlatform: event.target.value })}>
+          <option value="">Suggest from the link</option>
+          {Object.entries(supplierPlatforms).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        {labels.map(([key, label, type, maxLength]) => (
+          <div key={key}>
+            <label htmlFor={id + "-" + key}>{label}</label>
+            <input id={id + "-" + key} name={key} type={type} maxLength={maxLength} value={source[key]} disabled={pending}
+              min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined}
+              onChange={event => setSource({ ...source, [key]: event.target.value })} />
+          </div>
+        ))}
+      </details>
       <button className={styles.primary} disabled={pending}>{pending ? "Saving…" : "Save product details"}</button>
       {state.error && <p role="alert">{state.error}</p>}
       {state.saved && <p role="status">Product details saved.</p>}

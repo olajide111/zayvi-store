@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { INITIAL_MARKETS } from "./commerce-intelligence";
-import { parseMerchantFirstProduct, type MerchantFirstProduct } from "./merchant-first-product";
+import { parseMerchantFirstProduct, type MerchantFirstProduct, type MerchantSupplierSource } from "./merchant-first-product";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
@@ -111,7 +111,7 @@ export function createSourcedDraftProduct(
 }
 
 export async function editMerchantDraftDescription(
-  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string,
+  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string, supplier?: MerchantSupplierSource,
 ) {
   const { rows } = await client.query(`
     UPDATE public.tenant_catalogue_products tcp
@@ -119,12 +119,13 @@ export async function editMerchantDraftDescription(
       WHEN $6::text IS NULL THEN tcp.listing_overrides
       WHEN $6::text = '' THEN tcp.listing_overrides - 'category'
       ELSE jsonb_set(tcp.listing_overrides, '{category}', to_jsonb($6::text))
-    END || jsonb_build_object('description', $4::text),
+    END || jsonb_build_object('description', $4::text)
+      || CASE WHEN $7::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('supplier', $7::jsonb) END,
       updated_at = now()
     FROM public.catalogue_products cp
     WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.id = $3 AND tcp.status = 'draft'
       AND tcp.product_id = cp.id AND (cp.slug = $5 OR cp.slug LIKE 'merchant-draft-%')
     RETURNING tcp.id
-  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null]);
+  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null, supplier ? JSON.stringify(supplier) : null]);
   return rows.length === 1;
 }

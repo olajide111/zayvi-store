@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseMerchantCategory, parseMerchantFirstProduct, type MerchantFirstProduct } from "@/lib/merchant-first-product";
+import { parseMerchantCategory, parseMerchantFirstProduct, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
 import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
@@ -38,6 +38,8 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     price: field(data, "price", 11),
     supplier: {
       url: field(data, "supplierUrl", 500).trim(),
+      company: field(data, "supplierCompany", 120),
+      platform: field(data, "supplierPlatform", 16),
       variant: field(data, "supplierVariant", 120),
       itemCost: field(data, "supplierItemCost", 11),
       shipping: field(data, "supplierShipping", 11),
@@ -45,7 +47,7 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
   };
   const { supplier: source, ...details } = values;
   const hasSource = Object.values(source).some(Boolean);
-  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, shipping: source.shipping || "0" } } : {}) });
+  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
   if (!product && hasSource && parseMerchantFirstProduct(details)) {
     return { error: "Enter a valid HTTPS supplier link and item cost. Use up to two decimal places for costs.", values };
   }
@@ -84,8 +86,20 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   const rawCategory = data.get("category");
   const category = rawCategory === null ? undefined : parseMerchantCategory(rawCategory);
   if (category === null) return { error: "Enter a storefront category of up to 64 characters.", description };
+  const source = {
+    url: field(data, "supplierUrl", 500).trim(),
+    company: field(data, "supplierCompany", 120),
+    platform: field(data, "supplierPlatform", 16),
+    variant: field(data, "supplierVariant", 120),
+    itemCost: field(data, "supplierItemCost", 11),
+    shipping: field(data, "supplierShipping", 11),
+  };
+  const supplier = Object.values(source).some(Boolean)
+    ? parseSupplierSource({ ...source, platform: source.platform || undefined, shipping: source.shipping || "0" })
+    : undefined;
+  if (supplier === null) return { error: "Check the supplier URL, platform and costs.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}) })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {
