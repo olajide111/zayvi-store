@@ -71,6 +71,9 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
                     <DescriptionForm id={product.id} description={product.description} category={product.category} />
+                    <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
+                      Find a supplier for this product
+                    </Link>
                     {isOlaCollectionStore(store) && <details>
                       <summary>Product photos</summary>
                       <p>Use this filename when assigning a photo in the storefront editor.</p>
