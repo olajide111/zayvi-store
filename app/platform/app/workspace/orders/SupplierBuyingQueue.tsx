@@ -50,7 +50,7 @@ function csvCell(value: string) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-function download(rows: BuyingLine[]) {
+function download(rows: BuyingLine[], filename: string) {
   const columns = ["Zayvi order", "Product", "Supplier link", "Source platform", "Supplier company or seller", "Currency", ...fields.map(([, label]) => label), "Country"];
   const csv = [columns, ...rows.map(row => [
     row.reference, row.product, row.url, row.platform, row.company, row.currency, ...fields.map(([name]) => row.details[name]), row.country,
@@ -58,15 +58,22 @@ function download(rows: BuyingLine[]) {
   const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "zayvi-supplier-orders.csv";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.download = filename;
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
 export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] }) {
   const [site, setSite] = useState("");
   const [edited, setEdited] = useState<Record<string, Partial<BuyingDetails>>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [exportStatus, setExportStatus] = useState("");
   const rows = orders.flatMap(order => order.items.map(({ id, name, quantity, source }): BuyingLine => {
     const site = new URL(source.url).hostname;
     const company = source.company ?? "";
@@ -89,6 +96,12 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
 
   if (!rows.length) return null;
 
+  function exportLines(lines: BuyingLine[], filename: string) {
+    download(lines, filename);
+    const lineCount = lines.length === 1 ? "1 order line" : `${lines.length} order lines`;
+    setExportStatus(`CSV prepared with ${lineCount}.`);
+  }
+
   return (
     <section className={styles.buyingQueue} aria-labelledby="supplier-buying-heading">
       <h2 id="supplier-buying-heading">Supplier buying queue</h2>
@@ -99,10 +112,11 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
             {sites.map(option => <option key={option} value={option}>{groups.get(option)}</option>)}
           </select>
         </label>
-        <button className={workspace.primaryButton} type="button" disabled={!batch.length} onClick={() => download(batch)}>
+        <button className={workspace.primaryButton} type="button" disabled={!batch.length} onClick={() => exportLines(batch, "zayvi-supplier-orders-batch.csv")}>
           Download selected ({batch.length})
         </button>
       </div>
+      <div role="status">{exportStatus && <p>{exportStatus}</p>}</div>
       <ul className={styles.buyingList}>
         {visible.map(row => {
           const valid = ready(row.details, row.country);
@@ -132,7 +146,7 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
                       const checked = event.target.checked;
                       setSelected(previous => ({ ...previous, [row.id]: checked }));
                     }} /> Select for batch</label>
-                  <button className={workspace.secondaryButton} type="button" disabled={!valid} onClick={() => download([row])}>Download this line</button>
+                  <button className={workspace.secondaryButton} type="button" disabled={!valid} onClick={() => exportLines([row], `zayvi-supplier-${row.reference.replace(/[^A-Za-z0-9_-]/g, "-")}.csv`)}>Download this line</button>
                 </div>
               </details>
             </li>
