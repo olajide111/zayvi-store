@@ -24,6 +24,25 @@ type MerchantReturn = {
   requestedAt: string;
 };
 
+export type SupplierDelivery = {
+  recipient: string;
+  line1: string;
+  line2: string;
+  city: string;
+  region: string;
+  postcode: string;
+  countryCode: "GB" | "NG";
+};
+
+function parseSupplierDelivery(value: unknown): SupplierDelivery | undefined {
+  if (!value || typeof value !== "object") return;
+  const { recipient, line1, line2, city, region, postcode, countryCode } = value as Record<string, unknown>;
+  if (countryCode !== "GB" && countryCode !== "NG") return;
+  const field = (v: unknown) => typeof v === "string" && v.length <= 120 && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : "";
+  return { recipient: field(recipient), line1: field(line1), line2: field(line2),
+    city: field(city), region: field(region), postcode: field(postcode), countryCode };
+}
+
 export type MerchantOrderSummary = {
   orderNumber: string;
   market: string;
@@ -37,7 +56,8 @@ export type MerchantOrderSummary = {
   openReturns: number;
   shipments: MerchantShipment[] | null;
   returns: MerchantReturn[] | null;
-  supplierItems?: Array<{ name: string; quantity: number; source: MerchantSupplierSource }>;
+  supplierDelivery?: SupplierDelivery;
+  supplierItems?: Array<{ id: string; name: string; quantity: number; source: MerchantSupplierSource }>;
 };
 
 const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -132,12 +152,13 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
       const returns = order.returns === undefined ? null : parseReturns(order.returns);
       const supplierItems = Array.isArray(order.supplierItems) ? order.supplierItems.flatMap((item: unknown) => {
         if (!item || typeof item !== "object") return [];
-        const { name, quantity, source: rawSource } = item as Record<string, unknown>;
+        const { id, name, quantity, source: rawSource } = item as Record<string, unknown>;
         const source = parseSupplierSource(rawSource);
-        return source && typeof name === "string" && typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0
-          ? [{ name, quantity, source }] : [];
+        return source && typeof id === "string" && idPattern.test(id) && typeof name === "string" && typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0
+          ? [{ id, name, quantity, source }] : [];
       }) : [];
-      result.push({ ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const supplierDelivery = !preview && supplierItems.length ? parseSupplierDelivery(order.supplierDelivery) : undefined;
+      result.push({ ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -204,7 +225,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
       CASE WHEN o.payment_status = 'paid' AND o.order_status = 'confirmed'
         AND o.fulfilment_status = 'unfulfilled' THEN (
         SELECT COALESCE(jsonb_agg(jsonb_build_object(
-          'name', items.product_name, 'quantity', items.quantity, 'source', listing.listing_overrides->'supplier'
+          'id', items.id, 'name', items.product_name, 'quantity', items.quantity, 'source', listing.listing_overrides->'supplier'
         ) ORDER BY items.id), '[]'::jsonb)
         FROM public.commerce_order_items items
         JOIN public.tenant_catalogue_products listing
@@ -213,7 +234,13 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         WHERE items.tenant_id = o.tenant_id AND items.order_id = o.id
           AND listing.listing_overrides->>'fulfilment' = 'supplier_fulfilled'
           AND listing.listing_overrides ? 'supplier'
-      ) ELSE '[]'::jsonb END AS "supplierItems"
+      ) ELSE '[]'::jsonb END AS "supplierItems",
+      CASE WHEN $3::boolean AND o.source <> 'preview' AND o.payment_status = 'paid'
+           AND o.order_status = 'confirmed' AND o.fulfilment_status = 'unfulfilled'
+           AND o.market_code IN ('GB', 'NG')
+      THEN jsonb_build_object('recipient', left(o.customer_name, 120), 'countryCode', o.market_code)
+        || COALESCE(NULLIF(to_jsonb(o)->'delivery_address', 'null'::jsonb), '{}'::jsonb)
+      END AS "supplierDelivery"
     FROM public.commerce_orders o
     WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
     ORDER BY o.created_at DESC, o.id DESC
@@ -223,7 +250,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         round((history.value->>'totalMinor')::numeric / 100, 2)::text AS total,
         'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
         'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
-        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems"
+        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", NULL::jsonb AS "supplierDelivery"
       FROM public.stores s
       CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
       WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid

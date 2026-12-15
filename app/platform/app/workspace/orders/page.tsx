@@ -1,5 +1,6 @@
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
+import SupplierBuyingQueue from "./SupplierBuyingQueue";
 import { saveShipment } from "./actions";
 import Link from "next/link";
 import { Info } from "lucide-react";
@@ -75,6 +76,9 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
           <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">View Kredal test payment</Link>
         </section>
       )}
+      {!showTests && customerOrders && <SupplierBuyingQueue orders={customerOrders.flatMap(order => order.supplierDelivery && order.supplierItems?.length ? [{
+        reference: order.orderNumber, currency: order.currency, delivery: order.supplierDelivery, items: order.supplierItems,
+      }] : [])} />}
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
