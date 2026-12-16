@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
   const found = await printful();
   if ("error" in found) return noStore({ error: found.error }, found.status);
   const offers = await callZayviAwsApi("/supplier-offers?supplierId=" + encodeURIComponent(found.supplier.id));
+  if (!offers.ok) return noStore({ error: "Could not read Hammy’s Printful offers." }, offers.status || 502);
   const have = new Set(((offers.data as { offers?: { productId?: string; status?: string }[] } | null)?.offers ?? []).filter((o) => o.status === "active").map((o) => o.productId));
   const wanted = hammyPrintfulOfferBodies(found.supplier.id);
   return noStore({
