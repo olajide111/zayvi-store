@@ -8,7 +8,7 @@ import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier" | "salesChannel">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
