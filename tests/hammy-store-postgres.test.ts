@@ -13,6 +13,16 @@ const { readHammyAdoptionInventory } = load("../infra/lambda/hammy-adoption-inve
 const tenant = "11111111-1111-4111-8111-111111111111";
 const otherTenant = "99999999-9999-4999-8999-999999999999";
 const migration = (name: string) => readFileSync(`database/migrations/${name}`, "utf8").replace("CREATE EXTENSION IF NOT EXISTS pgcrypto;", "");
+type InventorySnapshot = {
+  listingCount: number;
+  markets: string[];
+  testOrders: number;
+  otherOrders: number;
+  ordersWithPayment: number;
+  paymentAttempts: number;
+  listings: { productId: string; listingId: string; sku: string; ukPrice: string; ukPublication: string;
+    activeVariants: number; activeOffers: number; inventoryRecords: number }[];
+};
 // The grants the application role really has today (the tail of migration 0004).
 const appGrants = "GRANT" + readFileSync("database/migrations/0004_preview_catalogue_seed.sql", "utf8").split("\nGRANT").slice(1).join("\nGRANT").replace(/COMMIT;\s*$/, "");
 
@@ -89,7 +99,8 @@ test("Hammy provisioning works under the application role with row security on, 
         INSERT INTO commerce_inventory_levels (tenant_id, location_id, tenant_catalogue_product_id, on_hand)
         SELECT c.tenant_id, l.id, c.id, 3 FROM tenant_catalogue_products c JOIN commerce_inventory_locations l ON l.store_id = c.store_id
           WHERE l.code = 'fixture';`);
-      const snapshot = await asApp(() => readHammyAdoptionInventory(tx, tenant));
+      const snapshot = await asApp<InventorySnapshot | null>(() => readHammyAdoptionInventory(tx, tenant));
+      assert.ok(snapshot);
       assert.equal(snapshot.listingCount, seed.products.length);
       assert.deepEqual(snapshot.markets, ["GB"]);
       assert.equal(snapshot.testOrders, 1);
@@ -97,8 +108,8 @@ test("Hammy provisioning works under the application role with row security on, 
       assert.equal(snapshot.ordersWithPayment, 0);
       assert.equal(snapshot.paymentAttempts, 1);
       for (const product of seed.products) {
-        const listing = snapshot.listings.find((row: { productId: string }) => row.productId === product.uuid);
-        assert.ok(listing.listingId);
+        const listing = snapshot.listings.find(row => row.productId === product.uuid);
+        assert.ok(listing?.listingId);
         assert.equal(listing.sku, product.productId);
         assert.equal(Number(listing.ukPrice), product.priceGbp);
         assert.equal(listing.ukPublication, "published");
