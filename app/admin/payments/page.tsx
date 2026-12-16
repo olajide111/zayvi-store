@@ -14,6 +14,7 @@ type ConnectionResponse = {
   } | null;
   approveUrl?: string;
   reused?: boolean;
+  kredalBusinessName?: string | null;
 };
 
 type KredalEvent = {
@@ -396,6 +397,22 @@ export default function AdminPaymentsPage() {
             {connection?.connection?.externalConnectionId && (
               <div className="mt-3 break-all text-xs text-gray-400">
                 {connection.connection.externalConnectionId}
+              </div>
+            )}
+            {connectionStatus === "active" && connection?.kredalBusinessName && (
+              <div className="mt-3 rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
+                <div>
+                  Kredal business:{" "}
+                  <span className="font-semibold text-gray-900">
+                    {connection.kredalBusinessName}
+                  </span>
+                </div>
+                <div className="mt-1 text-gray-500">
+                  Payments go into this Kredal business&apos;s balance. Not
+                  the right one? Disconnect, then connect again and approve
+                  while signed in to the Kredal account that owns the right
+                  business.
+                </div>
               </div>
             )}
             <div className="mt-5 flex flex-wrap gap-2">
