@@ -112,6 +112,7 @@ export function createPreviewMerchantRegistrationRuntime(
         async marketplaceRead() { throw new OwnerOperationUnavailable(); },
         async marketplaceWrite() { throw new OwnerOperationUnavailable(); },
         async list() { throw new OwnerOperationUnavailable(); },
+        async readHammy() { throw new OwnerOperationUnavailable(); },
         async add() { throw new OwnerOperationUnavailable(); },
         async describe() { throw new OwnerOperationUnavailable(); },
         async read() { throw new OwnerOperationUnavailable(); },

@@ -1,4 +1,5 @@
 import { isOlaMarketplaceStore, marketplaceReviewStates } from "@/lib/marketplace-review";
+import { hammyMerchantCataloguePath, isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { updateMarketplaceSubmission } from "./marketplace-actions";
 import { merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
@@ -40,6 +41,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
       <h1>Catalogue<span>.</span></h1>
       <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
       <div className={workspace.catalogueActions}>
+        {isHammyMerchantStore(store) && <Link className={workspace.secondaryButton} href={hammyMerchantCataloguePath}>Existing Hammy listings</Link>}
         <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
