@@ -2,10 +2,12 @@
 
 import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
+import { isDiscoveryMarket } from "@/lib/discovery/types";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
 import { detectSupplierPlatform, merchantFulfilmentOptions, supplierPlatforms } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
+import DraftProfitEstimate from "./DraftProfitEstimate";
 import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
@@ -20,6 +22,20 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
   const values = state.values ?? draft;
   const market = state.values?.market ?? preferredMarket ?? draft?.market ?? "";
   const formKey = state.values ? JSON.stringify(state.values) : persisted === undefined ? "loading" : "ready";
+  const [editedPricing, setEditedPricing] = useState<{
+    formKey: string;
+    market: string;
+    price: string;
+    itemCost: string;
+    shipping: string;
+  }>();
+  const pricing = editedPricing?.formKey === formKey ? editedPricing : {
+    formKey,
+    market,
+    price: state.values?.price ?? "",
+    itemCost: state.values?.supplier?.itemCost ?? "",
+    shipping: state.values?.supplier?.shipping ?? "",
+  };
 
   if (state.savedProduct) {
     return (
@@ -68,7 +84,12 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
             <div className={workspace.draftFields}>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-market">Selling market and currency</label>
-                <select id="first-product-market" name="market" required defaultValue={market}>
+                <select id="first-product-market" name="market" required value={pricing.market} onChange={event => {
+                  setEditedPricing(pricing.market
+                    ? { formKey, market: event.target.value, price: "", itemCost: "", shipping: "" }
+                    : { ...pricing, market: event.target.value });
+                  setPriceMessage("");
+                }}>
                 <option value="" disabled>Choose a market</option>
                 {Object.values(INITIAL_MARKETS).map(market => (
                 <option key={market.countryCode} value={market.countryCode}>{market.name} ({market.currency})</option>
@@ -78,7 +99,8 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-price">Price in the selected currency</label>
                 <input id="first-product-price" name="price" type="number" min="0.01" max="99999999.99" step="0.01"
-                inputMode="decimal" required defaultValue={state.values?.price} />
+                inputMode="decimal" required value={pricing.price}
+                onChange={event => setEditedPricing({ ...pricing, price: event.target.value })} />
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-fulfilment">Who fulfils orders?</label>
@@ -128,11 +150,13 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="draft-supplier-cost">Supplier item cost</label>
-                <input id="draft-supplier-cost" name="supplierItemCost" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.itemCost} />
+                <input id="draft-supplier-cost" name="supplierItemCost" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01"
+                  value={pricing.itemCost} onChange={event => setEditedPricing({ ...pricing, itemCost: event.target.value })} />
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="draft-supplier-shipping">Supplier shipping per unit</label>
-                <input id="draft-supplier-shipping" name="supplierShipping" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" defaultValue={state.values?.supplier?.shipping} />
+                <input id="draft-supplier-shipping" name="supplierShipping" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01"
+                  value={pricing.shipping} onChange={event => setEditedPricing({ ...pricing, shipping: event.target.value })} />
               </div>
             </div>
             <div className={workspace.draftFields}>
@@ -146,8 +170,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                   const item = form?.querySelector<HTMLInputElement>("#draft-supplier-cost");
                   const shipping = form?.querySelector<HTMLInputElement>("#draft-supplier-shipping");
                   const markup = form?.querySelector<HTMLInputElement>("#draft-supplier-markup");
-                  const price = form?.querySelector<HTMLInputElement>("#first-product-price");
-                  if (!item?.value || !markup?.value || !price || ![item, shipping, markup].every(input => input?.checkValidity())) {
+                  if (!pricing.market || !item?.value || !markup?.value || ![item, shipping, markup].every(input => input?.checkValidity())) {
                     setPriceMessage("Enter a valid item cost and amount to add.");
                     return;
                   }
@@ -156,12 +179,21 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                     setPriceMessage("The resulting selling price is outside the allowed range.");
                     return;
                   }
-                  price.value = (total / 100).toFixed(2);
-                  setPriceMessage(`Selling price set to ${price.value} in the selected market’s currency.`);
+                  const price = (total / 100).toFixed(2);
+                  setEditedPricing({ ...pricing, price });
+                  setPriceMessage(`Selling price set to ${price} in the selected market’s currency.`);
                 }}>Set selling price</button>
               </div>
             </div>
             <p role="status">{priceMessage}</p>
+            {isDiscoveryMarket(pricing.market) && (
+              <DraftProfitEstimate key={pricing.market} market={pricing.market} price={pricing.price}
+                itemCost={pricing.itemCost} shipping={pricing.shipping}
+                onApply={price => {
+                  setEditedPricing({ ...pricing, price });
+                  setPriceMessage(`Selling price set to ${price} in the selected market’s currency.`);
+                }} />
+            )}
           </section>
           <button type="submit" className={workspace.primaryButton}>{pending ? "Saving product…" : "Save product draft"}</button>
         </fieldset>

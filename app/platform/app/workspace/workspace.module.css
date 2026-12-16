@@ -326,6 +326,11 @@
 .draftFields :is(input, select, textarea) { margin: 0; border-radius: 8px; }
 .draftFields :is(input, select, textarea):focus-visible { outline: 2px solid #527233; outline-offset: 2px; }
 .draftFields p { color: var(--muted); font-size: .84rem; line-height: 1.45; }
+.draftEstimate { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+.draftEstimate summary { cursor: pointer; font-weight: 650; }
+.draftEstimate > p { margin: 8px 0 14px; color: var(--muted); }
+.draftEstimateResult { margin: 12px 0; }
+.draftEstimateResult p { margin: 4px 0; }
 .draftSection + button { margin-top: 8px; }
 
 .catalogueActions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 18px; }
