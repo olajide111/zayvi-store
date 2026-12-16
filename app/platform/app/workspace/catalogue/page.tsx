@@ -36,7 +36,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
 
   return (
-    <main className={styles.innerPage}>
+    <main className={`${styles.innerPage} ${workspace.cataloguePage}`}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Catalogue<span>.</span></h1>
       <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
@@ -45,13 +45,14 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
         <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
+        {products && products.length > 0 && <Link className={workspace.secondaryButton} href="#product-drafts">View product drafts</Link>}
       </div>
       {listing === "saved" && <p role="status">Marketplace submission updated.</p>}
       {listing === "failed" && <p role="alert">The Marketplace submission could not be updated. Check the product and try again.</p>}
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
-        <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
+        <section id="first-product" className={`${styles.onboardingForm} ${workspace.catalogueCard}`} aria-labelledby="first-product-heading">
           <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} />
         </section>
       ) : (
@@ -62,11 +63,11 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
               {preferredMarket && <Link className={styles.textLink} href={`/platform/app/workspace/preview?market=${preferredMarket}&shop=collections`}>Preview this market</Link>}
             </div>
           )}
-          <div className={styles.onboardingGrid}>
-            <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
+          <div className={workspace.catalogueStack}>
+            <section id="first-product" className={`${styles.onboardingForm} ${workspace.catalogueCard}`} aria-labelledby="first-product-heading">
               <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
             </section>
-            <section className={styles.onboardingAside} aria-label="Product drafts">
+            <section id="product-drafts" className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
               <nav className={workspace.tabs} aria-label="Filter drafts by market">
                 {catalogueMarkets.map(filter => {
@@ -93,7 +94,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                 const optedIn = product.salesChannel === "marketplace" || product.salesChannel === "both";
                 const openReview = review && ["submitted", "approved", "published"].includes(review.state);
                 return (
-                  <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
+                  <article key={product.id} id={`draft-${product.id}`} className={`${styles.onboardingForm} ${workspace.catalogueCard} ${workspace.catalogueDraft}`}>
                     <h3>{product.name}</h3>
                     <p>{market.name} · {price} · {product.category ?? product.industry} · Draft · {merchantSalesChannels[product.salesChannel ?? "storefront"]}</p>
                     {product.supplier && (

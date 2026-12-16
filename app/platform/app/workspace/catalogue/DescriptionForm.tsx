@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { merchantSalesChannels, supplierPlatforms, type MerchantSalesChannel, type MerchantSupplierSource } from "@/lib/merchant-first-product";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
 
 export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront" }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel }) {
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
@@ -27,36 +28,52 @@ export default function DescriptionForm({ id, description, category, supplier, v
     ["supplierShipping", "Supplier shipping per unit", "number", 11],
   ] as const;
   return (
-    <form action={submit}>
-      <label htmlFor={id + "-sales-channel"}>Where to sell</label>
-      <select id={id + "-sales-channel"} name="salesChannel" defaultValue={salesChannel} disabled={pending}>
-        {Object.entries(merchantSalesChannels).map(([channel, label]) => <option key={channel} value={channel}>{label}</option>)}
-      </select>
-      <label htmlFor={id + "-category"}>Storefront category (optional)</label>
-      <input id={id + "-category"} name="category" maxLength={64}
-        value={categoryValue} onChange={event => setCategoryValue(event.target.value)} disabled={pending} />
-      <label htmlFor={id}>Product description</label>
-      <textarea id={id} name="description" rows={4} maxLength={1000} value={descriptionValue} onChange={event => setDescriptionValue(event.target.value)} disabled={pending} />
-      <label htmlFor={id + "-brand"}>Brand name (optional)</label>
-      <input id={id + "-brand"} name="brand" maxLength={80} value={brandValue} onChange={event => setBrandValue(event.target.value)} disabled={pending} />
-      <label htmlFor={id + "-video"}>Watch product video link (optional)</label>
-      <input id={id + "-video"} name="videoUrl" type="url" maxLength={500} value={videoValue} onChange={event => setVideoValue(event.target.value)} disabled={pending} />
-      <details>
+    <form action={submit} className={`${workspace.productForm} ${workspace.draftEditor}`}>
+      <div className={workspace.draftFields}>
+        <div className={workspace.draftField}>
+          <label htmlFor={id + "-sales-channel"}>Where to sell</label>
+          <select id={id + "-sales-channel"} name="salesChannel" defaultValue={salesChannel} disabled={pending}>
+            {Object.entries(merchantSalesChannels).map(([channel, label]) => <option key={channel} value={channel}>{label}</option>)}
+          </select>
+        </div>
+        <div className={workspace.draftField}>
+          <label htmlFor={id + "-category"}>Storefront category (optional)</label>
+          <input id={id + "-category"} name="category" maxLength={64}
+            value={categoryValue} onChange={event => setCategoryValue(event.target.value)} disabled={pending} />
+        </div>
+        <div className={workspace.draftWideField}>
+          <label htmlFor={id}>Product description</label>
+          <textarea id={id} name="description" rows={4} maxLength={1000} value={descriptionValue} onChange={event => setDescriptionValue(event.target.value)} disabled={pending} />
+        </div>
+        <div className={workspace.draftField}>
+          <label htmlFor={id + "-brand"}>Brand name (optional)</label>
+          <input id={id + "-brand"} name="brand" maxLength={80} value={brandValue} onChange={event => setBrandValue(event.target.value)} disabled={pending} />
+        </div>
+        <div className={workspace.draftField}>
+          <label htmlFor={id + "-video"}>Product video link (optional)</label>
+          <input id={id + "-video"} name="videoUrl" type="url" maxLength={500} value={videoValue} onChange={event => setVideoValue(event.target.value)} disabled={pending} />
+        </div>
+      </div>
+      <details className={workspace.draftEstimate}>
         <summary>Edit Source by Link</summary>
-        <label htmlFor={id + "-supplier-platform"}>Source platform</label>
-        <select id={id + "-supplier-platform"} name="supplierPlatform" value={source.supplierPlatform} disabled={pending}
-          onChange={event => setSource({ ...source, supplierPlatform: event.target.value })}>
-          <option value="">Suggest from the link</option>
-          {Object.entries(supplierPlatforms).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-        {labels.map(([key, label, type, maxLength]) => (
-          <div key={key}>
-            <label htmlFor={id + "-" + key}>{label}</label>
-            <input id={id + "-" + key} name={key} type={type} maxLength={maxLength} value={source[key]} disabled={pending}
-              min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined}
-              onChange={event => setSource({ ...source, [key]: event.target.value })} />
+        <div className={workspace.draftFields}>
+          <div className={workspace.draftWideField}>
+            <label htmlFor={id + "-supplier-platform"}>Source platform</label>
+            <select id={id + "-supplier-platform"} name="supplierPlatform" value={source.supplierPlatform} disabled={pending}
+              onChange={event => setSource({ ...source, supplierPlatform: event.target.value })}>
+              <option value="">Suggest from the link</option>
+              {Object.entries(supplierPlatforms).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
           </div>
-        ))}
+          {labels.map(([key, label, type, maxLength]) => (
+            <div key={key} className={key === "supplierUrl" ? workspace.draftWideField : workspace.draftField}>
+              <label htmlFor={id + "-" + key}>{label}</label>
+              <input id={id + "-" + key} name={key} type={type} maxLength={maxLength} value={source[key]} disabled={pending}
+                min={type === "number" ? "0" : undefined} step={type === "number" ? "0.01" : undefined}
+                onChange={event => setSource({ ...source, [key]: event.target.value })} />
+            </div>
+          ))}
+        </div>
       </details>
       <button className={styles.primary} disabled={pending}>{pending ? "Saving…" : "Save product details"}</button>
       {state.error && <p role="alert">{state.error}</p>}

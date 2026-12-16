@@ -315,27 +315,49 @@
 
 .draftSection {
   min-width: 0;
-  padding-block: 12px 15px;
+  padding-block: 16px 20px;
   border-bottom: 1px solid var(--line);
 }
 
-.draftSection h3 { margin-bottom: 12px; }
-.draftFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; }
+.productForm { container: product-form / inline-size; }
+.draftSection h3 { margin-bottom: 14px; }
+.draftSection > p:not([role]) { margin-bottom: 14px; color: var(--muted); }
+.draftFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .draftField, .draftWideField { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.draftFields > .draftField { grid-row: span 3; grid-template-rows: subgrid; }
 .draftWideField { grid-column: 1 / -1; }
-.draftFields :is(input, select, textarea) { margin: 0; border-radius: 8px; }
+.draftPriceAction { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 16px; margin-top: 16px; }
+.draftPriceAction button { min-height: 46px; }
+.draftPriceMessage:not(:empty) { margin-top: 8px; color: var(--ink); }
+.productForm :is(.draftFields, .draftPriceAction) :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 46px; margin: 0; border-radius: 8px; }
+.productForm .draftFields textarea { min-height: 100px; }
 .draftFields :is(input, select, textarea):focus-visible { outline: 2px solid #527233; outline-offset: 2px; }
 .draftFields p { color: var(--muted); font-size: .84rem; line-height: 1.45; }
 .draftEstimate { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 .draftEstimate summary { cursor: pointer; font-weight: 650; }
+.draftEstimate > .draftFields { margin-top: 12px; }
 .draftEstimate > p { margin: 8px 0 14px; color: var(--muted); }
 .draftEstimateResult { margin: 12px 0; }
 .draftEstimateResult p { margin: 4px 0; }
 .draftSection + button { margin-top: 8px; }
+.draftEditor { display: grid; gap: 14px; }
+.draftEditor .draftEstimate { margin: 0; }
+@container product-form (min-width: 640px) {
+  .draftPricing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container product-form (max-width: 495px) {
+  .draftFields, .draftPriceAction { grid-template-columns: minmax(0, 1fr); }
+  .draftFields > .draftField { grid-row: auto; grid-template-rows: auto; }
+}
 
+.cataloguePage { width: min(calc(100% - 48px), 1056px); }
 .catalogueActions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 18px; }
+.catalogueStack { display: grid; gap: 30px; }
+.catalogueCard { min-width: 0; border-radius: 13px; }
+.catalogueDraft { display: grid; gap: 10px; }
+.catalogueDraft > a { justify-self: start; }
 
-.merchantOverview { width: min(100% - 48px, 1152px); }
+.merchantOverview { width: min(100% - 48px, 1152px); container: overview / inline-size; }
 .merchantOverview h1 { color: #19352e; }
 .marketTabs { display: inline-flex; gap: 4px; padding: 4px; margin-top: 22px; border: 1px solid #d5e2d8; border-radius: 10px; background: #eff4ed; }
 .marketTabs a { display: flex; min-height: 44px; gap: 8px; flex-wrap: wrap; align-items: center; padding: .5rem .7rem; border-radius: 6px; font-weight: 650; }
@@ -345,17 +367,27 @@
 .merchantOverview .nextStep .primaryButton { color: #173d34; background: #f8fff9; display: inline-flex; align-items: center; gap: .5rem; }
 .merchantOverview .nextStep .primaryButton:hover { background: #e2f0e5; }
 .merchantOverview .nextStep .nextLabel { color: #c7e3cf; }
-.setupRows { list-style: none; padding: 0; margin-top: 1rem; border: 1px solid #d7e1d7; border-radius: 13px; background: #fffefa; }
-.setupRows li { display: grid; grid-template-columns: 23px minmax(0,1fr) auto minmax(7.5rem,auto); gap: .9rem; padding: 1.1rem; align-items: center; }
+.setupRows { display: grid; grid-template-columns: 23px minmax(0,1fr) max-content max-content; column-gap: 1rem; list-style: none; padding: 0; margin-top: 1rem; border: 1px solid #d7e1d7; border-radius: 13px; background: #fffefa; }
+.setupRows li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: .45rem; padding: .95rem 1.2rem; align-items: center; }
 .setupRows li + li { border-top: 1px solid #d7e1d7; }
 .setupRows svg { color: #326652; }
+.setupRows li > a { display: inline-flex; min-height: 44px; align-items: center; justify-self: start; }
 .setupRows p, .checkoutPanel p { color: #495e54; margin-top: .35rem; font-size: .9rem; }
-.stepStatus { padding: .3rem .55rem; border-radius: 5px; background: #eef0e9; color: #354e43; font-size: .78rem; font-weight: 650; }
+.stepStatus { justify-self: start; padding: .3rem .55rem; border-radius: 5px; background: #eef0e9; color: #354e43; font-size: .78rem; font-weight: 650; }
 .stepStatus[data-status="ready"] { background: #e2f0e4; color: #245645; }
 .stepStatus[data-status="pending"] { background: #fbefd7; color: #65501d; }
-.checkoutPanel { margin-top: 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: clamp(1rem,3vw,1.65rem); border: 1px solid #cadbd0; border-radius: 13px; background: #edf5ee; }
-@media (max-width: 640px) {
-  .merchantOverview { width: calc(100% - 32px); }
-  .setupRows li { grid-template-columns: 23px minmax(0,1fr) auto; gap: .65rem; padding: .85rem; }
+.checkoutPanel { margin-top: 2rem; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 1rem; padding: clamp(1rem,3vw,1.65rem); border: 1px solid #cadbd0; border-radius: 13px; background: #edf5ee; }
+.checkoutPanel .testActions { margin: 0; }
+.checkoutPanel .testActions > a { min-height: 44px; display: inline-flex; align-items: center; }
+@container overview (min-width: 810px) {
+  .checkoutPanel { grid-template-columns: minmax(0,1fr) minmax(0,max-content); }
+  .checkoutPanel .testActions { justify-content: flex-end; }
+}
+@container overview (max-width: 610px) {
+  .setupRows { grid-template-columns: 23px minmax(0,1fr) max-content; column-gap: .7rem; }
+  .setupRows li { padding: .85rem; }
   .setupRows li > a { grid-column: 2 / -1; }
+}
+@media (max-width: 640px) {
+  .merchantOverview, .cataloguePage { width: calc(100% - 32px); }
 }
