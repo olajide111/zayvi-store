@@ -8,6 +8,8 @@ type AwsApiResult = {
   status: number;
   data: unknown;
   error?: string;
+  gatewayRequestId?: string;
+  gatewayErrorType?: string;
 };
 
 type AwsApiOptions = {
@@ -185,6 +187,12 @@ async function invokePreviewLambda(
   };
 }
 
+function gatewayHeader(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" && /^[A-Za-z0-9_+=:./-]{1,160}$/.test(value)
+    ? value
+    : undefined;
+}
+
 export async function callZayviAwsApi(
   path: string,
   options: AwsApiOptions = {}
@@ -242,6 +250,8 @@ export async function callZayviAwsApi(
     const result = await new Promise<{
       status: number;
       text: string;
+      gatewayRequestId?: string;
+      gatewayErrorType?: string;
     }>((resolve, reject) => {
       const request = https.request(
         {
@@ -263,6 +273,10 @@ export async function callZayviAwsApi(
             resolve({
               status: response.statusCode || 500,
               text: Buffer.concat(chunks).toString("utf8"),
+              gatewayRequestId:
+                gatewayHeader(response.headers["x-amzn-requestid"]) ??
+                gatewayHeader(response.headers["x-amz-apigw-id"]),
+              gatewayErrorType: gatewayHeader(response.headers["x-amzn-errortype"]),
             });
           });
         }
@@ -292,6 +306,8 @@ export async function callZayviAwsApi(
       status: result.status,
       data,
       error: ok ? undefined : "AWS API request failed.",
+      gatewayRequestId: result.gatewayRequestId,
+      gatewayErrorType: result.gatewayErrorType,
     };
   } catch (error) {
     return {
