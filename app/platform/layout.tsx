@@ -17,9 +17,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           <Link className={styles.brand} href="/platform" aria-label="Zayvi platform home"><ZayviWordmark alt="" /></Link>
           <nav aria-label="Platform navigation" className={styles.links}>
             <Link href="/platform#features">Features</Link>
-            <Link href="/platform#themes">Themes</Link>
+            <Link href="/platform#themes">Theme examples</Link>
             <Link href="/platform/developers">Developers</Link>
-            <Link href={shopHref}>Shop</Link>
+            <Link href={shopHref}>{shopHref === "/" ? "Shop" : "Marketplace Preview"}</Link>
           </nav>
           <Link className={styles.navApp} href="/platform/app">Merchant app</Link>
         </div>
@@ -29,7 +29,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         <Link className={styles.brand} href="/platform"><ZayviWordmark /></Link>
         <nav aria-label="Footer navigation" className={styles.links}>
           <Link href="/platform#help">Help</Link>
-          <Link href={shopHref}>Shop Zayvi</Link>
+          <Link href="https://zayvi.store/">Official Zayvi Store</Link>
           <a href="mailto:hello@zayvi.store">Contact</a>
         </nav>
       </footer>
