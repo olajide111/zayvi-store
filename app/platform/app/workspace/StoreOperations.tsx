@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { MerchantOrderSummary } from "@/lib/merchant-orders";
 import styles from "./workspace.module.css";
 
-export default function StoreOperations({ orders }: { orders: MerchantOrderSummary[] | null }) {
+export default function StoreOperations({ orders, market }: { orders: MerchantOrderSummary[] | null; market: MerchantOrderSummary["market"] }) {
   const customerOrders = orders?.filter(order => !order.preview);
   const shipmentDetailsAvailable = customerOrders?.every(order => order.shipments !== null);
   const readyToDispatch = customerOrders?.filter(order => order.shipments?.some(shipment => shipment.nextAction === "dispatch")).length;
@@ -28,8 +28,17 @@ export default function StoreOperations({ orders }: { orders: MerchantOrderSumma
         </article>
         <article className={styles.card}>
           <h3>Payment activity</h3>
-          <p>Review recorded Kredal Pay test results for Nigeria.</p>
-          <Link href="/platform/app/workspace/payments#test-checkout" className={styles.secondaryButton}>View test payments</Link>
+          {market === "GB" ? (
+            <>
+              <p>Review Square Sandbox payments in your test orders.</p>
+              <Link href="/platform/app/workspace/orders?view=test" className={styles.secondaryButton}>View test orders</Link>
+            </>
+          ) : (
+            <>
+              <p>Review recorded Kredal Pay test results for Nigeria.</p>
+              <Link href="/platform/app/workspace/payments#test-checkout" className={styles.secondaryButton}>View test payments</Link>
+            </>
+          )}
         </article>
         <article className={styles.card}>
           <h3>Supplier sourcing</h3>

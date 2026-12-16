@@ -14,8 +14,9 @@
 .subLink { width: fit-content; text-decoration: underline; }
 .heroVisual { position: relative; min-height: clamp(20rem,42vw,33rem); isolation: isolate; overflow: hidden; border-radius: 16px 16px 16px 72px; margin: 0; background: #d3ddd4; }
 .heroVisual img, .themePhoto img { object-fit: cover; }
-.heroVisual::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg,#122923a8,transparent 46%); }
-.visualCaption, .visualCurrencies { position: absolute; z-index: 1; }
+.heroVisual img { z-index: 0; }
+.heroVisual::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(0deg,#122923a8,transparent 46%); }
+.visualCaption, .visualCurrencies { position: absolute; z-index: 2; }
 .visualCaption { bottom: 2rem; left: 2rem; color: #fff; display: grid; gap: .2rem; text-shadow: 0 1px 4px #132721; }
 .visualCaption span { font-size: .82rem; }
 .visualCurrencies { display: flex; gap: .4rem; top: 1rem; right: 1rem; }

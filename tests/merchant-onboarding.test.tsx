@@ -94,11 +94,14 @@ test("seller operations excludes preview orders and reports missing shipment dat
       carrier: null, trackingNumber: null, dispatchedAt: null, deliveredAt: null }],
   };
   const previewOrder = { ...customerOrder, preview: true, openReturns: 9 };
-  const markup = renderToStaticMarkup(<StoreOperations orders={[customerOrder, previewOrder]} />);
+  const markup = renderToStaticMarkup(<StoreOperations orders={[customerOrder, previewOrder]} market="NG" />);
   assert.match(markup, /1 ready to dispatch · 1 open return/);
   assert.match(markup, /href="\/platform\/app\/workspace\/payments#test-checkout"/);
-  assert.match(renderToStaticMarkup(<StoreOperations orders={[{ ...customerOrder, shipments: null }]} />),
+  assert.match(renderToStaticMarkup(<StoreOperations orders={[{ ...customerOrder, shipments: null }]} market="NG" />),
     /Dispatch count unavailable · 1 open return/);
-  assert.match(renderToStaticMarkup(<StoreOperations orders={[previewOrder]} />), /No customer orders/);
-  assert.match(renderToStaticMarkup(<StoreOperations orders={null} />), /Order activity is temporarily unavailable/);
+  assert.match(renderToStaticMarkup(<StoreOperations orders={[previewOrder]} market="NG" />), /No customer orders/);
+  const ukMarkup = renderToStaticMarkup(<StoreOperations orders={null} market="GB" />);
+  assert.match(ukMarkup, /Order activity is temporarily unavailable/);
+  assert.match(ukMarkup, /href="\/platform\/app\/workspace\/orders\?view=test">View test orders/);
+  assert.doesNotMatch(ukMarkup, /Kredal Pay/);
 });

@@ -33,8 +33,7 @@ export default function PlatformHome() {
           <a className={s.subLink} href="#how-it-works">See how setup works <ArrowRight size={15} aria-hidden /></a>
         </div>
         <figure className={s.heroVisual}>
-          <Image src="/demo-photos/textiles-display.webp" alt="Your product photography can lead the storefront, like this West African textile collection." fill priority
-            sizes="(max-width: 800px) 100vw, 46vw" />
+          <Image src="/demo-photos/textiles-display.webp" alt="West African textiles on a clothing rail" fill priority unoptimized />
           <figcaption className={s.visualCaption}><strong>Fashion &amp; textiles</strong><span>Example storefront collection</span></figcaption>
           <div className={s.visualCurrencies} aria-label="Supported pilot selling currencies"><span>UK · GBP</span><span>Nigeria · NGN</span></div>
         </figure>
@@ -62,7 +61,7 @@ export default function PlatformHome() {
       </section>
 
       <section id="themes" className={s.editorial} aria-labelledby="themes-title">
-        <div className={s.themePhoto}><Image src="/demo-photos/denim.webp" alt="Example apparel product photography" fill sizes="(max-width: 800px) 100vw, 45vw" /></div>
+        <div className={s.themePhoto}><Image src="/demo-photos/denim.webp" alt="Example apparel product photography" fill unoptimized /></div>
         <div><h2 id="themes-title">Make the shop yours</h2><p>Compare storefront designs on a phone, tablet and laptop, using your own products. Edit the pages buyers need, including your story, delivery and returns.</p>
           <Link className={s.subLink} href={preview ? "/platform/app/workspace/themes" : "/platform/app#pilot-access"}>{preview ? "Explore merchant themes" : "Ask about storefront design"} <ArrowRight size={16} aria-hidden /></Link></div>
       </section>
