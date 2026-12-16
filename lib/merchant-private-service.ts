@@ -1,3 +1,4 @@
+import { createPrivateMarketplaceReview, type MarketplaceReviewRequest } from "./marketplace-review-rpc";
 import { createPrivateStaffSourcing } from "./admin-sourcing-rpc";
 import { createPrivateMerchantSourcing } from "./owner-store-summary-rpc";
 import { createPrivateMerchantCheckoutConfirmation } from "./merchant-test-checkout-confirmation";
@@ -51,6 +52,7 @@ export function createMerchantPrivateService(
   const content = createPrivateMerchantContent(config, proofKey, storeAccess);
   const delivery = createPrivateMerchantDelivery(config, proofKey, storeAccess);
   const sourcing = createPrivateMerchantSourcing(config, proofKey, storeAccess);
+  const marketplace = createPrivateMarketplaceReview(proofKey, dependencies.registrationPool, database);
   const staffSourcing = createPrivateStaffSourcing(proofKey, dependencies.registrationPool);
   const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
 
@@ -84,6 +86,12 @@ export function createMerchantPrivateService(
           return firstProduct.list(event);
         case "merchant.product.add":
           return firstProduct.add(event);
+        case "marketplace.review":
+          return marketplace(event as MarketplaceReviewRequest);
+        case "merchant.marketplace.read":
+          return firstProduct.marketplaceRead(event);
+        case "merchant.marketplace.write":
+          return firstProduct.marketplaceWrite(event);
         case "merchant.product.describe":
           return firstProduct.describe(event);
         case "merchant.content.read":

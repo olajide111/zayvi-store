@@ -1,3 +1,4 @@
+import MarketplaceLink from "next/link";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -77,6 +78,9 @@ export default async function AdminStaffPage({ searchParams }: { searchParams: P
                 );
               })}</ul>}
         </section>
+        {staff.role === "owner" && process.env.VERCEL_ENV === "preview" && (
+          <MarketplaceLink className="mt-6 inline-block rounded-lg border px-4 py-2" href="/admin/staff/marketplace">Ola marketplace reviews</MarketplaceLink>
+        )}
         {staff.role === "owner" && reviews.length > 0 && (
           <section className="mt-7 rounded-xl border border-[#dfe6e1] bg-white p-5">
             <h2 className="text-xl font-semibold">Recent staff reviews</h2>

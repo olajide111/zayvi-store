@@ -1,3 +1,5 @@
+import { isOlaMarketplaceStore, marketplaceReviewStates } from "@/lib/marketplace-review";
+import { updateMarketplaceSubmission } from "./marketplace-actions";
 import { merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -14,19 +16,21 @@ import workspace from "../workspace.module.css";
 const cataloguePath = "/platform/app/workspace/catalogue";
 const catalogueMarkets = [null, "GB", "NG"] as const;
 
-export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string }> }) {
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string; listing?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding");
   const olaPhotos = isOlaCollectionStore(store);
-  const [products, content] = await Promise.all([
+  const olaMarketplace = isOlaMarketplaceStore(store.name);
+  const [products, content, reviews] = await Promise.all([
     session.runtime.firstProduct.list(session.token).catch(() => null),
     olaPhotos ? session.runtime.content.read(session.token).catch(() => null) : null,
+    olaMarketplace ? session.runtime.firstProduct.marketplaceRead(session.token).catch(() => null) : null,
   ]);
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
-  const { saved, market, source } = await searchParams;
+  const { saved, market, source, listing } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
 
@@ -40,6 +44,8 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
       </div>
+      {listing === "saved" && <p role="status">Marketplace submission updated.</p>}
+      {listing === "failed" && <p role="alert">The Marketplace submission could not be updated. Check the product and try again.</p>}
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
       ) : products.length === 0 ? (
@@ -81,6 +87,9 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                 const photoStatus = !content ? "Status unavailable" : draftPhoto !== publishedPhoto
                   ? (draftPhoto ? "Draft change awaiting publication" : "Draft removal awaiting publication")
                   : publishedPhoto ? "Assigned in published Preview" : "No photo assigned";
+                const review = reviews?.find(item => item.draftId === product.id);
+                const optedIn = product.salesChannel === "marketplace" || product.salesChannel === "both";
+                const openReview = review && ["submitted", "approved", "published"].includes(review.state);
                 return (
                   <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
@@ -96,6 +105,22 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                       </details>
                     )}
                     <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} brand={product.brand} salesChannel={product.salesChannel} />
+                    {olaMarketplace && (optedIn || openReview) && (
+                      <section aria-label="Marketplace review">
+                        <p><strong>Marketplace:</strong> {reviews === null ? "Status unavailable" :
+                          review ? (review.current || !openReview ? marketplaceReviewStates[review.state] : "Draft changed · review needed") : "Ready to submit"}</p>
+                        {review?.note && <p>{review.note}</p>}
+                        {reviews !== null && (
+                          <form action={updateMarketplaceSubmission}>
+                            <input type="hidden" name="draftId" value={product.id} />
+                            <input type="hidden" name="revision" value={review?.revision ?? ""} />
+                            {optedIn && (!openReview || !review.current) &&
+                              <button className={workspace.secondaryButton} name="reviewAction" value="submit">Submit for Marketplace review</button>}
+                            {openReview && <button className={workspace.secondaryButton} name="reviewAction" value="withdraw">Withdraw Marketplace submission</button>}
+                          </form>
+                        )}
+                      </section>
+                    )}
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>

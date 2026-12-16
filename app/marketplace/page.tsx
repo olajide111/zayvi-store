@@ -1,3 +1,4 @@
+import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,11 +29,14 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
 
   // The existing products endpoint serves Zayvi Store only. Private merchant
   // storefront previews and Hammy's review catalogue use separate sources.
-  const response = selection ? await callZayviAwsApi(`/products?market=${market}`) : null;
+  const [response, olaListings] = selection ? await Promise.all([
+    callZayviAwsApi(`/products?market=${market}`),
+    getMerchantPreviewRuntime()?.marketplace.listings(market).catch(() => []) ?? [],
+  ]) : [null, []];
   const data = response?.data as { products?: StorefrontProduct[] } | null;
   const products = (Array.isArray(data?.products) ? data.products : [])
     .filter(product => isMarketplaceProduct(product, market));
-  const categories = [...new Set(products.map(product => product.category).filter(Boolean))]
+  const categories = [...new Set([...products, ...olaListings].map(product => product.category).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b));
   const category = typeof query.category === "string" && categories.includes(query.category) ? query.category : "";
   const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -40,6 +44,12 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
     (!category || product.category === category) &&
     terms.every(term => `${product.name} ${product.category} ${product.desc} Zayvi Store`.toLowerCase().includes(term))
   );
+  const olaDisplayed = olaListings.filter(product =>
+    (!category || product.category === category) &&
+    terms.every(term => `${product.name} ${product.category} ${product.description} Ola`.toLowerCase().includes(term))
+  );
+  const count = displayed.length + olaDisplayed.length;
+  const hasHouseCatalogue = response?.ok && Array.isArray(data?.products);
   const price = new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency });
 
   return (
@@ -83,23 +93,37 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
           </label>
           <button type="submit"><Search size={17} aria-hidden /> Search</button>
         </form>
-        {!response?.ok || !Array.isArray(data?.products) ? (
+        {!hasHouseCatalogue && !olaListings.length ? (
           <div className={styles.empty} role="status">
             <h2>The catalogue is temporarily unavailable</h2>
             <Link href={marketPath("/marketplace", market)}>Try again</Link>
           </div>
         ) : <>
           <div className={styles.results}>
-            <h2>{displayed.length} {displayed.length === 1 ? "product" : "products"} <span>in {marketName}</span></h2>
+            <h2>{count} {count === 1 ? "product" : "products"} <span>in {marketName}</span></h2>
             {(search || category) && <Link href={marketPath("/marketplace", market)}>Clear filters</Link>}
           </div>
-          {displayed.length === 0 ? (
+          {count === 0 ? (
             <div className={styles.empty}>
-              <h2>{products.length ? "No products match your search" : "No marketplace listings in this market yet"}</h2>
-              {products.length > 0 && <Link href={marketPath("/marketplace", market)}>Browse all products</Link>}
+              <h2>{products.length || olaListings.length ? "No products match your search" : "No marketplace listings in this market yet"}</h2>
+              {products.length + olaListings.length > 0 && <Link href={marketPath("/marketplace", market)}>Browse all products</Link>}
             </div>
           ) : (
             <ul className={styles.grid}>
+              {olaDisplayed.map(product => (
+                <li key={`ola-${product.id}`} className={styles.card}>
+                  <div className={styles.cardCopy}>
+                    <p>{product.category}</p>
+                    <h3>{product.name}</h3>
+                    <strong>{price.format(Number(product.price))}</strong>
+                    <p className={styles.seller}>Sold by Ola</p>
+                    <details>
+                      <summary>Product details</summary>
+                      <p>{product.description}</p>
+                    </details>
+                  </div>
+                </li>
+              ))}
               {displayed.map(product => (
                 <li key={product.id} className={styles.card}>
                   <Link href={marketplaceProductHref(product, market)} className={styles.photo} aria-label={`View ${product.name} at Zayvi Store`}>

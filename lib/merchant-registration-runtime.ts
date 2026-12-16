@@ -1,3 +1,4 @@
+import { createRemoteMarketplaceReview, type MarketplaceReviewRequest } from "./marketplace-review-rpc";
 import { merchantWorkspaceResume } from "./merchant-workspace-resume";
 import { createRemoteStaffSourcing, type StaffSourcingRequest } from "./admin-sourcing-rpc";
 import { createRemoteMerchantSourcing, type MerchantSourcingRequest } from "./owner-store-summary-rpc";
@@ -21,7 +22,7 @@ import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } fro
 import { createRemoteMerchantSquareOrder, createRemoteMerchantOrders, createRemoteMerchantShipment, createRemoteMerchantSupplierPurchase, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
-export type MerchantPrivateRequest = StaffSourcingRequest | MerchantSourcingRequest | MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
+export type MerchantPrivateRequest = MarketplaceReviewRequest | StaffSourcingRequest | MerchantSourcingRequest | MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
 type MerchantRuntimeConfig = Omit<OwnerRuntimeConfig, "binding"> & { useBrandedMerchantLogin?: boolean };
 
 type Dependencies = {
@@ -54,6 +55,7 @@ export function createPreviewMerchantRegistrationRuntime(
   readStore(token: string | undefined): Promise<OwnerStoreSummary>;
   finishReturningSignIn: ReturnType<typeof createRemoteMerchantLoginCompletion>;
   sourcing: ReturnType<typeof createRemoteMerchantSourcing>;
+  marketplace: ReturnType<typeof createRemoteMarketplaceReview>;
   staffSourcing: ReturnType<typeof createRemoteStaffSourcing>;
   signIn: ReturnType<typeof createMerchantSignInHandlers>;
 } {
@@ -92,6 +94,11 @@ export function createPreviewMerchantRegistrationRuntime(
         async read() { throw new OwnerOperationUnavailable(); },
         async write() { throw new OwnerOperationUnavailable(); },
       },
+      marketplace: {
+        async reviews() { throw new OwnerOperationUnavailable(); },
+        async decide() { throw new OwnerOperationUnavailable(); },
+        async listings() { throw new OwnerOperationUnavailable(); },
+      },
       async staffSourcing() { throw new OwnerOperationUnavailable(); },
       content: {
         async read() { throw new OwnerOperationUnavailable(); },
@@ -102,6 +109,8 @@ export function createPreviewMerchantRegistrationRuntime(
         async save() { throw new OwnerOperationUnavailable(); },
       },
       firstProduct: {
+        async marketplaceRead() { throw new OwnerOperationUnavailable(); },
+        async marketplaceWrite() { throw new OwnerOperationUnavailable(); },
         async list() { throw new OwnerOperationUnavailable(); },
         async add() { throw new OwnerOperationUnavailable(); },
         async describe() { throw new OwnerOperationUnavailable(); },
@@ -174,6 +183,7 @@ export function createPreviewMerchantRegistrationRuntime(
     updateShipment,
     firstProduct,
     sourcing,
+    marketplace: createRemoteMarketplaceReview(registrationProof, invoke),
     staffSourcing: createRemoteStaffSourcing(registrationProof, invoke),
     content,
     delivery,

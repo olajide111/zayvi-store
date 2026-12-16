@@ -61,6 +61,7 @@ export function proxy(request: NextRequest) {
   }
   const staff = readAdminStaffSession(request.cookies);
   if (staff && (pathname === "/admin/staff" ||
+    (pathname === "/admin/staff/marketplace" && staff.role === "owner") ||
     (pathname === "/admin/staff/sourcing" && canReviewSellerSourcing(staff.role)))) return NextResponse.next();
   const response = NextResponse.redirect(new URL(staff ? "/admin/staff" : "/admin", request.url), 303);
   response.headers.set("Cache-Control", "private, no-store");

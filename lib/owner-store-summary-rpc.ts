@@ -1,3 +1,5 @@
+import { sellerMarketplaceCommand, type MarketplaceReview, type SellerMarketplaceCommand } from "./marketplace-review";
+import { readSellerMarketplaceReviews, writeSellerMarketplaceReview } from "./marketplace-review-db";
 import {parseProductVideoLink} from "./product-video";
 import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type SourceRequest } from "./merchant-sourcing";
 import { readSellerSourcing, writeSellerSourcing } from "./merchant-sourcing-db";
@@ -29,7 +31,7 @@ export type OwnerSummaryRequest={version:1;operation:'owner.store.summary';proof
 export type MerchantSummaryRequest={version:1;operation:'merchant.store.summary';proof:string};
 type MerchantSummaryConfig=Pick<OwnerLifecycleConfig,'deployment'|'providerIssuer'>;
 export class OwnerOperationUnavailable extends Error{constructor(){super('Owner store operation is unavailable.');this.name='OwnerOperationUnavailable';}}
-export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.list'|'merchant.product.add'|'merchant.product.describe';proof:string};
+export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.list'|'merchant.product.add'|'merchant.product.describe'|'merchant.marketplace.read'|'merchant.marketplace.write';proof:string};
 export type MerchantDeliveryRequest={version:1;operation:'merchant.delivery.read'|'merchant.delivery.save';proof:string};
 type DeliveryOperation=MerchantDeliveryRequest['operation'];
 type ProductOperation=MerchantProductRequest['operation'];
@@ -55,6 +57,8 @@ const productReadProtocol={operation:'merchant.product.first.read',issuer:mercha
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
 const productListProtocol={...productReadProtocol,operation:'merchant.product.list',typ:'zayvi-catalogue-list+jwt'} as const;
 const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
+const sellerMarketplaceRead={...productReadProtocol,operation:'merchant.marketplace.read',typ:'zayvi-seller-marketplace-read+jwt'} as const;
+const sellerMarketplaceWrite={...productCreateProtocol,operation:'merchant.marketplace.write',typ:'zayvi-seller-marketplace-write+jwt'} as const;
 const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
 type DraftAdd = { product: MerchantFirstProduct; requestId: string };
 type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel };
@@ -205,7 +209,13 @@ export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,sec
  });
  const add = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,value=>value===true);
  const describe = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,value=>value===true);
- return {read,list,create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product)),
+ const marketplaceRead = createRemoteStoreOperation(registeredMerchantStore(input,secret,'marketplace-read'),sellerMarketplaceRead,dependencies,value=>{
+  if(!Array.isArray(value)||value.length>100)throw new OwnerOperationUnavailable();
+  return value as MarketplaceReview[];
+ });
+ const marketplaceWrite = createRemoteStoreOperation(registeredMerchantStore(input,secret,'marketplace-write'),sellerMarketplaceWrite,dependencies,value=>value===true);
+ return {read,list,marketplaceRead,marketplaceWrite:(token:string,command:SellerMarketplaceCommand)=>marketplaceWrite(token,command),
+  create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product)),
   add:(token:string,value:DraftAdd)=>add(token,checkedDraftAdd(value)),
   describe:(token:string,value:DraftDescription)=>describe(token,checkedDraftDescription(value))};
 }
@@ -335,7 +345,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
- return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -391,7 +401,13 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   const {id,description,category,supplier,videoUrl,brand,salesChannel}=checkedDraftDescription(value);
   return editMerchantDraftDescription(client,context,id,description,category,supplier,videoUrl,brand,salesChannel);
  });
- return {read,create,list,add,describe};
+ const marketplaceRead = createPrivateStoreOperation(registeredMerchantStore(input,secret,'marketplace-read'),sellerMarketplaceRead,dependencies,readSellerMarketplaceReviews);
+ const marketplaceWrite = createPrivateStoreOperation(registeredMerchantStore(input,secret,'marketplace-write'),sellerMarketplaceWrite,dependencies,(client,context,value)=>{
+  const command=sellerMarketplaceCommand(value);
+  if(!command)throw new OwnerOperationUnavailable();
+  return writeSellerMarketplaceReview(client,context,command);
+ });
+ return {read,create,list,add,describe,marketplaceRead,marketplaceWrite};
 }
 
 export function createPrivateMerchantContent(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
