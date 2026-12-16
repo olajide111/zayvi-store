@@ -30,7 +30,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await db.exec(readFileSync(`database/migrations/${file}`,'utf8'));
   }
   await db.exec(`CREATE ROLE zayvi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;GRANT USAGE ON SCHEMA public TO zayvi_app;
-   GRANT SELECT ON tenants,tenant_memberships,stores TO zayvi_app;
+   GRANT SELECT ON tenants,tenant_memberships,stores,catalogue_product_variants TO zayvi_app;
    GRANT SELECT,INSERT,UPDATE ON catalogue_products,tenant_catalogue_products,tenant_product_markets TO zayvi_app;GRANT UPDATE(id) ON stores TO zayvi_app;
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
@@ -91,6 +91,43 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(dispatch({...last,proof}),OwnerOperationUnavailable);
    let attempts=0;const lost=createRemoteOwnerStoreSummary(config,secret,{loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),async invoke(input){attempts++;await dispatch(input);throw new Error('private transport');}});
    await assert.rejects(lost(token),error=>error instanceof OwnerOperationUnavailable&&!error.message.includes('transport'));assert.equal(attempts,1);
+  });
+  await t.test('existing Hammy listings require a Hammy-bound session and stay separate from merchant drafts',async()=>{
+   const otherStore='55555555-5555-4555-8555-555555555555';
+   const hammyProduct='66666666-6666-4666-8666-666666666666';
+   const otherProduct='77777777-7777-4777-8777-777777777777';
+   await admin(`INSERT INTO stores (id,tenant_id,name,slug) VALUES ('${otherStore}','${tenantId}','Hammy Store','other-pilot');
+     INSERT INTO catalogue_products (id,slug,name) VALUES ('${hammyProduct}','existing-hammy-tee','Existing tee'),('${otherProduct}','existing-other-tee','Different store item');
+     INSERT INTO tenant_catalogue_products (tenant_id,store_id,product_id,merchant_sku,status) VALUES
+       ('${tenantId}','${storeId}','${hammyProduct}','HAM-TEE','active'),('${tenantId}','${otherStore}','${otherProduct}','OTHER-TEE','active');
+     INSERT INTO catalogue_product_variants (product_id,variant_code,sku) VALUES ('${hammyProduct}','white-m','HAM-TEE-WM');
+     INSERT INTO tenant_product_markets (tenant_id,tenant_catalogue_product_id,market_code,currency_code,customer_price,publication_status)
+       SELECT tenant_id,id,'GB','GBP',28,'held' FROM tenant_catalogue_products WHERE product_id='${hammyProduct}';`);
+   try {
+    const service=createPrivateMerchantFirstProduct(config,secret,{...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client)});
+    const products=createRemoteMerchantFirstProduct(config,secret,{loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),
+      invoke:request=>request.operation==='merchant.product.list'?service.list(request):service.readHammy(request)});
+    const token=await login();
+    const actual=await products.readHammy(token);
+    assert.equal(actual.total,1);
+    const [listing]=actual.listings;
+    assert.deepEqual({...listing,ukPrice:Number(listing.ukPrice)},{id:listing.id,name:'Existing tee',sku:'HAM-TEE',status:'active',ukPrice:28,publication:'held',activeVariants:1});
+    assert.deepEqual(await products.list(token),[]);
+
+    const otherFinish=createOwnerLoginCompletion({...config,storeId:otherStore},{...adapters,membershipDirectory:directory,writeSession:sessions.writeSession,async verifyLoginTokens(){
+     const identity={issuer:providerIssuer,subject,mfaVerified:true as const,authenticationTime:Math.floor(Date.now()/1000)-10};
+     return {identity,providerSession:{...identity,sessionId:'other-session',tokenId:'other-token'},expiresAt:Math.floor(Date.now()/1000)+600};
+    }});
+    const otherToken=(await otherFinish({accessToken:'fixture-access-token',idToken:'fixture-id-token',expiresIn:600},'nonce')).sessionToken;
+    await assert.rejects(products.readHammy(otherToken),OwnerOperationUnavailable);
+   } finally {
+    await admin(`DELETE FROM zayvi_owner_auth.owner_sessions WHERE store_id='${otherStore}';
+      DELETE FROM tenant_product_markets WHERE tenant_catalogue_product_id IN (SELECT id FROM tenant_catalogue_products WHERE product_id='${hammyProduct}');
+      DELETE FROM tenant_catalogue_products WHERE product_id IN ('${hammyProduct}','${otherProduct}');
+      DELETE FROM catalogue_product_variants WHERE product_id='${hammyProduct}';
+      DELETE FROM catalogue_products WHERE id IN ('${hammyProduct}','${otherProduct}');
+      DELETE FROM stores WHERE id='${otherStore}';`);
+   }
   });
   await t.test('first product writes only an unpublished listing for the session-bound store and preserves it on retry',async()=>{
    const productPrivate=createPrivateMerchantFirstProduct(config,secret,{
