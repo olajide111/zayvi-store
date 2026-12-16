@@ -162,7 +162,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
             <div className={workspace.draftFields}>
               <div className={workspace.draftField}>
                 <label htmlFor="draft-supplier-markup">Amount to add to supplier costs</label>
-                <input id="draft-supplier-markup" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" />
+                <input key={pricing.market} id="draft-supplier-markup" type="number" inputMode="decimal" min="0" max="99999999.99" step="0.01" />
               </div>
               <div className={workspace.draftField}>
                 <button type="button" className={workspace.secondaryButton} onClick={event => {
@@ -170,7 +170,11 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                   const item = form?.querySelector<HTMLInputElement>("#draft-supplier-cost");
                   const shipping = form?.querySelector<HTMLInputElement>("#draft-supplier-shipping");
                   const markup = form?.querySelector<HTMLInputElement>("#draft-supplier-markup");
-                  if (!pricing.market || !item?.value || !markup?.value || ![item, shipping, markup].every(input => input?.checkValidity())) {
+                  if (!pricing.market) {
+                    setPriceMessage("Choose a selling market first.");
+                    return;
+                  }
+                  if (!item?.value || !markup?.value || ![item, shipping, markup].every(input => input?.checkValidity())) {
                     setPriceMessage("Enter a valid item cost and amount to add.");
                     return;
                   }
