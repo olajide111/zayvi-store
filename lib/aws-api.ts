@@ -250,6 +250,8 @@ export async function callZayviAwsApi(
     const result = await new Promise<{
       status: number;
       text: string;
+      gatewayRequestId?: string;
+      gatewayErrorType?: string;
     }>((resolve, reject) => {
       const request = https.request(
         {
