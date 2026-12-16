@@ -8,6 +8,7 @@ type AwsApiResult = {
   status: number;
   data: unknown;
   error?: string;
+  gatewayHostname?: string;
   gatewayRequestId?: string;
   gatewayErrorType?: string;
 };
@@ -306,6 +307,7 @@ export async function callZayviAwsApi(
       status: result.status,
       data,
       error: ok ? undefined : "AWS API request failed.",
+      gatewayHostname: url.hostname,
       gatewayRequestId: result.gatewayRequestId,
       gatewayErrorType: result.gatewayErrorType,
     };
