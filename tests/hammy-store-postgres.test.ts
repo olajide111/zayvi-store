@@ -108,8 +108,9 @@ test("Hammy provisioning works under the application role with row security on, 
       assert.equal(snapshot.ordersWithPayment, 0);
       assert.equal(snapshot.paymentAttempts, 1);
       for (const product of seed.products) {
-        const listing = snapshot.listings.find(row => row.productId === product.uuid);
-        assert.ok(listing?.listingId);
+        const listing: InventorySnapshot["listings"][number] | undefined = snapshot.listings.find(row => row.productId === product.uuid);
+        assert.ok(listing);
+        assert.ok(listing.listingId);
         assert.equal(listing.sku, product.productId);
         assert.equal(Number(listing.ukPrice), product.priceGbp);
         assert.equal(listing.ukPublication, "published");
