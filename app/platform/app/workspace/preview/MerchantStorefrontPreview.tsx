@@ -4,7 +4,7 @@ import ProductVideoLink from "@/components/themes/ProductVideoLink";
 import Image from "next/image";
 import { headers } from "next/headers";
 import type { CSSProperties } from "react";
-import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
 import MerchantThemeShop from "./MerchantThemeShop";
 import { OlaCampaignCollections, OlaCampaignHero } from "./OlaPreviewCampaign";
@@ -180,7 +180,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     </nav>
   );
 
-  const sharedTheme = design && (design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
+  const sharedTheme = design && (isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
   const olaHomepage = !collectionSlug && !browseCollections && design?.theme.id === "adire" && isOla;
   const artwork = isOla ? copy?.tabs?.find(tab => isOlaDesignArtworkTab(tab.title))?.body : undefined;
   const isStorePage = (tab: { title: string; id: string; body: string }) =>
@@ -229,11 +229,13 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
             <ZayviWordmark alt="Zayvi" className={previewStyles.previewLogo} />
           </Link>
           <span><strong>Private Preview</strong> · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
-          <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>
+          {trial
+            ? <Link href={merchantThemeEditorHref(trial.design)} target="_top">Choose this theme</Link>
+            : <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>}
           <Link href={`${previewPath}?market=${marketCode}&channel=marketplace`}>Marketplace listings preview</Link>
           {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
         </div>
-        {query.view === "draft" && !isDraft && <p role="status">There is no saved draft yet.</p>}
+        {query.view === "draft" && !isDraft && <p role="status">Using the published content because there is no saved draft.</p>}
 
       </div>
       {sharedTheme ? (

@@ -27,5 +27,5 @@ export default async function MerchantThemeDemo({ params, searchParams }: {
     previewPath={`${demo}/${inCatalogue ? "catalogue" : "canvas"}`}
     backHref={path} studioHref={inCatalogue ? demo : `${demo}?source=catalogue`}
     studioLabel={inCatalogue ? "View showcase demo" : "Try with my catalogue"}
-    title={inCatalogue ? `${theme.name} · Your catalogue` : theme.name} />;
+    title={theme.name} modeLabel={inCatalogue ? "Catalogue trial" : "Showcase demo"} />;
 }

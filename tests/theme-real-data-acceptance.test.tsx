@@ -1,3 +1,5 @@
+import { THEME_FONTS, themePalettes, validateAppearance } from "../lib/theme-appearance";
+import { merchantThemeBuyerTrialHref, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "../lib/merchant-storefront-design";
 /**
  * Real-data acceptance suite for every storefront theme.
  *
@@ -321,4 +323,47 @@ test("the Adire buyer preview uses the shared shop with merchant content and a t
   assert.match(html, /Add to bag/);
   assert.match(html, /₦25,000/);
   assert.doesNotMatch(html, /Agbada Set|ILLUSTRATED ATTIRE CONCEPT|DEMO STORE/);
+});
+
+test("every theme supports the available colour and font choices on the merchant buyer surface", () => {
+  for (const theme of ALL_STUDIO_THEMES) {
+    for (const palette of themePalettes(theme)) {
+      for (const font of THEME_FONTS) {
+        const label = `${theme.id}/${palette.id}/${font.id}`;
+        const appearance = validateAppearance({ palette: palette.id, font: font.id }, theme);
+        const html = renderToStaticMarkup(<ThemedShop theme={{ ...theme, ...appearance.colours }} brand="Ola"
+          headline={HEADLINE} view="collection" source="merchant" palette="theme" font={font.id} motion="off" market="NG"
+          merchantPreview={{
+            marketSelector: <button>Change country</button>,
+            collectionName: "Occasionwear",
+            homeHref: "/store",
+            browseHref: "/store?shop=collections",
+            menu: [{ anchor: "merchant-about", label: "About Ola" }],
+            content: <section id="merchant-about">Ola’s story</section>,
+          }}
+          shopping={{
+            products: themeCatalogue(apiPayload("NG", "one-product")), loading: false, error: "",
+            retry() {}, cartCount: 0, openCart() {}, selectProduct() {},
+          }} />);
+        assert.match(html, /Occasionwear/, label);
+        assert.match(html, /About Ola/, label);
+        assert.match(html, /Change country/, label);
+        assert.match(html, /Add to bag/, label);
+        assert.match(html, /₦/, label);
+        assert.doesNotMatch(html, /SAMPLE PRODUCTS|£/, label);
+        assert.ok(html.includes(`--canvas:${appearance.colours.canvas}`), label);
+        const design = resolveMerchantStorefrontDesign({ themeId: theme.id, palette: palette.id, font: font.id });
+        if (theme.premium || theme.reviewOnly) {
+          assert.equal(design, null, label);
+        } else {
+          assert.ok(design, label);
+          const expected = { theme: theme.id, palette: palette.id, font: font.id };
+          const trial = new URL(merchantThemeBuyerTrialHref(design.design, "NG"), "https://preview.zayvi.store");
+          const editor = new URL(merchantThemeEditorHref(design.design), "https://preview.zayvi.store");
+          assert.deepEqual(Object.fromEntries(trial.searchParams), { market: "NG", view: "draft", ...expected }, label);
+          assert.deepEqual(Object.fromEntries(editor.searchParams), expected, label);
+        }
+      }
+    }
+  }
 });

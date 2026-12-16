@@ -40,7 +40,7 @@ test("a theme trial keeps the real collection and published copy in the private 
   assert.match(markup, /data-theme="soho"/);
   assert.match(markup, /Theme trial/);
   assert.match(markup, /Nigeria travel pouch/);
-  assert.match(markup, /market=NG&amp;theme=soho&amp;palette=night&amp;font=serif#merchant-preview-collection/);
+  assert.match(markup, /market=NG&amp;theme=soho&amp;palette=night&amp;font=serif&amp;shop=collections/);
   assert.match(markup, /View published Preview/);
   assert.doesNotMatch(markup, /Draft tab|This must stay private/);
 });

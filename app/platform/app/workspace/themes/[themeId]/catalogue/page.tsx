@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import ThemedShop from "@/components/themes/ThemedShop";
-import { merchantStorefrontThemes, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { merchantThemeBuyerTrialHref, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { ALL_STUDIO_THEMES } from "@/lib/theme-registry";
+import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
+import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
 import { usesSharedCatalogue } from "@/lib/theme-preview-engine";
 import type { StudioProduct } from "@/lib/theme-studio";
 import { getMerchantPreviewSession } from "../../../../merchant-session";
@@ -30,21 +32,29 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
   const marketCode = market === "NG" || market === "GB" ? market : listings?.find(item => item.isFirst)?.market ?? "GB";
-  const products: StudioProduct[] = (listings ?? []).filter(item => item.market === marketCode).map(item => ({
+  const isOla = isOlaCollectionStore(store);
+  const copy = content?.draft ?? content?.published;
+  const photos = isOla ? olaArtworkOverrides(copy?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body) : null;
+  const products: StudioProduct[] = (listings ?? []).filter(item =>
+    item.market === marketCode && isOnMerchantSalesChannel(item.salesChannel, "storefront")
+  ).map(item => ({
     id: item.id,
     name: item.name,
     price: Number(item.price),
     currency: marketCode === "NG" ? "NGN" : "GBP",
     category: item.category || item.industry,
     description: item.description ?? "",
-    image: "",
+    image: olaProductPhoto(photos, item.id),
+    videoUrl: item.videoUrl,
+    brand: item.brand,
   }));
-  const copy = content?.draft ?? content?.published;
   const selection = resolveMerchantStorefrontDesign({
     themeId,
     palette: palette ?? "signature",
     font: font ?? "theme",
   });
+  // Ola's available themes use the same pages, content, catalogue and bag as the saved buyer preview.
+  if (isOla && selection) redirect(merchantThemeBuyerTrialHref(selection.design, marketCode));
   function catalogueHref(country: "GB" | "NG") {
     const query = new URLSearchParams({ market: country });
     if (selection) {
@@ -53,7 +63,6 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
     }
     return `${base}/catalogue?${query}`;
   }
-  const canApply = merchantStorefrontThemes.some(item => item.id === theme.id);
   const base = `${themePath}/${theme.id}`;
 
   return (
@@ -62,10 +71,11 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
         <div className={styles.actions}>
           <Link className={styles.textLink} href={themePath} target="_top">All themes</Link>
           <Link className={styles.textLink} href={base} target="_top">Showcase demo</Link>
-          {canApply && <Link className={styles.textLink} target="_top" href={`/platform/app/workspace/content?theme=${theme.id}#storefront-design`}>Use this preset</Link>}
+          {selection && <Link className={styles.textLink} target="_top" href={merchantThemeEditorHref(selection.design)}>Choose this theme</Link>}
         </div>
         <h1>{theme.name} with {store.name}’s catalogue</h1>
         <p>Compare the look with your own items in private Preview. The layout trial does not take payments or change your saved design.</p>
+        {!selection && <p>This design is available for preview only.</p>}
         {usesSharedCatalogue(theme) && <p>The catalogue trial uses the shared shopping layout. Open the showcase demo to see this theme’s campaign layout.</p>}
         <nav className={styles.actions} aria-label="Preview country">
           <Link className={styles.textLink} aria-current={marketCode === "GB" ? "page" : undefined} href={catalogueHref("GB")}>UK catalogue</Link>
