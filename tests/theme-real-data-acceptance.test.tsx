@@ -1,3 +1,5 @@
+import { flexibleStorefrontTheme } from "../lib/merchant-storefront-design";
+import { defaultStorefrontComposition, parseStorefrontComposition, parseStorefrontDesignOptions, themeCompositions } from "../lib/storefront-composition";
 import { THEME_FONTS, themePalettes, validateAppearance } from "../lib/theme-appearance";
 import { merchantThemeBuyerTrialHref, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "../lib/merchant-storefront-design";
 /**
@@ -366,4 +368,52 @@ test("every theme supports the available colour and font choices on the merchant
       }
     }
   }
+});
+
+test("all 33 templates have a distinct composition and Flexible is a separate choice", () => {
+  const profiles = new Set<string>();
+  for (const theme of ALL_STUDIO_THEMES) {
+    const profile = themeCompositions[theme.id];
+    assert.ok(profile, theme.id);
+    const parsed = parseStorefrontComposition(profile);
+    assert.deepEqual(parsed, profile, theme.id);
+    assert.ok(!profiles.has(JSON.stringify(parsed)), `Repeated composition: ${theme.id}`);
+    profiles.add(JSON.stringify(parsed));
+  }
+  assert.equal(ALL_STUDIO_THEMES.length, 33);
+  assert.ok(!ALL_STUDIO_THEMES.some(theme => theme.id === flexibleStorefrontTheme.id));
+});
+
+test("Flexible saves validated brand colours and reorders the real merchant homepage", () => {
+  const gallery = themeCatalogue(apiPayload("NG", "full"));
+  const layout = {
+    ...defaultStorefrontComposition,
+    sections: ["products", "information", "hero"],
+    hero: "editorial", products: "list", photos: "landscape", width: "contained",
+    featuredProductId: "8947d8b8-b274-49d5-95a2-d4486cb5b1c1",
+  } as const;
+  const design = { themeId: "flexible", palette: "custom", font: "serif", composition: layout,
+    colours: { canvas: "#ffffff", ink: "#262026", accent: "#603a8b" } };
+  const copy = parseMerchantPreviewCopy({ headline: "Ola Design House", intro: "West African style, made our way.", design });
+  assert.deepEqual(copy?.design, design);
+  const selected = resolveMerchantStorefrontDesign(copy?.design);
+  assert.ok(selected?.design.composition);
+  assert.deepEqual(resolveMerchantStorefrontDesign({ ...copy?.design,
+    ...parseStorefrontDesignOptions(new URL(merchantThemeEditorHref(selected.design), "https://preview.zayvi.store").searchParams.get("options")),
+  })?.design, design);
+  assert.equal(resolveMerchantStorefrontDesign({ ...design, colours: { ...design.colours, ink: "#eeeeee" } }), null);
+  assert.equal(resolveMerchantStorefrontDesign({ ...design, composition: { ...layout, sections: ["hero", "products", "products"] } }), null);
+  assert.equal(resolveMerchantStorefrontDesign({ ...design, themeId: "canvas" }), null);
+  const page = renderToStaticMarkup(<ThemedShop theme={{ ...selected.theme, ...selected.appearance.colours }}
+    composition={selected.design.composition} brand="Ola" headline="Ola Design House" view="home"
+    source="merchant" palette="theme" motion="off" font="serif" market="NG"
+    merchantPreview={{ intro: "West African style, made our way.", marketSelector: <span>Nigeria</span>,
+      collections: <a href="/collections">Explore collections</a>, menu: [], content: <p>Ola’s delivery information</p> }}
+    shopping={{ products: gallery, loading: false, error: "", retry() {}, cartCount: 0, openCart() {}, selectProduct() {} }} />);
+  assert.deepEqual([...page.matchAll(/data-home-section="([^"]+)"/g)].map(match => match[1]), layout.sections);
+  assert.match(page, /data-product-layout="list"/);
+  assert.match(page, /data-photo-ratio="landscape"/);
+  assert.match(page, /Ola’s delivery information/);
+  assert.match(page, /₦/);
+  assert.doesNotMatch(page, /Explore collections|SAMPLE PRODUCTS/);
 });

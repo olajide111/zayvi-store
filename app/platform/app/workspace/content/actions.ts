@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseMerchantPreviewCopy, type MerchantPreviewContent } from "@/lib/merchant-preview-content";
+import { flexibleStorefrontTheme } from "@/lib/merchant-storefront-design";
+import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
+import { isOlaCollectionStore } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 export type ContentEditorState = {
@@ -14,6 +17,13 @@ export type ContentEditorState = {
 export async function savePreviewContent(state: ContentEditorState, data: FormData): Promise<ContentEditorState> {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
+  const themeId = data.get("themeId");
+  const options = parseStorefrontDesignOptions(data.get("designOptions"));
+  if (themeId === flexibleStorefrontTheme.id) {
+    const store = await session.runtime.readStore(session.token).catch(() => null);
+    if (!store || !isOlaCollectionStore(store)) return { ...state, error: "The flexible storefront is available to Ola in Preview." };
+    if (!options.composition) return { ...state, error: "Check your homepage layout before saving." };
+  }
   const ids = data.getAll("tabId");
   const titles = data.getAll("tabTitle");
   const bodies = data.getAll("tabBody");
@@ -29,7 +39,7 @@ export async function savePreviewContent(state: ContentEditorState, data: FormDa
     menu: data.get("customMenu") === "on" ? data.getAll("menu").filter(value => value !== "") : undefined,
     tabs,
     design: data.has("themeId") ? {
-      themeId: data.get("themeId"), palette: data.get("palette"), font: data.get("font"),
+      themeId, palette: data.get("palette"), font: data.get("font"), ...options,
     } : undefined,
   });
   const revision = data.get("revision");

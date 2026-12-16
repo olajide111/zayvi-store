@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import ThemedShop from "@/components/themes/ThemedShop";
-import { merchantThemeBuyerTrialHref, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { flexibleStorefrontTheme, merchantThemeBuyerTrialHref, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { ALL_STUDIO_THEMES } from "@/lib/theme-registry";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
+import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { usesSharedCatalogue } from "@/lib/theme-preview-engine";
 import type { StudioProduct } from "@/lib/theme-studio";
 import { getMerchantPreviewSession } from "../../../../merchant-session";
@@ -16,12 +17,13 @@ export const metadata: Metadata = { title: "Private merchant theme preview | Zay
 
 export default async function MerchantThemeCatalogue({ params, searchParams }: {
   params: Promise<{ themeId: string }>;
-  searchParams: Promise<{ market?: string; palette?: string; font?: string }>;
+  searchParams: Promise<{ market?: string; palette?: string; font?: string; options?: string }>;
 }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const [{ themeId }, { market, palette, font }] = await Promise.all([params, searchParams]);
-  const theme = ALL_STUDIO_THEMES.find(item => item.id === themeId);
+  const [{ themeId }, { market, palette, font, options }] = await Promise.all([params, searchParams]);
+  const flexible = themeId === flexibleStorefrontTheme.id;
+  const theme = flexible ? flexibleStorefrontTheme : ALL_STUDIO_THEMES.find(item => item.id === themeId);
   if (!theme) notFound();
 
   const [store, listings, content] = await Promise.all([
@@ -33,6 +35,7 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
 
   const marketCode = market === "NG" || market === "GB" ? market : listings?.find(item => item.isFirst)?.market ?? "GB";
   const isOla = isOlaCollectionStore(store);
+  if (flexible && !isOla) notFound();
   const copy = content?.draft ?? content?.published;
   const photos = isOla ? olaArtworkOverrides(copy?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body) : null;
   const products: StudioProduct[] = (listings ?? []).filter(item =>
@@ -52,6 +55,7 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
     themeId,
     palette: palette ?? "signature",
     font: font ?? "theme",
+    ...(flexible ? parseStorefrontDesignOptions(options) : {}),
   });
   // Ola's available themes use the same pages, content, catalogue and bag as the saved buyer preview.
   if (isOla && selection) redirect(merchantThemeBuyerTrialHref(selection.design, marketCode));

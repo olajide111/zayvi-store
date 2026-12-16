@@ -1,0 +1,42 @@
+.home {
+  width: min(100%, 96rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.home[data-width="contained"] { max-width: 68rem; }
+.home > div + div { margin-block-start: clamp(2rem, 6vw, 5rem); }
+.home :is(h1, h2) {
+  margin: 0 0 1rem;
+  font-family: var(--heading);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.home h1 { font-size: clamp(2.5rem, 6vw, 5.5rem); }
+.home h2 { font-size: clamp(1.65rem, 3vw, 2.75rem); }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.hero[data-tone="accent"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.hero[data-tone="accent"] :is(a, .browse) { background: var(--accent-ink); color: var(--accent); }
+.hero[data-hero="editorial"] { display: flex; flex-direction: column-reverse; align-items: stretch; text-align: center; }
+.hero[data-hero="compact"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.hero[data-hero="text"], .hero[data-image="no"] { grid-template-columns: minmax(0, 1fr); text-align: center; }
+.hero[data-hero="text"] .heroCopy, .hero[data-image="no"] .heroCopy, .hero[data-hero="editorial"] .heroCopy { margin-inline: auto; }
+.hero[data-hero="compact"] h1 { font-size: clamp(2rem, 4vw, 3.8rem); }
+.heroCopy { max-width: 42rem; min-width: 0; }
+.heroCopy p { margin-block: 0 1.25rem; font-size: 1.075rem; line-height: 1.55; overflow-wrap: anywhere; }
+.heroImage, .heroImage > button { display: block; width: 100%; min-width: 0; }
+.heroImage > button > :is(img, div) { width: 100%; aspect-ratio: 4 / 3; min-height: unset; max-height: 28rem; object-fit: cover; }
+.hero[data-hero="editorial"] .heroImage > button > :is(img, div) { aspect-ratio: 2 / 1; max-height: 34rem; }
+.hero[data-hero="compact"] .heroImage > button > :is(img, div) { aspect-ratio: 1; }
+.section > :last-child:not(h1,h2) { margin-top: 1rem; }
+.browse { display: inline-block; min-height: 44px; padding: .65rem .9rem; border: 1px solid currentColor; font-weight: 650; }
+@media (max-width: 650px) {
+  .hero[data-hero] { grid-template-columns: minmax(0, 1fr); }
+  .heroImage > button > :is(img, div) { max-height: 19rem; }
+}
