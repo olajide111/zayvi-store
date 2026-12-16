@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
+import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
+import { merchantCheckoutRoute } from "@/lib/merchant-checkout-route";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
@@ -9,7 +10,7 @@ import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
 import MerchantPayments from "../payments/MerchantPayments";
-import CheckoutFrame, { CheckoutTotals, CheckoutVerified } from "./CheckoutFrame";
+import CheckoutFrame, { CheckoutIssue, CheckoutMarketChoice, CheckoutTotals, CheckoutVerified } from "./CheckoutFrame";
 import checkoutStyles from "./checkout.module.css";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
@@ -18,17 +19,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const { testOrder, squareReturned, squareError, orderId, market, product: selectedProduct } = await searchParams;
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const sample = market === "GB" && selectedProduct === undefined;
-  const productId = parseMerchantCheckoutProduct(selectedProduct);
   const firstProduct = market === undefined && selectedProduct === undefined
     ? await session.runtime.firstProduct.read(session.token).catch(() => null)
     : null;
-  if (market === "GB" || firstProduct?.market === "GB") {
+  const route = merchantCheckoutRoute(market, selectedProduct, firstProduct?.market);
+  if (route.kind === "select-market") return <CheckoutMarketChoice />;
+  if (route.kind === "select-product") return <CheckoutMarketChoice invalidProduct market={route.market} />;
+  const { sample } = route;
+  const productId = "productId" in route ? route.productId : undefined;
+  if (productId && squareReturned !== "1") {
+    const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
+    const product = products?.find(item => item.id === productId && item.market === route.market &&
+      isOnMerchantSalesChannel(item.salesChannel, "storefront"));
+    if (!product) return <CheckoutMarketChoice invalidProduct market={route.market} />;
+  }
+  if (route.market === "GB") {
     const quote = await (sample
       ? readSquareSampleQuote(session, session.token)
-      : selectedProduct === undefined || productId
-        ? readSquareQuote(session, session.token, productId ?? undefined)
-        : Promise.resolve(null)).catch(() => null);
+      : readSquareQuote(session, session.token, productId)).catch(() => null);
     const result = squareReturned === "1"
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
         // Square's hosted Sandbox panel can return without an order ID.
@@ -44,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
-      <CheckoutFrame market="GB" provider="Square Sandbox" summary={quote && (
+      <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} summary={quote && (
         <CheckoutTotals product={quote.product} delivery={quote.area} subtotal={money.format(quote.price / 100)}
           shipping={money.format(quote.shipping / 100)} total={money.format(quote.total / 100)} />
       )}>
@@ -63,8 +71,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               </div>
             </div>
           ) : !quote ? (
-            <p>A UK product and <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">UK delivery settings</Link> are needed to show the order total.</p>
-          ) : !squareSandboxConfigured() ? <p role="status">Square card testing is unavailable in this deployment.</p> : (
+            <CheckoutIssue title="The order total is unavailable">
+              <p>Choose a UK product and confirm UK delivery settings before continuing.</p>
+              <div className={checkoutStyles.resultLinks}>
+                <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/preview?market=GB">Choose a product</Link>
+                <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Open delivery settings</Link>
+              </div>
+            </CheckoutIssue>
+          ) : !squareSandboxConfigured() ? <CheckoutIssue title="Card testing is unavailable"><p>Return to checkout tests to review your UK setup.</p></CheckoutIssue> : (
             <>
               <p>Continue to Square to enter your sandbox card details.</p>
               <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined)}>
@@ -77,10 +91,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </CheckoutFrame>
     );
   }
-  if (selectedProduct !== undefined && (market !== "NG" || !productId)) return (
-    <CheckoutFrame market="NG" provider="Kredal Pay">
-      <p role="status">This product selection is unavailable for test checkout.</p>
-    </CheckoutFrame>
-  );
   return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper />;
 }

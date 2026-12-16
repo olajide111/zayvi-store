@@ -1,19 +1,55 @@
-import Link from 'next/link';
-import {HAMMY_PILOT} from '@/lib/hammy-pilot';
-import AdminPageHeading from '@/components/admin/AdminPageHeading';
+import Link from "next/link";
+import { ArrowUpRight, ArrowRight, Package, Store, WalletCards } from "lucide-react";
+import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
+import { HAMMY_PILOT } from "@/lib/hammy-pilot";
 
-export default function HammyPilot(){
- return <main className="min-h-screen bg-[#f7f8fb]"><AdminPageHeading section="Your store" title={HAMMY_PILOT.name} description="Hammy’s workspace on Zayvi."/><div className="mx-auto max-w-6xl space-y-7 p-4 sm:p-6">
- <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 text-[#171b29] sm:p-9"><div className="flex flex-wrap items-center justify-between gap-4"><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#2846c8]">HAMMY STORE / YOUR WORKSPACE</p><span className="rounded-full border border-slate-300 px-3 py-2 text-xs">Private review · checkout closed</span></div><h2 className="mt-7 max-w-xl text-4xl font-semibold tracking-tight sm:text-5xl">Your store.<br/>Your next chapter.</h2><p className="mt-5 max-w-xl text-sm leading-7 text-slate-600">Invited reviewers can browse Hammy with an access code. Use staff test checkout to verify orders before opening the store to shoppers.</p><div className="mt-7 flex flex-wrap gap-3"><Link className="inline-flex min-h-12 items-center rounded-lg bg-[#2846c8] px-5 text-sm font-semibold text-white" href="/admin/pilots/hammy/preview" target="_blank" rel="noopener noreferrer">Open Hammy storefront preview</Link><a className="inline-flex min-h-12 items-center rounded-lg border border-slate-300 px-5 text-sm font-semibold" href="#hammy-next">See setup priorities</a></div></section>
- <section aria-labelledby="hammy-workspace-actions"><h2 id="hammy-workspace-actions" className="mb-4 text-xl font-semibold">Continue building Hammy</h2><Link href="/admin/pilots/hammy/test-checkout" className="mb-4 block rounded-xl border border-slate-200 bg-white p-5"><span className="text-xs font-semibold uppercase tracking-widest text-[#2846c8]">STAFF ONLY / TEST</span><h3 className="mt-3 text-lg font-semibold">Staff test checkout</h3><p className="mt-2 text-sm leading-6 text-slate-600">Place one UK Square Sandbox order on Hammy’s own catalogue, then create one Printful draft.</p></Link><div className="grid gap-4 md:grid-cols-3"><Link href="/admin/pilots/hammy/demo" className="rounded-xl border border-slate-200 bg-white p-5"><span className="text-xs font-semibold uppercase tracking-widest text-[#2846c8]">01 / STOREFRONT</span><h3 className="mt-3 text-lg font-semibold">Explore the shopping flow ↗</h3><p className="mt-2 text-sm leading-6 text-slate-600">Browse departments, choose options and test the preview basket on phone, tablet and laptop frames.</p></Link><a href="#hammy-departments" className="rounded-xl border border-slate-200 bg-white p-5"><span className="text-xs font-semibold uppercase tracking-widest text-[#2846c8]">02 / COLLECTIONS</span><h3 className="mt-3 text-lg font-semibold">Review your departments ↓</h3><p className="mt-2 text-sm leading-6 text-slate-600">Check how each fashion audience and category opens in your storefront.</p></a><Link href="/admin/pilots/hammy/integrations" className="rounded-xl border border-slate-200 bg-white p-5"><span className="text-xs font-semibold uppercase tracking-widest text-[#2846c8]">03 / INTEGRATIONS</span><h3 className="mt-3 text-lg font-semibold">Check what is connected ↗</h3><p className="mt-2 text-sm leading-6 text-slate-600">See the implementation status of store access, catalogue, payments, delivery and fulfilment.</p></Link></div></section>
- <section id="hammy-departments" className="scroll-mt-6"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Hammy departments</h2><span className="text-xs text-slate-500">Eight illustrative collections</span></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{HAMMY_PILOT.departments.map((name,index)=><Link key={name} className="flex min-h-20 items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold" href={`/admin/pilots/hammy/preview?department=${encodeURIComponent(name)}`}><span className="text-xs font-normal text-slate-400">{String(index+1).padStart(2,'0')}</span>{name}<span className="ml-auto" aria-hidden="true">↗</span></Link>)}</div></section>
- <section id="hammy-next" className="scroll-mt-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"><p className="text-xs font-semibold uppercase tracking-widest text-[#2846c8]">NEXT / HAMMY ONLY</p><h2 className="mt-3 text-2xl font-semibold tracking-tight">The path to a selling store</h2><p className="mt-3 text-sm leading-7 text-slate-600">These are setup prerequisites, not verified completions. The shopping preview does not establish live store access or selling readiness.</p><ol className="mt-5 divide-y divide-slate-200">{[
- ['Independent store & owner access','Verify Hammy’s own store records and owner-scoped access before connecting operational data.'],
- ['Product options & inventory','Add genuine products, variant SKUs, sizes, colours and owned or supplier stock. Photographs can be handled later.'],
- ['Markets, delivery & returns','Confirm UK prices, delivery coverage, the seller name and returns details before opening checkout.'],
- ['Test payments & order isolation','Connect Hammy’s own test payment business and check that orders and refunds stay with the correct store.'],
- ['Launch verification','Complete real-device shopping checks, permissions and failure/recovery flows before enabling sales.'],
- ].map(([title,description],index)=><li key={title} className="grid gap-2 py-5 sm:grid-cols-[36px_1fr]"><span className="text-sm text-slate-400">{String(index+1).padStart(2,'0')}</span><div><h3 className="font-semibold">{title}</h3><p className="mt-2 text-sm leading-7 text-slate-600">{description}</p></div></li>)}</ol></section>
- <details className="rounded-xl border border-dashed border-slate-300 p-5"><summary className="min-h-11 cursor-pointer content-center text-sm font-medium">Product pictures · saved for later</summary><p className="mt-3 text-sm leading-7 text-slate-600">The photo workspace is still available when you are ready. No photo changes or uploads were made as part of this dashboard update.</p><Link href="/admin/pilots/hammy/photos" className="mt-3 inline-flex min-h-11 items-center text-sm underline">Open saved photo workspace →</Link></details>
- </div></main>;
+const root = "/admin/pilots/hammy";
+const links = [
+  { title: "Review the storefront", description: "Check product pages, department links and the Preview bag.", href: `${root}/preview`, icon: Store },
+  { title: "Test UK checkout", description: "Verify the order total and Square Sandbox payment using Hammy’s test catalogue.", href: `${root}/test-checkout`, icon: WalletCards },
+  { title: "Check fulfilment", description: "Review supplier connections and setup status before sending any orders.", href: `${root}/integrations`, icon: Package },
+];
+
+export default function HammyPilot() {
+  return (
+    <main className="min-h-screen bg-[#f5f7fb]">
+      <AdminPageHeading section="Store workspace" title={HAMMY_PILOT.name} description="Review Hammy’s storefront, checkout and fulfilment from Commerce Admin.">
+        <Link className={adminAction} href={`${root}/preview`} target="_blank" rel="noopener noreferrer">
+          Open storefront <ArrowUpRight size={16} aria-hidden />
+        </Link>
+      </AdminPageHeading>
+      <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6">
+        <section aria-labelledby="hammy-ready" className="grid gap-5 rounded-2xl bg-[#18284b] p-6 text-white sm:grid-cols-[1fr_auto] sm:p-8">
+          <div><h2 id="hammy-ready" className="text-3xl font-semibold tracking-tight">Check the shopper journey</h2>
+            <p className="mt-3 max-w-2xl leading-7 text-[#dae4f8]">Start with the UK catalogue. Confirm products and variants, check delivery and returns, then verify that a sandbox order stays with Hammy.</p></div>
+          <div className="rounded-xl border border-[#8096bd] px-5 py-4 text-sm"><p className="font-semibold">United Kingdom · GBP</p>
+            <p className="mt-1 text-[#dae4f8]">Storefront in review</p><p className="mt-1 text-[#dae4f8]">Checkout for staff testing</p></div>
+        </section>
+        <section aria-labelledby="hammy-workspace-actions"><h2 id="hammy-workspace-actions" className="mb-4 text-xl font-semibold">Store tasks</h2>
+          <div className="grid gap-4 md:grid-cols-3">{links.map(({ title, description, href, icon: Icon }) => (
+            <Link key={title} href={href} className="group rounded-xl border border-[#dce2ed] bg-white p-5 hover:bg-[#eef2fb] focus-visible:outline-2 focus-visible:outline-offset-2">
+              <Icon aria-hidden size={22} className="mb-3 text-[#334d8b]" />
+              <h3 className="flex items-center gap-2 font-semibold">{title} <ArrowRight aria-hidden size={16} /></h3>
+              <p className="mt-2 leading-6 text-[#45516a]">{description}</p>
+            </Link>
+          ))}</div>
+        </section>
+        <section aria-labelledby="hammy-launch" className="rounded-xl border border-[#dce2ed] bg-white p-5 sm:p-7">
+          <h2 id="hammy-launch" className="text-xl font-semibold">Before taking customer orders</h2>
+          <ul className="mt-4 list-disc space-y-3 ps-5 text-[#45516a]">
+            <li>Confirm which products, photos and variants are approved for buyers.</li>
+            <li>Validate Hammy’s UK delivery fees, promised times, returns and seller details.</li>
+            <li>Verify a test payment, order, refund and fulfilment record under Hammy’s store.</li>
+          </ul>
+          <div className="mt-5 flex flex-wrap gap-5">
+            <Link className="underline" href={`${root}/demo`}>Open device previews</Link>
+          </div>
+        </section>
+        <details className="rounded-xl border border-[#dce2ed] bg-white p-5">
+          <summary className="cursor-pointer font-semibold">Product photos</summary>
+          <Link className="mt-3 inline-block underline" href={`${root}/photos`}>Open photo workspace</Link>
+        </details>
+      </div>
+    </main>
+  );
 }

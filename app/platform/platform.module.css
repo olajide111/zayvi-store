@@ -302,3 +302,5 @@
   cursor: default;
   opacity: .65;
 }
+
+.shell:has([data-merchant-workspace]) > :is(.header,.footer) { display: none; }

@@ -5,6 +5,7 @@ import MerchantOnboardingPage from "../app/platform/app/onboarding/page";
 import FirstProductDraft from "../app/platform/app/workspace/FirstProductDraft";
 import MerchantOnboardingView from "../app/platform/app/onboarding/MerchantOnboardingView";
 import StoreOperations from "../app/platform/app/workspace/StoreOperations";
+import { merchantCheckoutRoute } from "../lib/merchant-checkout-route";
 import type { MerchantOrderSummary } from "../lib/merchant-orders";
 
 test("signup recovery shows a generic message and preserves the store brief form", async () => {
@@ -46,17 +47,31 @@ test("registered store view shows the linked store, its draft status and the pla
 });
 
 
-test("merchant Preview renders the protected signup and sign-in form actions only when enabled", () => {
-  const preview = renderToStaticMarkup(<MerchantOnboardingView accountEnabled />);
-  assert.match(preview, /action="\/api\/owner\/registration\/start" method="post"/);
-  assert.match(preview, /name="storeName"/);
-  assert.match(preview, /name="mode" value="resume"/);
-  assert.match(preview, /class="primary">Sign in to your merchant account/);
-  assert.match(preview, /action="\/api\/merchant\/auth\/start" method="post"/);
+test("Preview separates account creation, returning sign-in and browser-only store planning", () => {
+  const setup = renderToStaticMarkup(<MerchantOnboardingView accountEnabled intent="signup" />);
+  assert.match(setup, /action="\/api\/owner\/registration\/start" method="post"/);
+  assert.match(setup, /name="storeName"/);
+  assert.match(setup, /name="mode" value="resume"/);
+  assert.doesNotMatch(setup, /action="\/api\/merchant\/auth\/start"/);
+  const signIn = renderToStaticMarkup(<MerchantOnboardingView accountEnabled intent="signin" destination="/platform/app/workspace/catalogue" />);
+  assert.match(signIn, /Sign in to your merchant account/);
+  assert.match(signIn, /action="\/api\/merchant\/auth\/start\?resume=/);
+  assert.doesNotMatch(signIn, /action="\/api\/owner\/registration\/start"/);
   const disabled = renderToStaticMarkup(<MerchantOnboardingView />);
   assert.doesNotMatch(disabled, /Create merchant account|Sign in to your merchant account/);
 });
 
+test("checkout routing never defaults an invalid market or product to a payment provider", () => {
+  const product = "20478df8-5ad5-426d-a8a2-31462235977e";
+  assert.deepEqual(merchantCheckoutRoute("GB", undefined), { kind: "checkout", market: "GB", sample: true });
+  assert.deepEqual(merchantCheckoutRoute("GB", product), { kind: "checkout", market: "GB", productId: product, sample: false });
+  assert.deepEqual(merchantCheckoutRoute("NG", product), { kind: "checkout", market: "NG", productId: product, sample: false });
+  assert.deepEqual(merchantCheckoutRoute(undefined, undefined, "NG"), { kind: "checkout", market: "NG", sample: false });
+  assert.equal(merchantCheckoutRoute("US", product, "NG").kind, "select-market");
+  assert.equal(merchantCheckoutRoute(["GB", "NG"], product).kind, "select-market");
+  assert.equal(merchantCheckoutRoute(undefined, product, "GB").kind, "select-product");
+  assert.equal(merchantCheckoutRoute("GB", "unrecognised").kind, "select-product");
+});
 
 test("a saved first product shows an explicit unpublished confirmation and a private preview", () => {
   const markup = renderToStaticMarkup(<FirstProductDraft product={{

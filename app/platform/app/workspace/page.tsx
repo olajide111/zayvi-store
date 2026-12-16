@@ -1,176 +1,144 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, CircleCheck, CircleDashed, CircleHelp, Clock3 } from "lucide-react";
+import { redirect } from "next/navigation";
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
-import Link from "next/link";
-import { Info } from "lucide-react";
-import { redirect } from "next/navigation";
+import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { squareSandboxConfigured } from "@/lib/merchant-preview-connection";
 import { MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantAccountAction from "../onboarding/MerchantAccountAction";
-import FirstProductForm from "./FirstProductForm";
 import StoreOperations from "./StoreOperations";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
 
-export const metadata: Metadata = { title: "Store workspace | Zayvi", robots: { index: false } };
+export const metadata: Metadata = { title: "Store overview | Zayvi", robots: { index: false } };
+const workspacePath = "/platform/app/workspace";
+const markets = {
+  GB: { label: "United Kingdom", currency: "GBP", provider: "Square Sandbox" },
+  NG: { label: "Nigeria", currency: "NGN", provider: "Kredal Pay test mode" },
+} as const;
+type Status = "ready" | "needed" | "pending" | "unavailable";
+const statusLabels = { ready: "Ready", needed: "To do", pending: "Pending", unavailable: "Unavailable" };
+type Step = { title: string; detail: string; href: string; action: string; status: Status };
 
-export default async function MerchantWorkspace() {
+export default async function MerchantWorkspace({ searchParams }: { searchParams: Promise<{ market?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
-  const store = await session.runtime.readStore(session.token).catch(() => null);
-  if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
-
-  const [product, ukDelivery, nigeriaDelivery, recentOrders, content] = await Promise.all([
-    session.runtime.firstProduct.read(session.token).catch(() => undefined),
-    session.runtime.delivery.read(session.token, "GB").catch(() => undefined),
-    session.runtime.delivery.read(session.token, "NG").catch(() => undefined),
+  const [store, catalogue, recentOrders, content, query] = await Promise.all([
+    session.runtime.readStore(session.token).catch(() => null),
+    session.runtime.firstProduct.list(session.token).catch(() => null),
     session.runtime.readOrders(session.token).catch(() => null),
     session.runtime.content.read(session.token).catch(() => null),
+    searchParams,
   ]);
-  const paymentsAvailable = Boolean(nigeriaDelivery?.settings) && process.env.KREDAL_MODE === "test" &&
-    Boolean(process.env.KREDAL_PLATFORM_KEY);
-  const paymentSetup = paymentsAvailable
-    ? await session.runtime.kredal.read(session.token).catch(() => undefined)
-    : undefined;
-  const activeConnection = paymentSetup?.ready && paymentSetup.connection?.status === "active"
-    ? paymentSetup.connection : null;
-  const paymentConnected = activeConnection ? kredalSellerBinding(
-    await getKredalStoreConnection(activeConnection.id).catch(() => null), activeConnection.id, store,
-  ) === "active" : false;
-  const theme = resolveMerchantStorefrontDesign(content?.published?.design)?.theme.name;
-  const steps = [
-    { title: "Catalogue", detail: product ? `Draft saved · ${product.name}` : product === undefined ? "Status unavailable" : "Add your first product draft", href: product === null ? "#first-product" : "/platform/app/workspace/catalogue", action: product === null ? "Add first product" : "Manage catalogue", complete: Boolean(product) },
-    ...([
-      ["GB", "UK delivery", ukDelivery],
-      ["NG", "Nigeria delivery", nigeriaDelivery],
-    ] as const).map(([market, title, delivery]) => ({
-      title,
-      detail: delivery?.settings?.area ?? (delivery === undefined ? "Status unavailable" : "Set your delivery area, fee and timing"),
-      href: `/platform/app/workspace/delivery?market=${market}`,
-      action: "Manage delivery",
-      complete: Boolean(delivery?.settings),
-    })),
-    {
-      title: "Storefront design",
-      detail: theme ? `${theme} · Published to private preview` : content === null
-        ? "Design status unavailable" : "Choose a theme and publish a buyer preview",
-      href: "/platform/app/workspace/content#storefront-design",
-      action: "Design storefront",
-      complete: Boolean(content?.published?.design),
-    },
-    ...(nigeriaDelivery?.settings || product?.market === "NG" ? [{
-      title: "Kredal Pay",
-      detail: paymentConnected ? "Connected in test mode" : activeConnection ? "Payee verification required" : paymentSetup?.connection?.status === "pending" ? "Awaiting approval" : paymentSetup?.connection?.status === "revoked" ? "Connection revoked" : paymentsAvailable && paymentSetup === undefined ? "Status unavailable" : paymentsAvailable ? "Connect your test account" : "Test payments unavailable",
-      href: "/platform/app/workspace/payments",
-      action: "Manage payments",
-      complete: Boolean(paymentConnected),
-    }] : []),
-  ];
+  if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
-  const setupCards = [steps[0], steps[3], ...steps.slice(1, 3), ...steps.slice(4)];
-  const completedSteps = setupCards.filter(step => step.complete).length;
-  const marketDelivery = product?.market === "NG" ? nigeriaDelivery : ukDelivery;
-  const nextStep = product === undefined
-    ? { title: "Check your catalogue", detail: "Product status is temporarily unavailable.", href: "/platform/app/workspace/catalogue", action: "Open catalogue" }
-    : !product
-      ? { title: "Add your first product", detail: "Choose where you sell and set a price in that market’s currency.", href: "#first-product", action: "Add a product" }
-      : content && !content.published?.design
-        ? { title: "Design your storefront", detail: "Choose a theme, organise your collections and publish a private buyer preview.", href: "/platform/app/workspace/content#storefront-design", action: "Design storefront" }
-      : !marketDelivery?.settings
-        ? { title: "Set delivery for your first market", detail: "Set the delivery area, fee and timing for your first product.", href: `/platform/app/workspace/delivery?market=${product.market}`, action: "Set up delivery" }
-        : product.market === "NG" && !paymentConnected
-          ? { title: "Set up Nigeria test payments", detail: "Prepare your Kredal Pay connection before testing a Nigeria order.", href: "/platform/app/workspace/payments", action: "Open payment setup" }
-          : content === null
-            ? { title: "Check your storefront design", detail: "The published design status is temporarily unavailable.", href: "/platform/app/workspace/content", action: "Open storefront editor" }
-            : { title: "Review your storefront", detail: "Check your products and store information before running a test order.", href: "/platform/app/workspace/preview", action: "Open buyer preview" };
+  const storefrontProducts = catalogue?.filter(item => isOnMerchantSalesChannel(item.salesChannel, "storefront"));
+  const market = query.market === "GB" || query.market === "NG" ? query.market
+    : storefrontProducts?.find(item => item.isFirst)?.market ?? storefrontProducts?.[0]?.market ?? "GB";
+  const { label, currency, provider } = markets[market];
+  const products = storefrontProducts?.filter(product => product.market === market);
+  const productCount = products?.length;
+  const kredalEnabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY);
+  const [delivery, paymentSetup] = await Promise.all([
+    session.runtime.delivery.read(session.token, market).catch(() => undefined),
+    market === "NG" && kredalEnabled ? session.runtime.kredal.read(session.token).catch(() => null) : null,
+  ]);
+  const activeKredal = paymentSetup?.ready && paymentSetup.connection?.status === "active" ? paymentSetup.connection : null;
+  const payee = activeKredal ? kredalSellerBinding(
+    await getKredalStoreConnection(activeKredal.id).catch(() => null), activeKredal.id, store,
+  ) : null;
+  const theme = resolveMerchantStorefrontDesign(content?.published?.design)?.theme.name;
+  const paymentReady = market === "GB" ? squareSandboxConfigured() : payee === "active";
+  const previewHref = `${workspacePath}/preview?market=${market}`;
+  const catalogueHref = `${workspacePath}/catalogue?market=${market}`;
+  const deliveryHref = `${workspacePath}/delivery?market=${market}`;
+  const productCheckoutHref = products?.[0]
+    ? `${workspacePath}/checkout?market=${market}&product=${encodeURIComponent(products[0].id)}` : previewHref;
+  const testOrder = recentOrders?.some(order => order.preview && order.market === market && order.paymentStatus === "paid");
+  const marketOrders = recentOrders?.filter(order => order.market === market) ?? (recentOrders === null ? null : []);
+  const canTestOwnProduct = Boolean(productCount && delivery?.settings && paymentReady);
+  const paymentDetail = market === "GB" ? (paymentReady ? "Square Sandbox is available in Preview." : "Square Sandbox is unavailable in this deployment.")
+    : paymentReady ? "Kredal Pay test payee verified."
+    : activeKredal ? "Confirm the payee for this store."
+    : paymentSetup?.connection?.status === "pending" ? "Approve your connection in Kredal Pay."
+    : kredalEnabled ? "Connect the store’s Kredal Pay test account." : "Kredal Pay testing is unavailable in this deployment.";
+  const steps: Step[] = [
+    { title: "Products", detail: productCount === undefined ? "Catalogue status could not be loaded." : productCount
+        ? `${productCount} ${productCount === 1 ? "draft available" : "drafts available"} in your own storefront preview.`
+        : "Add a product with a price in the selected country.",
+      href: productCount === 0 ? catalogueHref + "#first-product" : catalogueHref,
+      action: productCount ? "Manage products" : productCount === 0 ? "Add a product" : "Check catalogue",
+      status: productCount === undefined ? "unavailable" : productCount ? "ready" : "needed" },
+    { title: "Storefront", detail: theme ? `${theme} is published to your private buyer preview.` : content === null
+        ? "Storefront status could not be loaded." : "Choose a design and publish it to your private Preview.",
+      href: `${workspacePath}/content#storefront-design`, action: "Edit storefront",
+      status: content === null ? "unavailable" : theme ? "ready" : "needed" },
+    { title: "Delivery", detail: delivery === undefined ? "Delivery status could not be loaded."
+        : delivery?.settings ? delivery.settings.area : `Set delivery coverage and fees for ${label}.`,
+      href: deliveryHref, action: "Open delivery", status: delivery === undefined ? "unavailable" : delivery?.settings ? "ready" : "needed" },
+    { title: "Test payments", detail: paymentDetail,
+      href: market === "GB" ? "#checkout-tests" : `${workspacePath}/payments`,
+      action: market === "GB" ? "Open UK payment test" : "Open payment setup",
+      status: paymentReady ? "ready" : (market === "GB" || !kredalEnabled) ? "unavailable"
+        : paymentSetup?.connection?.status === "pending" ? "pending" : "needed" },
+  ];
+  const next = steps.find(step => step.status !== "ready") ?? (testOrder
+    ? { title: "Review your buyer experience", detail: "A paid Preview order is recorded for this market.", href: previewHref, action: "Open buyer preview" }
+    : { title: "Run a checkout test", detail: "Check the order total, delivery fee and test payment.", href: "#checkout-tests", action: "Open checkout tests" });
+  const readyCount = steps.filter(step => step.status === "ready").length;
 
   return (
-    <div className={`${styles.innerPage} ${workspace.overview}`}>
-      <div className={workspace.heading}>
-        <div>
-          <p className={workspace.eyebrow}>{store.name}</p>
-          <h1>Store overview</h1>
-        </div>
+    <div className={`${styles.innerPage} ${workspace.overview} ${workspace.merchantOverview}`}>
+      <header className={workspace.heading}>
+        <div><h1>{store.name}</h1><p>Set up your store and check what’s ready by market.</p></div>
         <div className={workspace.accountActions}>
-          <Link className={workspace.secondaryButton} href="/platform/app/workspace/setup-guide">Setup guide</Link>
+          <Link className={workspace.secondaryButton} href={previewHref}>Buyer preview</Link>
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
         </div>
-      </div>
+      </header>
+      <nav className={workspace.marketTabs} aria-label="Workspace selling market">
+        {Object.entries(markets).map(([code, item]) => (
+          <Link key={code} href={`${workspacePath}?market=${code}`} aria-current={market === code ? "page" : undefined}>
+            {item.label} <span>{item.currency}</span>
+          </Link>
+        ))}
+      </nav>
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
-        <div>
-          <p className={workspace.nextLabel}>Next step</p>
-          <h2 id="workspace-next-step">{nextStep.title}</h2>
-          <p>{nextStep.detail}</p>
-          <div className={workspace.nextActions}>
-            <Link className={workspace.primaryButton} href={nextStep.href}>{nextStep.action}</Link>
-            {nextStep.href !== "/platform/app/workspace/preview" && content?.published?.design && (
-              <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview">Open buyer preview</Link>
-            )}
-            {nextStep.href === "/platform/app/workspace/preview" && (
-              <Link className={workspace.secondaryButton} href="#checkout-tests">Open checkout tests</Link>
-            )}
-          </div>
+        <div><p className={workspace.nextLabel}>Next for {label}</p><h2 id="workspace-next-step">{next.title}</h2><p>{next.detail}</p>
+          <div className={workspace.nextActions}><Link className={workspace.primaryButton} href={next.href}>{next.action} <ArrowRight size={17} aria-hidden /></Link></div>
         </div>
-        <aside className={workspace.readiness} aria-label="Setup progress">
-          <h3>Launch preparation</h3>
-          <p>{completedSteps} of {setupCards.length} setup steps complete</p>
-          <progress aria-label="Store setup completion" value={completedSteps} max={setupCards.length} />
+        <aside className={workspace.readiness} aria-label="Preview setup progress">
+          <h3>Preview setup</h3><p>{readyCount} of {steps.length} steps ready</p>
+          <progress aria-label="Store setup completion" value={readyCount} max={steps.length} />
         </aside>
       </section>
-      <section className={workspace.section} aria-labelledby="workspace-status">
-        <div className={workspace.progress}>
-          <h2 id="workspace-status">Store setup</h2>
+      <section className={workspace.section} id="first-product" aria-labelledby="workspace-status">
+        <div className={workspace.progress}><h2 id="workspace-status">Setup checklist</h2><Link className={workspace.inlineLink} href={`${workspacePath}/setup-guide`}>Setup guide</Link></div>
+        <ul className={workspace.setupRows}>
+          {steps.map(step => {
+            const Icon = step.status === "ready" ? CircleCheck : step.status === "unavailable" ? CircleHelp : step.status === "pending" ? Clock3 : CircleDashed;
+            return <li key={step.title}><Icon size={21} aria-hidden /><div><h3>{step.title}</h3><p>{step.detail}</p></div>
+              <span data-status={step.status} className={workspace.stepStatus}>{statusLabels[step.status]}</span>
+              <Link href={step.href} className={workspace.inlineLink}>{step.action}</Link></li>;
+          })}
+        </ul>
+      </section>
+      <section className={workspace.checkoutPanel} id="checkout-tests" aria-labelledby="checkout-tests-heading">
+        <div><h2 id="checkout-tests-heading">Checkout tests</h2><p>{label} · {currency} · {provider}. Test payments never charge customers.</p>
+          {!canTestOwnProduct && <p>Complete delivery, product and test payment setup for {label} to test with your catalogue.</p>}
         </div>
-        <div className={workspace.cardGrid}>
-          {setupCards.map(({ title, detail, href, action, complete }, index) => (
-            <article className={workspace.card} key={title}>
-              <div className={workspace.cardHeading}>
-                <h3>{index + 1}. {title}</h3>
-                {complete && <span className={styles.workspaceComplete}>Set up</span>}
-              </div>
-              <p>{detail}</p>
-              <Link href={href} className={workspace.secondaryButton}>{action}</Link>
-            </article>
-          ))}
+        <div className={workspace.testActions}>
+          {canTestOwnProduct && <Link className={workspace.primaryButton} href={productCheckoutHref}>Test a catalogue product</Link>}
+          {market === "GB" && paymentReady && <Link className={workspace.secondaryButton} href={`${workspacePath}/checkout?market=GB`}>Run UK sample checkout</Link>}
+          <Link className={workspace.inlineLink} href={`${workspacePath}/orders?view=test`}>View test orders</Link>
         </div>
       </section>
-      {!product && (
-        <section id="first-product" className={styles.onboardingForm} aria-labelledby="first-product-heading">
-          {product === undefined ? (
-            <>
-              <h2 id="first-product-heading">First product</h2>
-              <p role="status">The catalogue is temporarily unavailable.</p>
-            </>
-          ) : <FirstProductForm storeName={store.name} />}
-        </section>
-      )}
-      <StoreOperations orders={recentOrders} />
-      <section id="checkout-tests" className={workspace.testTools} aria-labelledby="checkout-tests-heading">
-        <div className={workspace.testHeading}>
-          <h2 id="checkout-tests-heading">Checkout tests</h2>
-          <Link className={workspace.secondaryButton} href="/platform/app/workspace/orders?view=test">View test orders</Link>
-        </div>
-        <p className={workspace.banner}><Info size={17} aria-hidden="true" /> Preview payments use sandbox settings. Customers are never charged by these tests.</p>
-        <div className={workspace.tests}>
-          <article className={workspace.card}>
-            <h3>United Kingdom · GBP</h3>
-            <p>Run a sample order through Square Sandbox, or choose a UK product in your store preview.</p>
-            <div className={workspace.testActions}>
-              <Link className={workspace.primaryButton} href="/platform/app/workspace/checkout?market=GB">Run UK sample checkout</Link>
-              <Link className={workspace.secondaryButton} href="/platform/app/workspace/preview?market=GB">Preview UK products</Link>
-            </div>
-          </article>
-          <article className={workspace.card}>
-            <h3>Nigeria · NGN</h3>
-            <p>{paymentConnected ? "Choose a Nigeria product to test checkout with Kredal Pay." : "Set Nigeria delivery and connect Kredal Pay before testing."}</p>
-            <Link className={workspace.primaryButton} href={paymentConnected ? "/platform/app/workspace/preview?market=NG" : "/platform/app/workspace/payments"}>
-              {paymentConnected ? "Preview Nigeria products" : "Open Nigeria payment setup"}
-            </Link>
-          </article>
-        </div>
-      </section>
+      <StoreOperations orders={marketOrders} />
     </div>
   );
 }

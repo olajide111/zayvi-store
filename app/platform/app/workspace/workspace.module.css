@@ -334,3 +334,28 @@
 .draftSection + button { margin-top: 8px; }
 
 .catalogueActions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px 18px; }
+
+.merchantOverview { width: min(100% - 48px, 1152px); }
+.merchantOverview h1 { color: #19352e; }
+.marketTabs { display: inline-flex; gap: 4px; padding: 4px; margin-top: 22px; border: 1px solid #d5e2d8; border-radius: 10px; background: #eff4ed; }
+.marketTabs a { display: flex; min-height: 44px; gap: 8px; flex-wrap: wrap; align-items: center; padding: .5rem .7rem; border-radius: 6px; font-weight: 650; }
+.marketTabs a[aria-current="page"] { background: #fff; box-shadow: 0 1px 3px #0b261d26; }
+.marketTabs span { font-size: .7rem; color: #45645b; }
+.merchantOverview .nextStep { background: #173d34; color: #fff; }
+.merchantOverview .nextStep .primaryButton { color: #173d34; background: #f8fff9; display: inline-flex; align-items: center; gap: .5rem; }
+.merchantOverview .nextStep .primaryButton:hover { background: #e2f0e5; }
+.merchantOverview .nextStep .nextLabel { color: #c7e3cf; }
+.setupRows { list-style: none; padding: 0; margin-top: 1rem; border: 1px solid #d7e1d7; border-radius: 13px; background: #fffefa; }
+.setupRows li { display: grid; grid-template-columns: 23px minmax(0,1fr) auto minmax(7.5rem,auto); gap: .9rem; padding: 1.1rem; align-items: center; }
+.setupRows li + li { border-top: 1px solid #d7e1d7; }
+.setupRows svg { color: #326652; }
+.setupRows p, .checkoutPanel p { color: #495e54; margin-top: .35rem; font-size: .9rem; }
+.stepStatus { padding: .3rem .55rem; border-radius: 5px; background: #eef0e9; color: #354e43; font-size: .78rem; font-weight: 650; }
+.stepStatus[data-status="ready"] { background: #e2f0e4; color: #245645; }
+.stepStatus[data-status="pending"] { background: #fbefd7; color: #65501d; }
+.checkoutPanel { margin-top: 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: clamp(1rem,3vw,1.65rem); border: 1px solid #cadbd0; border-radius: 13px; background: #edf5ee; }
+@media (max-width: 640px) {
+  .merchantOverview { width: calc(100% - 32px); }
+  .setupRows li { grid-template-columns: 23px minmax(0,1fr) auto; gap: .65rem; padding: .85rem; }
+  .setupRows li > a { grid-column: 2 / -1; }
+}
