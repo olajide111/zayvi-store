@@ -1,4 +1,4 @@
-import { supplierPlatforms } from "@/lib/merchant-first-product";
+import { merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -37,6 +37,8 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
       <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
       <div className={workspace.catalogueActions}>
         <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
+        <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
+        <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
       </div>
       {products === null ? (
         <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
@@ -82,7 +84,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                 return (
                   <article key={product.id} id={`draft-${product.id}`} className={styles.onboardingForm}>
                     <h3>{product.name}</h3>
-                    <p>{market.name} · {price} · {product.category ?? product.industry} · Draft</p>
+                    <p>{market.name} · {price} · {product.category ?? product.industry} · Draft · {merchantSalesChannels[product.salesChannel ?? "storefront"]}</p>
                     {product.supplier && (
                       <details>
                         <summary>Source by Link · {supplierPlatforms[product.supplier.platform ?? "unknown"]}</summary>
@@ -93,7 +95,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                         <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
                       </details>
                     )}
-                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} brand={product.brand} />
+                    <DescriptionForm id={product.id} description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl} brand={product.brand} salesChannel={product.salesChannel} />
                     <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing?draft=${encodeURIComponent(product.id)}#request-product`}>
                       Find a supplier for this product
                     </Link>

@@ -12,6 +12,8 @@ export async function getMerchantPreviewSession() {
         list: async () => [
           { id: "ng-travel", category: "Travel", name: "Nigeria travel pouch", market: "NG", price: "3500.00" },
           { id: "gb-home", category: "Home", name: "UK ceramic pot", market: "GB", price: "24.00" },
+          { id: "ng-market", category: "Travel", name: "Marketplace-only organiser", market: "NG", price: "6900.00", salesChannel: "marketplace" },
+          { id: "ng-both", category: "Travel", name: "Both-channel luggage tag", market: "NG", price: "1700.00", salesChannel: "both" },
         ],
       },
       content: { read: async () => ({ draft: { tabs: [{ id: "2486afec-eb31-4cf2-a851-6d02cc4d2430", title: "Draft tab", body: "This must stay private." }] },

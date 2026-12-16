@@ -14,6 +14,7 @@ import MarketSwitcher from "@/components/MarketSwitcher";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import shop from "@/components/pilots/default-store-shop.module.css";
+import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
@@ -21,9 +22,11 @@ import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview
 import { declaredMerchantCollections, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
 import PreviewBag from "./PreviewBag";
 import previewStyles from "./preview-bag.module.css";
+import styles from "../../../platform.module.css";
 
 export type MerchantPreviewQuery = {
   market?: string;
+  channel?: string;
   view?: string;
   shop?: string;
   theme?: string;
@@ -54,16 +57,19 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const settings: StorefrontMarketSettings = { enabledMarkets: ["GB", "NG"], defaultMarket: firstProduct?.market ?? "GB", showSwitcher: true };
   const country = (await headers()).get("x-vercel-ip-country");
   const marketCode = selectStorefrontMarket(settings, query.market, country);
-  const product = firstProduct?.market === marketCode ? firstProduct : undefined;
-  const additional = (catalogue ?? []).filter(item => item.market === marketCode && !item.isFirst);
+  const channel = query.channel === "marketplace" ? "marketplace" : "storefront";
+  const matchingDrafts = (catalogue ?? []).filter(item =>
+    item.market === marketCode && isOnMerchantSalesChannel(item.salesChannel, channel)
+  );
+  const product = !catalogue && firstProduct?.market === marketCode &&
+    isOnMerchantSalesChannel(firstProduct.salesChannel, channel) ? firstProduct : undefined;
   const market = INITIAL_MARKETS[marketCode];
   const formatPrice = (value: string) => new Intl.NumberFormat(market.locale, {
     style: "currency", currency: market.currency,
   }).format(Number(value));
-  const firstListing = catalogue?.find(item => item.isFirst && item.market === marketCode);
   const cards = [
-    ...(product ? [{ ...product, id: firstListing?.id ?? "first-product", isFirst: true }] : []),
-    ...additional,
+    ...(product ? [{ ...product, id: "first-product", isFirst: true }] : []),
+    ...matchingDrafts,
   ].map(item => {
     const image = olaProductPhoto(photos, item.id);
     return {
@@ -96,6 +102,33 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   });
 
   const previewPath = "/platform/app/workspace/preview";
+  if (channel === "marketplace") {
+    return (
+      <main className={styles.innerPage}>
+        <Link className={styles.textLink} href="/platform/app/workspace/catalogue">Back to Catalogue</Link>
+        <h1>Marketplace listings preview</h1>
+        <p className={styles.lead}>Private preview for {store.name}. Products here are drafts awaiting publication.</p>
+        <nav className={styles.actions} aria-label="Marketplace preview market">
+          {(["GB", "NG"] as const).map(code => (
+            <Link key={code} className={styles.textLink} aria-current={code === marketCode ? "page" : undefined}
+              href={`${previewPath}?market=${code}&channel=marketplace`}>{INITIAL_MARKETS[code].name}</Link>
+          ))}
+          <Link className={styles.textLink} href={`${previewPath}?market=${marketCode}&shop=collections`}>Own storefront preview</Link>
+        </nav>
+        {catalogue === null ? <p role="status">The product catalogue is unavailable.</p>
+          : cards.length === 0 ? <p>No drafts are assigned to Marketplace in this market.</p>
+          : <div className={shop.grid}>
+              {cards.map(card => (
+                <article key={card.id} className={styles.onboardingForm}>
+                  {card.content}
+                  <p>Sold by {store.name}</p>
+                  {card.checkoutHref && <Link className={styles.textLink} href={card.checkoutHref}>Open test checkout</Link>}
+                </article>
+              ))}
+            </div>}
+      </main>
+    );
+  }
   const trial = resolveMerchantStorefrontDesign({ themeId: query.theme, palette: query.palette, font: query.font });
   const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
   const previewQuery = new URLSearchParams();
@@ -197,6 +230,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           </Link>
           <span><strong>Private Preview</strong> · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
           <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>
+          <Link href={`${previewPath}?market=${marketCode}&channel=marketplace`}>Marketplace listings preview</Link>
           {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
         </div>
         {query.view === "draft" && !isDraft && <p role="status">There is no saved draft yet.</p>}

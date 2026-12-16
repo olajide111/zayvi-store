@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isDiscoveryMarket } from "@/lib/discovery/types";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
-import { detectSupplierPlatform, merchantFulfilmentOptions, supplierPlatforms } from "@/lib/merchant-first-product";
+import { detectSupplierPlatform, merchantFulfilmentOptions, merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
 import DraftProfitEstimate from "./DraftProfitEstimate";
@@ -101,6 +101,13 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                 <input id="first-product-price" name="price" type="number" min="0.01" max="99999999.99" step="0.01"
                 inputMode="decimal" required value={pricing.price}
                 onChange={event => setEditedPricing({ ...pricing, price: event.target.value })} />
+              </div>
+              <div className={workspace.draftField}>
+                <label htmlFor="first-product-channel">Where to sell</label>
+                <select id="first-product-channel" name="salesChannel" defaultValue={state.values?.salesChannel ?? "storefront"}>
+                  {Object.entries(merchantSalesChannels).map(([channel, label]) => <option key={channel} value={channel}>{label}</option>)}
+                </select>
+                <p>Set the draft’s sales channel. Publishing is a separate step.</p>
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-fulfilment">Who fulfils orders?</label>

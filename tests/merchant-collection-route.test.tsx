@@ -85,3 +85,17 @@ test("Ola product photos require an explicitly selected catalogue UUID", () => {
     `https://images.example.com/garments/${id}.webp`);
   assert.equal(olaProductPhoto(olaArtworkOverrides("https://images.example.com/garments"), id), "");
 });
+
+test("Ola's private buyer previews respect the chosen channel and market", async () => {
+  const own = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG", shop: "collections" } }));
+  const market = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG", channel: "marketplace" } }));
+  assert.match(own, /Nigeria travel pouch/);
+  assert.match(own, /Both-channel luggage tag/);
+  assert.doesNotMatch(own, /Marketplace-only organiser/);
+  assert.match(market, /Marketplace listings preview/);
+  assert.match(market, /Sold by Ola/);
+  assert.match(market, /Marketplace-only organiser/);
+  assert.match(market, /Both-channel luggage tag/);
+  assert.match(market, /checkout\?market=NG&amp;product=ng-market/);
+  assert.doesNotMatch(market, /Nigeria travel pouch|UK ceramic pot/);
+});

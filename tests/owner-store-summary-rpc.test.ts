@@ -1,3 +1,4 @@
+import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -150,6 +151,20 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(async()=>products.describe(token,{id:catalogue[1].id,description:"Updated",category:"a".repeat(65)}),OwnerOperationUnavailable);
    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",category:""}),true);
    assert.equal((await products.list(token))[1].category,undefined);
+   for (const salesChannel of ["marketplace","both","storefront"] as const) {
+    assert.equal(await products.describe(token,{id:catalogue[1].id,description:"Updated",salesChannel}),true);
+    const saved = (await products.list(token)).find(item=>item.id===catalogue[1].id)!;
+    assert.equal(saved.salesChannel,salesChannel);
+    assert.equal(isOnMerchantSalesChannel(saved.salesChannel,"marketplace"),salesChannel!=="storefront");
+    assert.equal(isOnMerchantSalesChannel(saved.salesChannel,"storefront"),salesChannel!=="marketplace");
+   }
+   await db.exec('RESET ROLE');
+   try {
+    const result=await db.query(`SELECT publication_status FROM tenant_product_markets
+      WHERE tenant_catalogue_product_id=$1`,[catalogue[1].id]);
+    assert.deepEqual(result.rows,[{publication_status:'not_listed'}]);
+   } finally { await db.exec('SET ROLE zayvi_app'); }
+
    await sessions.revoke(token);
    await assert.rejects(products.create(token,draft),OwnerOperationUnavailable);
   });
