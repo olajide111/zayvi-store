@@ -41,6 +41,7 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
   const order = checkout?.order;
   const quote = order?.quote ?? checkout?.quote;
   const payment = order?.payment;
+  const canRetry = payment?.status === "expired" || payment?.status === "failed" || payment?.status === "cancelled";
   const differentSelection = Boolean(order && productId && order.productId !== productId);
   const replacementQuote = differentSelection ? checkout?.quote : null;
   const currentCheckoutHref = order?.productId
@@ -93,7 +94,7 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
                 <a className={styles.primary} href={payment.checkoutUrl}>
                   Resume Kredal test checkout
                 </a>
-                <p>Complete the simulation in Kredal Pay. If the result stays pending after you return, select Check payment status.</p>
+                <p>After you finish in Kredal Pay, or if the link has expired, check the payment status here.</p>
               </>
             )}
             {payment.status === "paid" && (
@@ -105,7 +106,9 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             {payment.status === "pending" ? (
               <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
             ) : (!differentSelection || replacementQuote) && (
-              <details className={styles.testCheckoutActions}>
+              canRetry && !differentSelection ? (
+                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} actionLabel="Start a fresh test checkout" />
+              ) : <details className={styles.testCheckoutActions}>
                 <summary>Test order options</summary>
                 {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
                 <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} secondary={payment.status === "paid"} />

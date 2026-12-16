@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { updateTestCheckout } from "./actions";
 import styles from "../../../platform.module.css";
 
-type CheckoutFormProps = { secondary?: boolean; verifyOnReturn?: boolean; productId?: string } & (
+type CheckoutFormProps = { actionLabel?: string; secondary?: boolean; verifyOnReturn?: boolean; productId?: string } & (
   { intent: "start"; previousReference?: never }
   | { intent: "restart" | "verify"; previousReference: string }
 );
@@ -15,7 +15,7 @@ const labels = {
   verify: ["Check payment status", "Verifying payment…"],
 } as const;
 
-export default function TestCheckoutForm({ intent, previousReference, secondary, verifyOnReturn, productId }: CheckoutFormProps) {
+export default function TestCheckoutForm({ actionLabel, intent, previousReference, secondary, verifyOnReturn, productId }: CheckoutFormProps) {
   const [state, submit, pending] = useActionState(updateTestCheckout, {});
   const [label, pendingLabel] = labels[intent];
 
@@ -33,7 +33,7 @@ export default function TestCheckoutForm({ intent, previousReference, secondary,
       <input type="hidden" name="intent" value={intent} />
       {productId && <input type="hidden" name="productId" value={productId} />}
       {previousReference && <input type="hidden" name="previousReference" value={previousReference} />}
-      <button className={secondary ? styles.testCheckoutSecondary : styles.primary} type="submit" disabled={pending}>{pending ? pendingLabel : label}</button>
+      <button className={secondary ? styles.testCheckoutSecondary : styles.primary} type="submit" disabled={pending}>{pending ? pendingLabel : actionLabel ?? label}</button>
       {state.error && <p className={styles.onboardingFeedback} role="alert">{state.error}</p>}
       {state.message && <p className={styles.onboardingFeedback} role="status">{state.message}</p>}
     </form>
