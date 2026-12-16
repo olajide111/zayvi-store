@@ -5,12 +5,17 @@ import { defaultMerchantMenu, merchantContentLimit, merchantMenuDestinations, ty
 import { savePreviewContent } from "./actions";
 import StorefrontTabsEditor from "./StorefrontTabsEditor";
 import Link from "next/link";
-import { defaultMerchantStorefrontDesign, merchantStorefrontThemes, resolveMerchantStorefrontDesign, type MerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { defaultMerchantStorefrontDesign, flexibleStorefrontTheme, merchantDesignOptions, merchantStorefrontThemes, resolveMerchantStorefrontDesign, type MerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { THEME_FONTS, themePalettes } from "@/lib/theme-appearance";
+import { defaultStorefrontComposition } from "@/lib/storefront-composition";
+import StorefrontLayoutEditor from "./StorefrontLayoutEditor";
 import editor from "./content-editor.module.css";
 import styles from "../../../platform.module.css";
 
-export default function ContentEditor({ content, selectedDesign, olaArtwork = false }: { content: MerchantPreviewContent; selectedDesign?: MerchantStorefrontDesign; olaArtwork?: boolean }) {
+export default function ContentEditor({ content, selectedDesign, olaArtwork = false, layoutProducts = [] }: {
+  content: MerchantPreviewContent; selectedDesign?: MerchantStorefrontDesign; olaArtwork?: boolean;
+  layoutProducts?: { id: string; name: string; market: string }[];
+}) {
   const initialCopy = content.draft ?? content.published;
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
   const [headline, setHeadline] = useState(initialCopy?.headline ?? "");
@@ -24,11 +29,18 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
     const saved = content.draft?.design ?? content.published?.design ?? defaultMerchantStorefrontDesign;
     return selectedDesign ?? saved;
   });
-  const selectedTheme = merchantStorefrontThemes.find(theme => theme.id === design.themeId);
+  const flexible = olaArtwork && design.themeId === flexibleStorefrontTheme.id;
+  const selectedTheme = flexible ? flexibleStorefrontTheme : merchantStorefrontThemes.find(theme => theme.id === design.themeId);
+  const composition = design.composition ?? defaultStorefrontComposition;
+  const brandColours = design.colours ?? { canvas: flexibleStorefrontTheme.canvas, ink: flexibleStorefrontTheme.ink, accent: flexibleStorefrontTheme.accent };
+  const flexibleTrial = flexible && resolveMerchantStorefrontDesign(design);
+  const paletteError = flexible && design.palette === "custom" && !flexibleTrial;
   const publishedTheme = resolveMerchantStorefrontDesign(state.content.published?.design)?.theme.name;
   const savedTheme = resolveMerchantStorefrontDesign(state.content.draft?.design)?.theme.name;
   const preview = "/platform/app/workspace/preview";
   const lookQuery = new URLSearchParams({ source: "catalogue", palette: design.palette, font: design.font });
+  const designOptions = merchantDesignOptions(design);
+  if (designOptions) lookQuery.set("options", designOptions);
   return (
     <form className={styles.onboardingForm} action={submit} aria-busy={pending}>
       <input type="hidden" name="revision" value={state.content.revision ?? ""} />
@@ -41,15 +53,26 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
           </div>
           <label htmlFor="merchant-theme">Storefront theme</label>
           <select id="merchant-theme" name="themeId" value={design.themeId}
-            onChange={event => setDesign(current => ({ ...current, themeId: event.target.value }))}>
+            onChange={event => {
+              const themeId = event.target.value;
+              setDesign(current => ({
+                ...current, themeId,
+                palette: themeId !== flexibleStorefrontTheme.id && current.palette === "custom" ? "signature" : current.palette,
+              }));
+            }}>
+            {olaArtwork && <option value={flexibleStorefrontTheme.id}>{flexibleStorefrontTheme.name}</option>}
             {merchantStorefrontThemes.map(theme => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
           </select>
           <div className={editor.designOptions}>
             <div>
               <label htmlFor="merchant-theme-palette">Palette</label>
               <select id="merchant-theme-palette" name="palette" value={design.palette}
-                onChange={event => setDesign(current => ({ ...current, palette: event.target.value as typeof design.palette }))}>
+                onChange={event => {
+                  const palette = event.target.value as typeof design.palette;
+                  setDesign(current => ({ ...current, palette, ...(palette === "custom" && !current.colours ? { colours: brandColours } : {}) }));
+                }}>
                 {selectedTheme && themePalettes(selectedTheme).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                {flexible && <option value="custom">Custom brand colours</option>}
               </select>
             </div>
             <div>
@@ -60,13 +83,29 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
               </select>
             </div>
           </div>
+          {flexible && design.palette === "custom" && (
+            <div className={editor.designOptions}>
+              {([["canvas", "Background colour"], ["ink", "Text colour"], ["accent", "Accent colour"]] as const).map(([key, label]) => (
+                <label key={key}>{label}
+                  <input type="color" value={brandColours[key]}
+                    onChange={event => setDesign(current => ({ ...current, colours: { ...brandColours, [key]: event.target.value } }))} />
+                </label>
+              ))}
+            </div>
+          )}
+          {paletteError && <p role="alert">Choose background and text colours with at least 4.5:1 contrast to preview or save.</p>}
+          {flexible && <input type="hidden" name="designOptions" value={merchantDesignOptions(design)} />}
           <div className={styles.actions}>
-            <Link className={styles.textLink} href={`/platform/app/workspace/themes/${design.themeId}?${lookQuery}`} target="_blank" rel="noopener">Preview with my catalogue</Link>
+            {!paletteError && <Link className={styles.textLink}
+              href={`/platform/app/workspace/themes/${design.themeId}?${lookQuery}`}
+              target="_blank" rel="noopener">Preview with my catalogue</Link>}
             <Link className={styles.textLink} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
             <Link className={styles.textLink} href={preview} target="_blank" rel="noopener">View published Preview</Link>
           </div>
           <p>Saved draft: {savedTheme ?? "No theme saved"} · Published Preview: {publishedTheme ?? "No theme published"}</p>
         </section>
+        {flexible && <StorefrontLayoutEditor layout={composition} products={layoutProducts}
+          onChange={next => setDesign(current => ({ ...current, composition: next }))} />}
         <section className={editor.section} aria-labelledby="homepage-heading">
           <h2 id="homepage-heading">Homepage</h2>
           <label htmlFor="preview-headline">Homepage headline</label>
@@ -110,8 +149,8 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
         </section>
         <StorefrontTabsEditor initialTabs={initialCopy?.tabs ?? []} olaArtwork={olaArtwork} />
         <div className={styles.actions}>
-          <button className={styles.onboardingSecondary} type="submit" name="intent" value="save">Save storefront draft</button>
-          <button className={styles.primary} type="submit" name="intent" value="publish">Publish to private Preview</button>
+          <button className={styles.onboardingSecondary} type="submit" disabled={Boolean(paletteError)} name="intent" value="save">Save storefront draft</button>
+          <button className={styles.primary} type="submit" disabled={Boolean(paletteError)} name="intent" value="publish">Publish to private Preview</button>
         </div>
       </fieldset>
       {state.error && <p role="alert">{state.error}</p>}

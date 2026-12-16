@@ -4,7 +4,7 @@ import ProductVideoLink from "@/components/themes/ProductVideoLink";
 import Image from "next/image";
 import { headers } from "next/headers";
 import type { CSSProperties } from "react";
-import { merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { flexibleStorefrontTheme, merchantDesignQuery, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
 import MerchantThemeShop from "./MerchantThemeShop";
 import { OlaCampaignCollections, OlaCampaignHero } from "./OlaPreviewCampaign";
@@ -14,6 +14,7 @@ import MarketSwitcher from "@/components/MarketSwitcher";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/storefront-market";
 import shop from "@/components/pilots/default-store-shop.module.css";
+import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -32,6 +33,7 @@ export type MerchantPreviewQuery = {
   theme?: string;
   palette?: string;
   font?: string;
+  options?: string;
 };
 
 export default async function MerchantStorefrontPreview({ query, collectionSlug }: {
@@ -129,14 +131,14 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       </main>
     );
   }
-  const trial = resolveMerchantStorefrontDesign({ themeId: query.theme, palette: query.palette, font: query.font });
+  const trial = !isOla && query.theme === flexibleStorefrontTheme.id ? null : resolveMerchantStorefrontDesign({
+    themeId: query.theme, palette: query.palette, font: query.font, ...parseStorefrontDesignOptions(query.options),
+  });
   const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
   const previewQuery = new URLSearchParams();
   if (isDraft) previewQuery.set("view", "draft");
   if (trial) {
-    previewQuery.set("theme", trial.design.themeId);
-    previewQuery.set("palette", trial.design.palette);
-    previewQuery.set("font", trial.design.font);
+    for (const [key, value] of merchantDesignQuery(trial.design)) previewQuery.set(key, value);
   }
   const extraSearch = previewQuery.size ? `&${previewQuery}` : "";
   const homeHref = `${previewPath}?market=${marketCode}${extraSearch}`;
@@ -241,7 +243,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       {sharedTheme ? (
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? query.shop ?? ""}`}
           theme={{ ...design.theme, ...design.appearance.colours }} storeId={store.id} storeName={store.name}
-          headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font}
+          headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font} composition={design.design.composition}
           market={marketCode} collection={collection?.name} browseCollections={browseCollections} homeHref={homeHref} browseHref={browseHref}
           menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation} collectionContent={collectionDesigns} campaign={campaign}
           products={visibleCards.flatMap(card => card.checkoutHref ? [{ ...card.themeProduct, checkoutHref: card.checkoutHref }] : [])}

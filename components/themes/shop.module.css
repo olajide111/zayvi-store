@@ -41,3 +41,29 @@
     display: block;
   }
 }
+
+.composedCategories { display: flex; flex-wrap: wrap; gap: .65rem; }
+.composedCategories button { min-height: 44px; padding: .6rem .9rem; border: 1px solid currentColor; }
+.shop[data-product-layout="two"] .productGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.shop[data-product-layout="three"] .productGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.shop[data-product-layout="four"] .productGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.shop[data-product-layout="list"] .productGrid { grid-template-columns: minmax(0, 1fr); }
+.shop[data-product-layout] .productCard { padding-top: 0; }
+.shop[data-product-layout="list"] .productCard {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center;
+  padding: .75rem 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.shop[data-product-layout="list"] .productOpen { display: grid; grid-template-columns: minmax(4rem, 8rem) minmax(0, 1fr); column-gap: 1rem; align-items: center; }
+.shop[data-product-layout="list"] .cardPhoto { grid-row: 1 / span 4; margin: 0; }
+.shop[data-product-layout="list"] .productOpen > :not(.cardPhoto) { grid-column: 2; }
+.shop[data-product-layout="list"] .add { grid-column: 2; }
+.shop[data-photo-ratio="square"] .cardPhoto { aspect-ratio: 1; border-radius: 0; }
+.shop[data-photo-ratio="portrait"] .cardPhoto { aspect-ratio: 3 / 4; }
+.shop[data-photo-ratio="landscape"] .cardPhoto { aspect-ratio: 4 / 3; }
+@media (max-width: 650px) {
+  .shop[data-product-layout="three"] .productGrid, .shop[data-product-layout="four"] .productGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shop[data-product-layout="list"] .productCard { grid-template-columns: minmax(0, 1fr); }
+  .shop[data-product-layout="list"] .add { grid-column: 1; justify-self: start; }
+}

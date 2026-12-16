@@ -21,3 +21,18 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.flexibleOption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  margin-bottom: 1.5rem;
+  border: 1px solid #bdcfc3;
+  border-radius: 1rem;
+}
+.flexibleOption > div { flex: 1 1 20rem; }
+.flexibleOption h2 { font-size: 1.5rem; font-weight: 650; }
+.flexibleOption p { margin-top: .35rem; }
+.flexibleOption .showcaseLink { align-self: center; margin: 0; }

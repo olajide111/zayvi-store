@@ -4,6 +4,7 @@ import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import ThemedShop from "@/components/themes/ThemedShop";
 import type { AdireHomepageCampaign } from "@/components/themes/AfricanShopExperience";
 import type { StudioTheme } from "@/lib/theme-registry";
+import type { StorefrontComposition } from "@/lib/storefront-composition";
 import type { StudioProduct } from "@/lib/theme-studio";
 import { themeProductPrice } from "@/lib/theme-catalogue";
 import { PreviewBagDialog } from "./PreviewBag";
@@ -17,7 +18,7 @@ const subscribeToBag = (notify: () => void) => {
 };
 const serverBag = () => null;
 
-export default function MerchantThemeShop({ theme, storeId, storeName, headline, intro, font, market, products, bagProducts, collection, browseCollections, homeHref, browseHref, menu, marketSelector, collections, content, collectionContent, campaign }: {
+export default function MerchantThemeShop({ theme, storeId, storeName, headline, intro, font, market, products, bagProducts, collection, browseCollections, homeHref, browseHref, menu, marketSelector, collections, content, collectionContent, campaign, composition }: {
   theme: StudioTheme;
   storeId: string;
   storeName: string;
@@ -37,6 +38,7 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
   content: ReactNode;
   collectionContent: ReactNode;
   campaign?: AdireHomepageCampaign;
+  composition?: StorefrontComposition;
 }) {
   const bagKey = `zayvi:merchant-preview-bag:${storeId}:${market}`;
   const [transientId, setTransientId] = useState<string>();
@@ -60,7 +62,7 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
       <ThemedShop
         theme={theme} brand={storeName} headline={headline} motion="off" font={font}
         view={collection || browseCollections ? "collection" : "home"}
-        source="merchant" palette="theme" market={market}
+        source="merchant" palette="theme" market={market} composition={composition}
         merchantPreview={{ intro, marketSelector, menu, collections, collectionName: collection, homeHref, browseHref, browseCollections, content, collectionContent, campaign }}
         shopping={{
           products,
