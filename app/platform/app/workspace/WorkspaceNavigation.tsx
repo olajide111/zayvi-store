@@ -18,7 +18,7 @@ const groups = [
   {
     id: "store-design",
     title: "Store design",
-    pages: [["/content", "Storefront"], ["/themes", "Themes"]],
+    pages: [["/content", "Storefront editor"], ["/themes", "Theme gallery"]],
   },
   {
     id: "selling",
@@ -31,7 +31,7 @@ const guidance: Record<string, { detail: string; href: string; label: string }> 
   catalogue: { detail: "When your product drafts are ready, arrange how buyers will browse them.", href: "/content#storefront-design", label: "Design your storefront" },
   sourcing: { detail: "Review supplier offers here. Check accepted items in your product drafts.", href: "/catalogue", label: "Open catalogue" },
   content: { detail: "Save or publish your changes here, then check the storefront as a buyer.", href: "/preview", label: "Open buyer preview" },
-  themes: { detail: "Compare themes, then set the design, homepage and collections for your store.", href: "/content#storefront-design", label: "Edit storefront" },
+  themes: { detail: "Try a theme with your own catalogue, then choose it in the editor.", href: "/content#storefront-design", label: "Open storefront editor" },
   delivery: { detail: "After saving delivery for a market, check its payment setup.", href: "/payments", label: "Open payments" },
   payments: { detail: "After setting up test payments, try a checkout in your market.", href: "#checkout-tests", label: "Open checkout tests" },
 

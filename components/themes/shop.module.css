@@ -19,3 +19,25 @@
 
 .photoFrame > div { height: 100%; }
 .header nav[aria-label="Shipping country"] { display: block; }
+
+/* Merchant copy can be longer than the sample copy supplied with a theme. */
+.shop[data-merchant-theme] :is(.brand, .heroCopy, .productDetail, .collection, .about) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .shop[data-merchant-theme] .header {
+    flex-wrap: wrap;
+  }
+
+  .shop[data-merchant-theme][data-layout="poster"] .hero h1 {
+    font-size: clamp(2.65rem, 12vw, 4rem);
+  }
+}
+
+@media (max-width: 650px) {
+  .shop[data-merchant-theme] .header nav[aria-label="Shipping country"] {
+    display: block;
+  }
+}

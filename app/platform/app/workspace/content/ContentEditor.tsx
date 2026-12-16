@@ -5,26 +5,28 @@ import { defaultMerchantMenu, merchantContentLimit, merchantMenuDestinations, ty
 import { savePreviewContent } from "./actions";
 import StorefrontTabsEditor from "./StorefrontTabsEditor";
 import Link from "next/link";
-import { defaultMerchantStorefrontDesign, merchantStorefrontThemes, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
+import { defaultMerchantStorefrontDesign, merchantStorefrontThemes, resolveMerchantStorefrontDesign, type MerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { THEME_FONTS, themePalettes } from "@/lib/theme-appearance";
 import editor from "./content-editor.module.css";
 import styles from "../../../platform.module.css";
 
-export default function ContentEditor({ content, selectedThemeId, olaArtwork = false }: { content: MerchantPreviewContent; selectedThemeId?: string; olaArtwork?: boolean }) {
+export default function ContentEditor({ content, selectedDesign, olaArtwork = false }: { content: MerchantPreviewContent; selectedDesign?: MerchantStorefrontDesign; olaArtwork?: boolean }) {
+  const initialCopy = content.draft ?? content.published;
   const [state, submit, pending] = useActionState(savePreviewContent, { content });
-  const [headline, setHeadline] = useState(content.draft?.headline ?? "");
-  const [intro, setIntro] = useState(content.draft?.intro ?? "");
-  const [about, setAbout] = useState(content.draft?.about ?? "");
-  const [contactEmail, setContactEmail] = useState(content.draft?.contactEmail ?? "");
-  const [deliveryAndReturns, setDeliveryAndReturns] = useState(content.draft?.deliveryAndReturns ?? "");
-  const [customMenu, setCustomMenu] = useState(content.draft?.menu !== undefined);
-  const [menu, setMenu] = useState(() => [...(content.draft?.menu ?? defaultMerchantMenu), "", "", "", ""].slice(0, 4));
+  const [headline, setHeadline] = useState(initialCopy?.headline ?? "");
+  const [intro, setIntro] = useState(initialCopy?.intro ?? "");
+  const [about, setAbout] = useState(initialCopy?.about ?? "");
+  const [contactEmail, setContactEmail] = useState(initialCopy?.contactEmail ?? "");
+  const [deliveryAndReturns, setDeliveryAndReturns] = useState(initialCopy?.deliveryAndReturns ?? "");
+  const [customMenu, setCustomMenu] = useState(initialCopy?.menu !== undefined);
+  const [menu, setMenu] = useState(() => [...(initialCopy?.menu ?? defaultMerchantMenu), "", "", "", ""].slice(0, 4));
   const [design, setDesign] = useState(() => {
     const saved = content.draft?.design ?? content.published?.design ?? defaultMerchantStorefrontDesign;
-    return selectedThemeId ? { ...saved, themeId: selectedThemeId } : saved;
+    return selectedDesign ?? saved;
   });
   const selectedTheme = merchantStorefrontThemes.find(theme => theme.id === design.themeId);
   const publishedTheme = resolveMerchantStorefrontDesign(state.content.published?.design)?.theme.name;
+  const savedTheme = resolveMerchantStorefrontDesign(state.content.draft?.design)?.theme.name;
   const preview = "/platform/app/workspace/preview";
   const lookQuery = new URLSearchParams({ source: "catalogue", palette: design.palette, font: design.font });
   return (
@@ -33,10 +35,9 @@ export default function ContentEditor({ content, selectedThemeId, olaArtwork = f
       <fieldset disabled={pending}>
         <section id="storefront-design" className={editor.section} aria-labelledby="theme-heading">
           <h2 id="theme-heading">Theme and appearance</h2>
-          <p>Compare every design in the gallery, then choose a theme for your private storefront.</p>
+          <p>Try a theme with your catalogue before you save it. Changes here publish only to your private Preview.</p>
           <div className={styles.actions}>
-            <Link className={styles.onboardingSecondary} href="/platform/app/workspace/themes"
-              target="_blank" rel="noopener">Browse and preview all themes</Link>
+            <Link className={styles.onboardingSecondary} href="/platform/app/workspace/themes" target="_blank" rel="noopener">Browse themes</Link>
           </div>
           <label htmlFor="merchant-theme">Storefront theme</label>
           <select id="merchant-theme" name="themeId" value={design.themeId}
@@ -64,7 +65,7 @@ export default function ContentEditor({ content, selectedThemeId, olaArtwork = f
             <Link className={styles.textLink} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
             <Link className={styles.textLink} href={preview} target="_blank" rel="noopener">View published Preview</Link>
           </div>
-          {publishedTheme && <p>Published theme: {publishedTheme}</p>}
+          <p>Saved draft: {savedTheme ?? "No theme saved"} · Published Preview: {publishedTheme ?? "No theme published"}</p>
         </section>
         <section className={editor.section} aria-labelledby="homepage-heading">
           <h2 id="homepage-heading">Homepage</h2>
@@ -107,7 +108,7 @@ export default function ContentEditor({ content, selectedThemeId, olaArtwork = f
             ))}
           </>}
         </section>
-        <StorefrontTabsEditor initialTabs={content.draft?.tabs ?? []} olaArtwork={olaArtwork} />
+        <StorefrontTabsEditor initialTabs={initialCopy?.tabs ?? []} olaArtwork={olaArtwork} />
         <div className={styles.actions}>
           <button className={styles.onboardingSecondary} type="submit" name="intent" value="save">Save storefront draft</button>
           <button className={styles.primary} type="submit" name="intent" value="publish">Publish to private Preview</button>

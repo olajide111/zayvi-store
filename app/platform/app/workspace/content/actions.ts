@@ -43,7 +43,8 @@ export async function savePreviewContent(state: ContentEditorState, data: FormDa
     const result = await session.runtime.content.save(session.token, { copy, revision: revision || null, publish });
     if ("conflict" in result) return { ...state, error: "Content changed in another tab. Reload before saving again.", notice: undefined };
     const publishedCopy = !copy.design && result.published?.design ? { ...copy, design: result.published.design } : copy;
-    if (result.draft?.about !== copy.about || result.draft?.contactEmail !== copy.contactEmail ||
+    if (result.draft?.headline !== copy.headline || result.draft?.intro !== copy.intro ||
+        result.draft?.about !== copy.about || result.draft?.contactEmail !== copy.contactEmail ||
         result.draft?.deliveryAndReturns !== copy.deliveryAndReturns ||
         JSON.stringify(result.draft?.menu) !== JSON.stringify(copy.menu) ||
         JSON.stringify(result.draft?.tabs) !== JSON.stringify(copy.tabs) ||
