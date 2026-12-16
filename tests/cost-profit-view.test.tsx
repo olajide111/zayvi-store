@@ -57,7 +57,7 @@ test('error state: invalid entry shows an alert, no result', () => {
 test('read-only: no form submit or save controls; one nav entry after Discovery Ranking', () => {
   const html = renderToStaticMarkup(<CostProfitView initial={ready} />);
   assert.doesNotMatch(html, /<form|<button|type="submit"/);
-  const items = adminGroups.find(g => g.label === 'Insights')!.items;
+  const items = adminGroups.find(g => g.label === 'Commerce intelligence')!.items;
   const index = items.findIndex(i => i.href === '/admin/discovery/ranking');
   assert.ok(items.findIndex(i => i.href === '/admin/insights/costs') > index);
   assert.equal(items.filter(i => i.href === '/admin/insights/costs').length, 1);

@@ -1,0 +1,27 @@
+# Platform Admin and merchant operations
+
+Preview review on 16 December 2026. Page checks were read-only. The aim is a single seller workspace for every store, including stores created by platform staff, with Platform Admin handling commerce operations and oversight.
+
+## What exists in Preview
+
+| Area | What was checked | What remains |
+| --- | --- | --- |
+| Store setup and pilots | The dashboard, launch checklist and pilot index opened. The index has known pilots and a template reference. The Zayvi setup endpoint writes the existing `main` store profile. Hammy has a dedicated UK-only storefront and a separate staff provisioning route. | Build a store registry backed by actual records, with provisioning and owner assignment for supported stores. Confirm the Hammy record and its owner binding before the merchant handoff. |
+| Commerce operations | The inventory, fulfilment and automation, operations inbox, returns, operations audit, purchase orders and Printful screens opened. The purchase-order list was empty. The payments screen showed Nigeria test orders and the Kredal webhook ledger. | Check which APIs use the platform dataset and which can filter by store. Prove the actual paid order, dispatch, cancellation, return, refund and ledger lifecycles for each market and store before relying on the controls. |
+| Discovery and sourcing | Product discovery, scoring, sourcing intelligence, cost and profit, and weekly forecasts opened. Discovery imports produce review candidates. The ranking applies evidence weights and shows missing data. Sourcing showed automatic routing disabled. | Verify feed freshness, supplier credentials, permissions to use assets and evidence coverage. Forecasts depend on enough historical data for a backtest. The optional generative explanation adapter has no model provider wired in the ranking code. |
+| Staff and marketplace | The staff page reported named accounts unavailable in Preview. The marketplace review route requires a named owner and uses the Ola pilot queue. | Configure and verify named owner and staff roles. Prove submit, review, publish and withdraw in the browser with separate merchant and reviewer identities. Add queues for stores beyond Ola when store scoping is ready. |
+| Reporting and billing | Sales analytics opened and identified its configured Preview commerce dataset. Forecasting keeps GBP and NGN separate. Plans and billing opened in read-only mode with subscription connections pending. System Readiness showed migration gates. | Add store-scoped reporting and label test and live numbers. Connect and verify subscription billing, plan changes, renewal and refund events before charging merchants. |
+
+Relevant implementation references include the [Admin navigation](../components/admin/admin-navigation.ts), [store setup handler](../infra/lambda/store-setup.js), [discovery ranking](../lib/discovery/ranking.ts) and [forecast inputs and backtesting](../lib/insights/forecast-trends.ts).
+
+## Put Hammy in the merchant app
+
+Hammy’s day-to-day owner workflow should be the same as Ola’s. Platform staff should still be able to provision a store, review launch readiness, oversee marketplace submissions, support staff and sellers, and run platform commerce and intelligence tools. Store Templates stays a design reference.
+
+The two onboarding paths currently create different data. [Hammy provisioning](../database/migrations/0039_hammy_store_provisioning.sql) creates its `hammy` store under the platform tenant and [seeds its store catalogue](../infra/lambda/hammy-store.js). The [merchant signup procedure](../database/proposals/merchant-registration.sql) creates a draft store under a fresh tenant and binds it to the verified account. The [merchant catalogue reader](../lib/merchant-first-product-db.ts) currently selects merchant-created drafts with listing metadata. Signing Hammy up normally would create another store. Linking an account alone would also leave the existing seeded catalogue outside the current merchant catalogue reader.
+
+1. Find Hammy’s existing store UUID and take a read-only inventory of listings, SKUs, prices, inventory, payments, order history, theme settings, supplier mappings and host routing. Compare actual database records with Preview samples before migrating anything.
+2. Build a Platform Admin flow to provision a store and invite an owner. For an existing store, attach the verified account to exactly that store. Make the operation auditable, scoped to Preview first and safe to repeat. Verify ownership, MFA and revocation, and test that Ola cannot see Hammy data and a Hammy membership cannot access other platform stores.
+3. Teach the merchant catalogue to manage the existing store’s approved products and variants. Preserve store and product identifiers, order history and supplier bindings. Reconcile counts and prices before switching the daily editing workflow. Confirm that a second invitation or migration run cannot duplicate listings or widen access.
+4. Verify Hammy’s UK checkout, refund, dispatch and Printful draft from the connected catalogue. Confirm UK delivery, returns, customer support and listing approval before enabling buyer checkout. Keep the Platform Admin pilot available for readiness and operational review.
+5. Generalise Admin provisioning and reporting once this same flow works for a staff-provisioned store and a self-registered store. Separate Zayvi Marketplace listing decisions from seller-owned storefront publication.

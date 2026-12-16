@@ -71,8 +71,8 @@ test('error and loading states', () => {
   assert.match(loading, /How to read this/);
 });
 
-test('navigation lists the screen in Insights right after Discovery Ranking', () => {
-  const insights = adminGroups.find(group => group.label === 'Insights');
+test('navigation lists the forecast with commerce intelligence tools', () => {
+  const insights = adminGroups.find(group => group.label === 'Commerce intelligence');
   const titles = insights?.items.map(item => item.title) ?? [];
   assert.ok(titles.indexOf('Forecast and trends') > titles.indexOf('Discovery Ranking'));
   assert.equal(insights?.items.find(item => item.title === 'Forecast and trends')?.href, '/admin/insights/forecast');

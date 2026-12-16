@@ -1,39 +1,48 @@
 import Link from "next/link";
+import { ArrowRight, Layers3, ShieldCheck, Store } from "lucide-react";
 
 import AdminPageHeading, { adminAction, adminPrimaryAction } from "@/components/admin/AdminPageHeading";
 import { HAMMY_PILOT } from "@/lib/hammy-pilot";
 
 export default function StorePilotsPage() {
+  const preview = process.env.VERCEL_ENV === "preview";
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
-      <AdminPageHeading section="Stores" title="Store pilots" description="Open the merchant workspace, review a design pilot, or browse the starter templates." />
-      <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="merchant-pilot">
-          <p className="text-sm text-[#52635b]">Merchant Preview</p>
-          <h2 id="merchant-pilot" className="mt-1 text-xl font-semibold">Ola launch pilot</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Sign in with Ola’s merchant account to manage products, preview the storefront, and test orders. The merchant workspace opens for the store attached to the signed-in account.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/platform/app" className={adminPrimaryAction}>Open merchant app</Link>
-            <Link href="/platform/app/workspace/content#storefront-design" className={adminAction}>Design Ola’s storefront</Link>
-            <Link href="/platform/app/workspace/catalogue" className={adminAction}>Open merchant catalogue</Link>
+      <AdminPageHeading section="Platform Admin" title="Stores & pilots" description="Review store pilots, setup and marketplace submissions." />
+      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#dbe5dd] bg-[#e9f1eb] p-5 sm:p-7" aria-labelledby="merchant-workspace">
+          <div className="max-w-xl">
+            <h2 id="merchant-workspace" className="text-xl font-semibold">Merchant workspace</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#42564b]">Store owners manage products, design, delivery and orders in the merchant app. It opens the store linked to their merchant sign-in.</p>
           </div>
+          <Link href="/platform/app" className={adminPrimaryAction}>Open merchant app <ArrowRight size={16} aria-hidden /></Link>
         </section>
-        <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="hammy-pilot">
-          <p className="text-sm text-[#52635b]">Design pilot</p>
-          <h2 id="hammy-pilot" className="mt-1 text-xl font-semibold">{HAMMY_PILOT.name}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Review the fashion storefront and its setup status before deciding whether to use it for a launch.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link href="/admin/pilots/hammy" className={adminAction}>Open Hammy pilot</Link>
-            <Link href="/admin/pilots/hammy/integrations" className={adminAction}>View integrations</Link>
+        <div className="grid gap-4 md:grid-cols-3">
+          <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="ola-pilot">
+            <ShieldCheck size={21} className="mb-4 text-[#215241]" aria-hidden />
+            <h2 id="ola-pilot" className="text-lg font-semibold">Ola</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Merchant-managed pilot. Products submitted to Zayvi Marketplace are reviewed by a named platform owner.</p>
+            {preview && <Link href="/admin/staff/marketplace" className={`${adminAction} mt-4`}>Marketplace review queue</Link>}
+          </section>
+          <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="hammy-pilot">
+            <Store size={21} className="mb-4 text-[#215241]" aria-hidden />
+            <h2 id="hammy-pilot" className="text-lg font-semibold">{HAMMY_PILOT.name}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Platform-created UK pilot. Review the storefront and staff checkout while the Hammy owner’s merchant access is prepared.</p>
+            <Link href="/admin/pilots/hammy" className={`${adminAction} mt-4`}>Open Hammy pilot</Link>
+          </section>
+          <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="starter-pilot">
+            <Layers3 size={21} className="mb-4 text-[#215241]" aria-hidden />
+            <h2 id="starter-pilot" className="text-lg font-semibold">Store Templates</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Browse the independent starter design and its example catalogue.</p>
+            <Link href="/admin/pilots/default" className={`${adminAction} mt-4`}>Browse starter design</Link>
+          </section>
+        </div>
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="zayvi-storefront-setup">
+          <div>
+            <h2 id="zayvi-storefront-setup" className="text-lg font-semibold">Zayvi storefront setup</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[#52635b]">Manage the Zayvi business profile, storefront design and selling markets.</p>
           </div>
-        </section>
-        <section className="rounded-xl border border-[#dbe5dd] bg-white p-5" aria-labelledby="starter-pilot">
-          <p className="text-sm text-[#52635b]">Template reference</p>
-          <h2 id="starter-pilot" className="mt-1 text-xl font-semibold">Default Store</h2>
-          <p className="mt-2 text-sm leading-relaxed text-[#52635b]">Browse the independent starter design and its example catalogue.</p>
-          <div className="mt-4">
-            <Link href="/admin/pilots/default" className={adminAction}>Browse Store Templates</Link>
-          </div>
+          <Link href="/admin/launch" className={adminAction}>Open launch checklist</Link>
         </section>
       </div>
     </main>

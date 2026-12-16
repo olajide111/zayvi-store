@@ -26,6 +26,6 @@ test('failed capacity validation leaves the previous basket available for correc
 test('Hammy integration review explicitly distinguishes its preview from connected selling services',()=>{
  const html=renderToStaticMarkup(<Integrations/>);
  assert.match(html,/selling integrations are not complete/);assert.match(html,/not a live database or provider health check/);
- assert.match(html,/Not connected/);assert.match(html,/Hammy connection pending/);assert.match(html,/Checkout disabled/);
- assert.match(html,/sample products/);assert.match(html,/browser session/);
+ assert.match(html,/Merchant access pending/);assert.match(html,/UK sandbox verification pending/);assert.match(html,/Staff checkout only/);
+ assert.match(html,/separate Hammy catalogue/);assert.match(html,/browser session/);
 });

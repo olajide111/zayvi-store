@@ -6,7 +6,7 @@ import { adminSignInDestination } from "@/lib/admin-sign-in";
 import { canUseCommerceAdmin, legacyAdminSignInEnabled } from "@/lib/admin-auth";
 import { readAdminStaffConfig, readAdminStaffSession } from "@/lib/admin-staff";
 
-export const metadata: Metadata = { title: "Admin sign in | Zayvi Store" };
+export const metadata: Metadata = { title: "Platform Admin sign-in | Zayvi" };
 
 export default async function AdminPage({ searchParams }: {
   searchParams: Promise<{ next?: string | string[]; order_id?: string | string[]; staff?: string | string[] }>;
