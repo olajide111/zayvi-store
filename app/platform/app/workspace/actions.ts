@@ -39,7 +39,6 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     price: field(data, "price", 11),
     videoUrl: field(data, "videoUrl", 500).trim(),
     brand: field(data, "brand", 80),
-    salesChannel: field(data, "salesChannel", 16),
     supplier: {
       url: field(data, "supplierUrl", 500).trim(),
       company: field(data, "supplierCompany", 120),
@@ -51,11 +50,9 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
   };
   if (parseMerchantBrand(values.brand) === null) return { error: "Enter a brand name of up to 80 characters.", values };
   if (values.videoUrl && !parseProductVideoLink(values.videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", values };
-  const { supplier: source, salesChannel: channelValue, ...details } = values;
-  const salesChannel = channelValue ? parseMerchantSalesChannel(channelValue) : undefined;
-  if (salesChannel === null) return { error: "Choose where the product should appear.", values };
+  const { supplier: source, ...details } = values;
   const hasSource = Object.values(source).some(Boolean);
-  const product = parseMerchantFirstProduct({ ...details, salesChannel, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
+  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
   if (!product && hasSource && parseMerchantFirstProduct(details)) {
     return { error: "Enter a valid HTTPS supplier link and item cost. Use up to two decimal places for costs.", values };
   }
@@ -123,5 +120,12 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   revalidatePath("/platform/app/workspace/catalogue");
   revalidatePath("/platform/app/workspace/preview");
   revalidatePath("/platform/app/workspace");
+  if (salesChannel) {
+    const saved = (await session.runtime.firstProduct.list(session.token).catch(() => null))
+      ?.find(product => product.id === id);
+    if (!saved || (saved.salesChannel ?? "storefront") !== salesChannel) {
+      return { error: "Could not confirm the sales channel. Check the draft’s current channel before trying again.", description };
+    }
+  }
   return { saved: true, description: description.trim() };
 }
