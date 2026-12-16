@@ -138,7 +138,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
           <Link className={workspace.inlineLink} href={`${workspacePath}/orders?view=test`}>View test orders</Link>
         </div>
       </section>
-      <StoreOperations orders={marketOrders} />
+      <StoreOperations orders={marketOrders} market={market} />
     </div>
   );
 }
