@@ -1,7 +1,7 @@
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
 import SupplierBuyingQueue from "./SupplierBuyingQueue";
-import { saveShipment } from "./actions";
+import { saveShipment, saveSupplierPurchase } from "./actions";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -22,10 +22,17 @@ const shipmentFeedback = new Map([
   ["unavailable", "This shipment could not be updated. Check its current status and try again."],
 ]);
 
+const purchaseFeedback = new Map([
+  ["recorded", "Supplier order recorded."],
+  ["invalid", "Enter a valid supplier order reference."],
+  ["unavailable", "The supplier purchase could not be recorded. Check the order and any existing supplier reference."],
+]);
+
 const ordersPath = "/platform/app/workspace/orders";
 
-export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ shipment?: string | string[]; view?: string }> }) {
-  const { shipment, view } = await searchParams;
+export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ purchase?: string | string[]; shipment?: string | string[]; view?: string }> }) {
+  const { purchase, shipment, view } = await searchParams;
+  const purchaseMessage = typeof purchase === "string" ? purchaseFeedback.get(purchase) : undefined;
   const feedback = typeof shipment === "string" ? shipmentFeedback.get(shipment) : undefined;
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect(merchantWorkspaceSignIn(view === "test" ? ordersPath + "?view=test" : ordersPath));
@@ -76,9 +83,13 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
           <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">View Kredal test payment</Link>
         </section>
       )}
-      {!showTests && customerOrders && <SupplierBuyingQueue orders={customerOrders.flatMap(order => order.supplierDelivery && order.supplierItems?.length ? [{
-        reference: order.orderNumber, currency: order.currency, delivery: order.supplierDelivery, items: order.supplierItems,
-      }] : [])} />}
+      {purchaseMessage && !showTests && <p className={workspace.banner} role="status">{purchaseMessage}</p>}
+      {!showTests && customerOrders && <SupplierBuyingQueue recordPurchase={saveSupplierPurchase} orders={customerOrders.flatMap(order => {
+        if (!order.supplierDelivery || !order.supplierItems?.length) return [];
+        const purchased = new Set(order.supplierPurchases?.map(item => item.itemId));
+        const items = order.supplierItems.filter(item => !purchased.has(item.id));
+        return [{ reference: order.orderNumber, currency: order.currency, delivery: order.supplierDelivery, items }];
+      })} />}
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
@@ -121,6 +132,16 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                           <p>Current supplier cost per unit: {order.currency} {source.itemCost} + {source.shipping} shipping</p>
                           <a className={workspace.inlineLink} href={source.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
                         </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+                {order.supplierPurchases?.length ? (
+                  <details open>
+                    <summary>Recorded supplier orders ({order.supplierPurchases.length})</summary>
+                    <ul>
+                      {order.supplierPurchases.map(item => (
+                        <li key={item.itemId}>{item.name} × {item.quantity} · {item.reference}</li>
                       ))}
                     </ul>
                   </details>

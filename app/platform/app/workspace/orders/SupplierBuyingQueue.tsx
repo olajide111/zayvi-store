@@ -69,7 +69,10 @@ function download(rows: BuyingLine[], filename: string) {
   }
 }
 
-export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] }) {
+export default function SupplierBuyingQueue({ orders, recordPurchase }: {
+  orders: BuyingOrder[];
+  recordPurchase?: (form: FormData) => Promise<void>;
+}) {
   const [site, setSite] = useState("");
   const [edited, setEdited] = useState<Record<string, Partial<BuyingDetails>>>({});
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -148,6 +151,15 @@ export default function SupplierBuyingQueue({ orders }: { orders: BuyingOrder[] 
                     }} /> Select for batch</label>
                   <button className={workspace.secondaryButton} type="button" disabled={!valid} onClick={() => exportLines([row], `zayvi-supplier-${row.reference.replace(/[^A-Za-z0-9_-]/g, "-")}.csv`)}>Download this line</button>
                 </div>
+                {recordPurchase && (
+                  <form action={recordPurchase} className={styles.buyingHeader}>
+                    <input type="hidden" name="itemId" value={row.id} />
+                    <label>Supplier order reference
+                      <input name="reference" required maxLength={120} />
+                    </label>
+                    <button type="submit" className={workspace.primaryButton}>Record supplier order</button>
+                  </form>
+                )}
               </details>
             </li>
           );

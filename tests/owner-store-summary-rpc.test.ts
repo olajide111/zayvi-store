@@ -18,7 +18,7 @@ import {
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
-import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantShipment,createRemoteMerchantShipment,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
+import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantShipment,createRemoteMerchantShipment,createPrivateMerchantSupplierPurchase,createRemoteMerchantSupplierPurchase,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
 const providerIssuer='https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_Preview',config={deployment:'preview',providerIssuer,tenantId,storeId};
 test('signed private store read checks current PostgreSQL access in the data transaction',async t=>{
@@ -412,7 +412,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
   });
   await t.test('seller orders isolate store-specific shipments and open returns',async()=>{
    for (const file of ['0011_inventory_ledger.sql','0012_supplier_registry.sql','0013_fulfilment_planning.sql',
-    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql']) {
+    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql','0024_operations_audit.sql']) {
     await admin(readFileSync(`database/migrations/${file}`,'utf8'));
    }
    await admin(`
@@ -541,6 +541,42 @@ test('signed private store read checks current PostgreSQL access in the data tra
       WHERE m.reference_id=$1`,[own.allocationId]);
     assert.deepEqual(movement.rows,[{quantity_delta:-1,reserved_delta:-1,actor:`merchant:${member}`,on_hand:9,reserved:0}]);
    } finally { await db.exec('SET ROLE zayvi_app'); }
+   const purchaseService=createPrivateMerchantSupplierPurchase(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const recordPurchase=createRemoteMerchantSupplierPurchase(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:purchaseService,
+   });
+   await admin(`
+    INSERT INTO commerce_orders (tenant_id,store_id,order_number,market_code,currency_code,order_status,
+      payment_status,customer_name,customer_email,subtotal,total,source)
+    VALUES ('${tenantId}','${storeId}','ZV-MERCHANT-SUPPLIER','GB','GBP','confirmed','paid',
+      'Fixture customer','supplier-order@example.test',15,15,'storefront');
+    INSERT INTO commerce_order_items(id,tenant_id,order_id,tenant_catalogue_product_id,product_id,
+      product_name,quantity,unit_price,line_total,currency_code)
+    SELECT '62000000-0000-4000-8000-000000000002',o.tenant_id,o.id,p.id,p.product_id,
+      'Supplier purchase fixture',1,15,15,'GBP'
+    FROM commerce_orders o JOIN tenant_catalogue_products p ON p.tenant_id=o.tenant_id AND p.store_id=o.store_id
+    WHERE o.order_number='ZV-MERCHANT-SUPPLIER' ORDER BY p.id LIMIT 1;
+   `);
+   const itemId='62000000-0000-4000-8000-000000000002';
+   const purchase={itemId,reference:'SUPPLIER-42'};
+   await assert.rejects(recordPurchase(token,purchase),OwnerOperationUnavailable);
+   await admin(`
+    UPDATE tenant_catalogue_products SET listing_overrides=listing_overrides || '{
+      "fulfilment":"supplier_fulfilled",
+      "supplier":{"url":"https://example.test/product","variant":"QA-1","itemCost":"9.00","shipping":"1.00"}
+    }'::jsonb WHERE id=(SELECT tenant_catalogue_product_id FROM commerce_order_items WHERE id='${itemId}');
+    UPDATE commerce_orders SET source='preview' WHERE order_number='ZV-MERCHANT-SUPPLIER';
+   `);
+   await assert.rejects(recordPurchase(token,purchase),OwnerOperationUnavailable);
+   await admin(`UPDATE commerce_orders SET source='storefront' WHERE order_number='ZV-MERCHANT-SUPPLIER'`);
+   assert.equal(await recordPurchase(token,purchase),true);
+   assert.equal(await recordPurchase(token,purchase),true);
+   await assert.rejects(recordPurchase(token,{...purchase,reference:'SUPPLIER-43'}),OwnerOperationUnavailable);
+   const savedOrder=(await orders(token)).find(order=>order.orderNumber==='ZV-MERCHANT-SUPPLIER')!;
+   assert.equal(savedOrder.fulfilmentStatus,'unfulfilled');
+   assert.deepEqual(savedOrder.supplierPurchases,[{...purchase,name:'Supplier purchase fixture',quantity:1}]);
    await admin(`UPDATE stores SET status='draft' WHERE id='${storeId}'`);
    await sessions.revoke(token);
    await assert.rejects(orders(token),OwnerOperationUnavailable);

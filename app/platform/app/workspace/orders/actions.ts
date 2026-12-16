@@ -2,10 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseShipmentUpdate } from "@/lib/merchant-orders";
+import { parseShipmentUpdate, parseSupplierPurchase } from "@/lib/merchant-orders";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 const path = "/platform/app/workspace/orders";
+
+export async function saveSupplierPurchase(form: FormData) {
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect("/platform/app/onboarding");
+
+  const purchase = parseSupplierPurchase({ itemId: form.get("itemId"), reference: form.get("reference") });
+  if (!purchase) redirect(`${path}?purchase=invalid`);
+
+  try {
+    await session.runtime.recordSupplierPurchase(session.token, purchase);
+  } catch {
+    redirect(`${path}?purchase=unavailable`);
+  }
+
+  revalidatePath(path);
+  redirect(`${path}?purchase=recorded`);
+}
 
 export async function saveShipment(form: FormData) {
   const session = await getMerchantPreviewSession();
