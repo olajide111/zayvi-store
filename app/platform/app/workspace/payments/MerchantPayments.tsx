@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import ConnectionForm from "./ConnectionForm";
 import TestCheckoutForm from "./TestCheckoutForm";
-import CheckoutFrame, { CheckoutTotals, CheckoutVerified } from "../checkout/CheckoutFrame";
+import CheckoutFrame, { CheckoutIssue, CheckoutTotals, CheckoutVerified } from "../checkout/CheckoutFrame";
 import styles from "../../../platform.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
@@ -54,8 +54,11 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
     total={formatAmount(quote.priceMinor + quote.deliveryMinor)} />;
   const paymentContent = <>
     {shopper && !quote ? (
-      <><p>{binding && binding !== "active" ? "Confirm the payee in Payments before opening checkout." : "Test checkout needs a Nigeria catalogue product, saved delivery settings and a confirmed Kredal Pay connection."}</p>
-        <Link className={styles.textLink} href="/platform/app/workspace/payments">Open payment setup</Link></>
+      <CheckoutIssue title={binding && binding !== "active" ? "Confirm the payee first" : "Nigeria checkout setup is incomplete"}>
+        <p>{binding && binding !== "active" ? "Confirm the store’s Kredal Pay payee in Payments before trying again." : "Choose a Nigeria product, set delivery and connect Kredal Pay in test mode."}</p>
+        <div className={checkoutStyles.resultLinks}><Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/payments">Open payment setup</Link>
+          <Link className={checkoutStyles.secondaryAction} href={nigeriaPreviewHref}>Choose a product</Link></div>
+      </CheckoutIssue>
     ) : !setup ? (
       <p role="status">Test checkout is currently unavailable.</p>
     ) : !setup.ready ? (

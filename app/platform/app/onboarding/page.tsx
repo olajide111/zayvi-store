@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 export default async function MerchantOnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string | string[]; resume?: string | string[]; view?: string | string[] }>;
+  searchParams: Promise<{ error?: string | string[]; resume?: string | string[]; view?: string | string[]; intent?: string | string[] }>;
 }) {
-  const { error, resume, view } = await searchParams;
+  const { error, resume, view, intent } = await searchParams;
   const destination = merchantWorkspaceResume(resume);
   const failedAction = error === "registration_failed" ? "signup" :
     error === "merchant_sign_in_failed" ? "sign in" :
@@ -28,5 +28,6 @@ export default async function MerchantOnboardingPage({
     if (store) return <MerchantOnboardingView store={{ name: store.name, status: store.status }} />;
     return <MerchantOnboardingView accountEnabled destination={destination} failedAction={failedAction ?? "sign in"} />;
   }
-  return <MerchantOnboardingView accountEnabled={Boolean(session)} destination={destination} failedAction={failedAction} />;
+  return <MerchantOnboardingView accountEnabled={Boolean(session) && view !== "brief"}
+    destination={destination} failedAction={failedAction} intent={intent === "signup" ? "signup" : "signin"} />;
 }
