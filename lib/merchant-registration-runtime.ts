@@ -18,7 +18,7 @@ import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } fro
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
 import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } from "./cognito-login-assurance";
-import { createRemoteMerchantSquareOrder, createRemoteMerchantOrders, createRemoteMerchantShipment, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
+import { createRemoteMerchantSquareOrder, createRemoteMerchantOrders, createRemoteMerchantShipment, createRemoteMerchantSupplierPurchase, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
 export type MerchantPrivateRequest = StaffSourcingRequest | MerchantSourcingRequest | MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
@@ -41,6 +41,7 @@ export function createPreviewMerchantRegistrationRuntime(
   input: MerchantRuntimeConfig,
   dependencies?: Dependencies,
 ): ReturnType<typeof createMerchantRegistrationHandlers> & {
+  recordSupplierPurchase: ReturnType<typeof createRemoteMerchantSupplierPurchase>;
   updateShipment: ReturnType<typeof createRemoteMerchantShipment>;
   recordSquareOrder: ReturnType<typeof createRemoteMerchantSquareOrder>;
   readOrders: ReturnType<typeof createRemoteMerchantOrders>;
@@ -72,6 +73,7 @@ export function createPreviewMerchantRegistrationRuntime(
       async finishReturningSignIn(): Promise<never> {
         throw new OwnerOperationUnavailable();
       },
+      async recordSupplierPurchase() { throw new OwnerOperationUnavailable(); },
       async updateShipment() { throw new OwnerOperationUnavailable(); },
       async recordSquareOrder() { throw new OwnerOperationUnavailable(); },
       async readOrders() { throw new OwnerOperationUnavailable(); },
@@ -147,6 +149,7 @@ export function createPreviewMerchantRegistrationRuntime(
   const sessions = createRemoteMerchantSessionLifecycle({ deployment: input.deployment, providerIssuer }, invoke);
   const summaryConfig = { deployment: input.deployment, providerIssuer };
   const storeAccess = { loadSession: sessions.load, verifyCurrentAssurance: dependencies.verifyCurrentAssurance, invoke };
+  const recordSupplierPurchase = createRemoteMerchantSupplierPurchase(summaryConfig, registrationProof, storeAccess);
   const updateShipment = createRemoteMerchantShipment(summaryConfig, registrationProof, storeAccess);
   const recordSquareOrder = createRemoteMerchantSquareOrder(summaryConfig, registrationProof, storeAccess);
   const readOrders = createRemoteMerchantOrders(summaryConfig, registrationProof, storeAccess);
@@ -167,6 +170,7 @@ export function createPreviewMerchantRegistrationRuntime(
     readStore,
     recordSquareOrder,
     readOrders,
+    recordSupplierPurchase,
     updateShipment,
     firstProduct,
     sourcing,

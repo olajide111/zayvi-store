@@ -57,10 +57,70 @@ export type MerchantOrderSummary = {
   shipments: MerchantShipment[] | null;
   returns: MerchantReturn[] | null;
   supplierDelivery?: SupplierDelivery;
+  supplierPurchases?: Array<{ itemId: string; name: string; quantity: number; reference: string }>;
   supplierItems?: Array<{ id: string; name: string; quantity: number; source: MerchantSupplierSource }>;
 };
 
 const idPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+export type MerchantSupplierPurchase = { itemId: string; reference: string };
+
+export function parseSupplierPurchase(value: unknown): MerchantSupplierPurchase | null {
+  if (!value || typeof value !== "object") return null;
+  const { itemId, reference } = value as Record<string, unknown>;
+  if (typeof itemId !== "string" || !idPattern.test(itemId) || typeof reference !== "string" ||
+      /\p{Cc}/u.test(reference)) return null;
+  const trimmed = reference.trim();
+  return trimmed.length > 0 && trimmed.length <= 120 ? { itemId, reference: trimmed } : null;
+}
+
+export async function recordMerchantSupplierPurchase(
+  client: StoreDatabaseClient,
+  context: StoreRequestContext,
+  purchase: MerchantSupplierPurchase,
+) {
+  if (context.store.status !== "active" || !hasTenantPermission(context.role, "orders.manage")) {
+    throw new Error("Supplier purchases require an active store and order management access.");
+  }
+
+  // Lock the customer order before looking for a previous confirmation or recording a purchase.
+  const { rows: [item] } = await client.query(`
+    SELECT o.market_code, listing.listing_overrides->'supplier' AS source
+    FROM public.commerce_order_items i
+    JOIN public.commerce_orders o ON o.tenant_id = i.tenant_id AND o.id = i.order_id
+    LEFT JOIN public.tenant_catalogue_products listing
+      ON listing.tenant_id = i.tenant_id AND listing.id = i.tenant_catalogue_product_id
+      AND listing.store_id = o.store_id AND listing.listing_overrides->>'fulfilment' = 'supplier_fulfilled'
+    WHERE i.tenant_id = $1 AND o.store_id = $2 AND i.id = $3
+      AND o.source <> 'preview' AND o.payment_status = 'paid' AND o.order_status = 'confirmed'
+      AND o.fulfilment_status = 'unfulfilled'
+    FOR UPDATE OF o
+  `, [context.tenantId, context.store.id, purchase.itemId]);
+
+  if (!item) throw new Error("This order line is no longer eligible for a supplier purchase.");
+
+  const { rows: [recorded] } = await client.query(`
+    SELECT metadata->>'supplierReference' AS reference
+    FROM public.commerce_operations_audit_events
+    WHERE tenant_id = $1 AND entity_type = 'commerce_order_item' AND entity_id = $2
+      AND action = 'supplier_purchase_recorded'
+    LIMIT 1
+  `, [context.tenantId, purchase.itemId]);
+  if (recorded) {
+    if (recorded.reference === purchase.reference) return true as const;
+    throw new Error("A different supplier reference has already been recorded.");
+  }
+
+  if (!parseSupplierSource(item.source)) throw new Error("The order line has no valid supplier listing.");
+
+  await client.query(`
+    INSERT INTO public.commerce_operations_audit_events
+      (tenant_id, actor_type, actor_reference, action, entity_type, entity_id, market_code, summary, metadata)
+    VALUES ($1, 'admin', $2, 'supplier_purchase_recorded', 'commerce_order_item', $3, $4,
+      'Merchant recorded supplier purchase', jsonb_build_object('supplierReference', $5::text))
+  `, [context.tenantId, context.membershipId, purchase.itemId, item.market_code, purchase.reference]);
+  return true as const;
+}
 
 export type MerchantShipmentUpdate = {
   orderId: string;
@@ -158,7 +218,15 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
           ? [{ id, name, quantity, source }] : [];
       }) : [];
       const supplierDelivery = !preview && supplierItems.length ? parseSupplierDelivery(order.supplierDelivery) : undefined;
-      result.push({ ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const supplierPurchases = !preview && Array.isArray(order.supplierPurchases)
+        ? order.supplierPurchases.flatMap((entry: unknown) => {
+          if (!entry || typeof entry !== "object") return [];
+          const purchase = parseSupplierPurchase(entry);
+          const { name, quantity } = entry as Record<string, unknown>;
+          return purchase && typeof name === "string" && typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0
+            ? [{ ...purchase, name, quantity }] : [];
+        }) : [];
+      result.push({ ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -235,6 +303,17 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
           AND listing.listing_overrides->>'fulfilment' = 'supplier_fulfilled'
           AND listing.listing_overrides ? 'supplier'
       ) ELSE '[]'::jsonb END AS "supplierItems",
+      CASE WHEN $3::boolean AND o.source <> 'preview' THEN (
+        SELECT COALESCE(jsonb_agg(jsonb_build_object(
+          'itemId', item.id, 'name', item.product_name, 'quantity', item.quantity,
+          'reference', purchase.metadata->>'supplierReference'
+        ) ORDER BY item.id), '[]'::jsonb)
+        FROM public.commerce_order_items item
+        JOIN public.commerce_operations_audit_events purchase
+          ON purchase.tenant_id = item.tenant_id AND purchase.entity_type = 'commerce_order_item'
+          AND purchase.entity_id = item.id AND purchase.action = 'supplier_purchase_recorded'
+        WHERE item.tenant_id = o.tenant_id AND item.order_id = o.id
+      ) ELSE '[]'::jsonb END AS "supplierPurchases",
       CASE WHEN $3::boolean AND o.source <> 'preview' AND o.payment_status = 'paid'
            AND o.order_status = 'confirmed' AND o.fulfilment_status = 'unfulfilled'
            AND o.market_code IN ('GB', 'NG')
@@ -250,7 +329,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         round((history.value->>'totalMinor')::numeric / 100, 2)::text AS total,
         'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
         'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
-        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", NULL::jsonb AS "supplierDelivery"
+        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", '[]'::jsonb AS "supplierPurchases", NULL::jsonb AS "supplierDelivery"
       FROM public.stores s
       CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
       WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid

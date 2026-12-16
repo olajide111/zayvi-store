@@ -12,7 +12,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantSupplierPurchase, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -40,6 +40,7 @@ export function createMerchantPrivateService(
     ...database, membershipDirectory: directory,
     sessions: createPostgresMerchantSessionLifecycle(lookup, config.providerIssuer),
   };
+  const recordSupplierPurchase = createPrivateMerchantSupplierPurchase(config, proofKey, storeAccess);
   const updateShipment = createPrivateMerchantShipment(config, proofKey, storeAccess);
   const recordSquareOrder = createPrivateMerchantSquareOrder(config, proofKey, storeAccess);
   const readOrders = createPrivateMerchantOrders(config, proofKey, storeAccess);
@@ -65,6 +66,8 @@ export function createMerchantPrivateService(
           return signIn(event);
         case "merchant.registration.complete":
           return register(event);
+        case "merchant.orders.supplier.record":
+          return recordSupplierPurchase(event);
         case "merchant.orders.shipment":
           return updateShipment(event);
         case "merchant.orders.square.record":
