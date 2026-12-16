@@ -14,13 +14,6 @@ import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 
 
-const PREVIEW_PRODUCTS: StorefrontProduct[] = [
-  { id: "p1", name: "Contour Memory Pillow", category: "Sleep", price: 39, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", publicationStatus: "not_listed", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
-  { id: "p2", name: "Echo Foam Roller", category: "Movement", price: 29, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1518611012118-696072aa579a?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", publicationStatus: "not_listed", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
-  { id: "p3", name: "Essential Daypack", category: "Bags", price: 78, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&q=80", colors: [{name:"Olive",hex:"#5a6b4a"}], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", publicationStatus: "not_listed", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
-  { id: "p4", name: "Everyday Tote", category: "Bags", price: 52, currency: "GBP", marketCode: "GB", image: "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=600&q=80", colors: [], sizes: [], desc: "", longDesc: "", features: [], badge: "", status: "active", lifecycleStatus: "active", publicationStatus: "not_listed", availabilityStatus: "available", canonicalCode: "", slug: "", emoji: "" },
-];
-
 const STORE_COLOR = "#171714";
 const CART_STORAGE_KEY = "zayvi-cart-v2";
 const ORDER_IDEMPOTENCY_STORAGE_KEY = "zayvi-order-idempotency-v1";
@@ -88,7 +81,8 @@ export default function Home() {
   const [marketCode, setMarketCode] = useState<"GB" | "NG">("GB");
   const [marketReady, setMarketReady] = useState(false);
   const [catalogueLoading, setCatalogueLoading] = useState(true);
-  const [catalogueError, setCatalogueError] = useState("");
+  const [catalogueError, setCatalogueError] = useState(false);
+  const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartHydrated, setCartHydrated] = useState(false);
   const [verifiedSubtotal, setVerifiedSubtotal] = useState<number | null>(null);
@@ -137,28 +131,23 @@ export default function Home() {
     let cancelled = false;
 
     async function loadProducts() {
+      setCatalogueLoading(true);
+      setCatalogueError(false);
+
       try {
-        setCatalogueLoading(true);
         const response = await fetch(
           `/api/storefront/products?market=${encodeURIComponent(marketCode)}`,
           { cache: "no-store" }
         );
-        const payload = (await response.json()) as StorefrontProductsResponse & {
-          error?: string;
-        };
+        if (!response.ok) throw new Error("Catalogue request failed");
 
-        if (!response.ok) {
-          throw new Error(payload.error || "Unable to load the catalogue.");
-        }
-
+        const payload = (await response.json()) as StorefrontProductsResponse;
+        if (!Array.isArray(payload.products)) throw new Error("Invalid catalogue response");
+        if (!cancelled) setProducts(payload.products);
+      } catch {
         if (!cancelled) {
-          setProducts(Array.isArray(payload.products) ? payload.products : []);
-          setCatalogueError("");
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setProducts(PREVIEW_PRODUCTS);
-          setCatalogueError("");
+          setProducts([]);
+          setCatalogueError(true);
         }
       } finally {
         if (!cancelled) setCatalogueLoading(false);
@@ -169,7 +158,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [marketCode, marketReady]);
+  }, [catalogueAttempt, marketCode, marketReady]);
 
   useEffect(() => {
     if (!marketReady) return;
@@ -452,8 +441,15 @@ export default function Home() {
             Loading the Zayvi catalogue...
           </div>
         ) : catalogueError ? (
-          <div style={{ textAlign: "center", padding: 60, color: "#9a3412" }}>
-            {catalogueError}
+          <div style={{ textAlign: "center", padding: "40px 16px", color: "#6b6560" }}>
+            <p role="status">The catalogue for {marketCode === "NG" ? "Nigeria" : "the United Kingdom"} is temporarily unavailable.</p>
+            <button
+              type="button"
+              onClick={() => setCatalogueAttempt((attempt) => attempt + 1)}
+              style={{ marginTop: 12, padding: "10px 18px", minHeight: 44, border: "1px solid #d4cfc6", borderRadius: 20, background: "#fff", color: "#1a1a1a", cursor: "pointer" }}
+            >
+              Retry catalogue
+            </button>
           </div>
         ) : (
           <>
