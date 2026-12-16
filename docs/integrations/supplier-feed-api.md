@@ -2,6 +2,25 @@
 
 Zayvi supports machine-to-machine supplier product-feed submission through a revocable supplier API credential.
 
+## Vendor portal file import
+
+A UK supplier can upload a CSV or XML file under **Submit product feed**. Files can contain up to 100 products and must be at most 2 MB. Review the converted data before submitting it to Product Discovery. An existing approved candidate retains its review status when the supplier updates the feed. The import does not update the published catalogue.
+
+XML uses a `products` root and one `product` element per record. Use consistent field names across records.
+
+```xml
+<products>
+  <product>
+    <externalProductId>SUP-001</externalProductId>
+    <name>Example product</name>
+    <category>Home &amp; Storage</category>
+    <supplierSku>SKU-001</supplierSku>
+    <unitCost>10.00</unitCost>
+    <externalStockQuantity>25</externalStockQuantity>
+  </product>
+</products>
+```
+
 ## Endpoint
 
 ```text
