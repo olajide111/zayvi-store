@@ -19,6 +19,7 @@ import ProductCard from "@/components/ProductCard";
 import CartDrawer from "@/components/CartDrawer";
 import DefaultStoreQuickShop from "./pilots/DefaultStoreQuickShop";
 import { marketDetails, marketPath, productPath } from "@/lib/storefront-market";
+import { isMarketplaceProduct } from "@/lib/marketplace";
 import QuickView from "@/components/QuickView";
 import Newsletter from "@/components/Newsletter";
 import DefaultStoreFooter from "./pilots/DefaultStoreFooter";
@@ -33,11 +34,12 @@ import type { resolveReleasedTheme } from "@/lib/released-theme";
 
 const STORE_COLOR = "#171714";
 
-export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false, releasedDesign }: {
+export default function Storefront({ marketCode, marketSettings, socialLinks, defaultDesign = false, releasedDesign, initialProductId }: {
   marketCode: ContentMarket;
   marketSettings: StorefrontMarketSettings;
   socialLinks: SocialLinks;
   defaultDesign?: boolean;
+  initialProductId?: string;
   releasedDesign?: NonNullable<ReturnType<typeof resolveReleasedTheme>>;
 }) {
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
@@ -47,6 +49,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
   const basket = useStorefrontBasket(marketCode);
   const [cartOpen, setCartOpen] = useState(false);
   const [qv, setQv] = useState<StorefrontProduct | null>(null);
+  const initialProductOpened = useRef(false);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
   const [catalogueToolsOpen, setCatalogueToolsOpen] = useState(false);
@@ -92,7 +95,15 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
         }
 
         if (!cancelled) {
-          setProducts(Array.isArray(payload.products) ? payload.products : []);
+          const available = Array.isArray(payload.products) ? payload.products : [];
+          setProducts(available);
+          if (initialProductId && !initialProductOpened.current) {
+            const product = available.find(item => item.id === initialProductId && isMarketplaceProduct(item, marketCode));
+            if (product) {
+              initialProductOpened.current = true;
+              setQv(product);
+            }
+          }
           setCatalogueError("");
         }
       } catch (error) {
@@ -110,7 +121,7 @@ export default function Storefront({ marketCode, marketSettings, socialLinks, de
     return () => {
       cancelled = true;
     };
-  }, [marketCode, catalogueRetry]);
+  }, [marketCode, catalogueRetry, initialProductId]);
 
   const showToast = (msg: string) => {
     setToast(msg);

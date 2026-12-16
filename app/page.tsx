@@ -19,17 +19,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     }
     redirect(`/?${query}`);
   }
+  const requestedProduct = typeof params.product === "string" && /^[0-9a-f-]{36}$/i.test(params.product)
+    ? params.product
+    : undefined;
+  const shopKey = requestedProduct ? `${market}:${requestedProduct}` : market;
   if(previewThemeStorefrontEnabled(process.env)){
     const response=await callZayviAwsApi('/theme-release');
     const release=response.ok?resolveReleasedTheme(response.data):null;
     if (release) {
-      return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} releasedDesign={release} />;
+      return <Storefront key={shopKey} marketCode={market} marketSettings={settings} socialLinks={socialLinks} initialProductId={requestedProduct} releasedDesign={release} />;
     }
     if (!response.ok || !hasNoReleasedTheme(response.data)) {
       return <main className="mx-auto max-w-2xl p-8"><h1>Store preview is not ready</h1><p>The released design is unavailable. Please try again later.</p></main>;
     }
   }
-  return <Storefront key={market} marketCode={market} marketSettings={settings} socialLinks={socialLinks} defaultDesign={process.env.VERCEL_ENV === "preview"} />;
+  return <Storefront key={shopKey} marketCode={market} marketSettings={settings} socialLinks={socialLinks} initialProductId={requestedProduct} defaultDesign={process.env.VERCEL_ENV === "preview"} />;
 }
 
 async function loadSocialLinks(): Promise<SocialLinks> {
