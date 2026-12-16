@@ -119,8 +119,10 @@ test("client identity trusts only Vercel's ingress header on Vercel", () => {
   assert.equal(identifyAdminClient(new Request("https://zayvi.store", { headers: spoof }), vercel), "untrusted-connection");
   assert.equal(identifyAdminClient(request("192.0.2.40, 192.0.2.41"), vercel), "untrusted-connection");
   assert.equal(identifyAdminClient(request("192.0.2.40"), {}), "untrusted-connection", "off Vercel the header is ignored");
-  assert.match(adminClientKey("192.0.2.40"), /^[a-f0-9]{64}$/);
-  assert.ok(!adminClientKey("192.0.2.40").includes("192"));
+  const key = adminClientKey("192.0.2.40");
+  assert.match(key, /^[a-f0-9]{64}$/);
+  assert.equal(key, adminClientKey("192.0.2.40"));
+  assert.notEqual(key, adminClientKey("192.0.2.41"));
 });
 
 test("spoofed x-forwarded-for cannot escape a lockout", async () => {
