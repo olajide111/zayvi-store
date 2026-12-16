@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       market,
       status: result.status,
       error: result.error,
+      gatewayHostname: result.gatewayHostname,
       gatewayRequestId: result.gatewayRequestId,
       gatewayErrorType: result.gatewayErrorType,
     });
