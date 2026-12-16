@@ -15,10 +15,10 @@ export type HammyStorePolicy = {
 
 export const HAMMY_STORE_POLICY: HammyStorePolicy = {
   operatorName: null,
-  contactEmail: null,
-  contactReplyTime: null,
-  ukDeliveryEstimate: null,
-  ukDeliveryCharge: null,
+  contactEmail: 'oohize@gmail.com',
+  contactReplyTime: '1 to 2 working days',
+  ukDeliveryEstimate: '3 to 7 working days',
+  ukDeliveryCharge: '£3.99, free on orders over £80',
   returnAddress: null,
 };
 
