@@ -24,6 +24,13 @@ type ReadinessResponse = {
   requiredMigrations: MigrationReadiness[];
 };
 
+const supplierAndPilotMigrations = [
+  "0036_cj_discovery_costs.sql",
+  "0037_cj_allocation_tracking.sql",
+  "0038_printful_allocation_orders.sql",
+  "0039_hammy_store_provisioning.sql",
+];
+
 export default function SystemReadinessPage() {
   const [data, setData] = useState<ReadinessResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,6 +64,10 @@ export default function SystemReadinessPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const reportedChecks = new Set(data?.requiredMigrations.map((migration) => migration.name));
+  const unreportedChecks = supplierAndPilotMigrations.filter((name) => !reportedChecks.has(name));
+  const allChecksPassed = Boolean(data?.allReady && unreportedChecks.length === 0);
+
   return (
     <main className="min-h-screen bg-[#f7f8f6] text-[#202923]">
       <AdminPageHeading section="Store" title="System readiness" description="Check which Preview operations are backed by the current database schema.">
@@ -81,7 +92,7 @@ export default function SystemReadinessPage() {
             <div
               className={
                 "rounded-2xl border p-5 " +
-                (data.allReady
+                (allChecksPassed
                   ? "border-emerald-100 bg-emerald-50"
                   : "border-amber-100 bg-amber-50")
               }
@@ -89,24 +100,37 @@ export default function SystemReadinessPage() {
               <div
                 className={
                   "text-sm font-semibold " +
-                  (data.allReady ? "text-emerald-800" : "text-amber-800")
+                  (allChecksPassed ? "text-emerald-800" : "text-amber-800")
                 }
               >
-                {data.allReady
-                  ? "Preview schema is ready for all currently built operations"
-                  : "Preview schema is behind the current application"}
+                {allChecksPassed
+                  ? "All reported schema checks passed"
+                  : data.pendingCount > 0
+                    ? "Preview has pending schema checks"
+                    : "Preview schema coverage is incomplete"}
               </div>
               <p
                 className={
                   "mt-1 max-w-4xl text-xs leading-5 " +
-                  (data.allReady ? "text-emerald-700" : "text-amber-700")
+                  (allChecksPassed ? "text-emerald-700" : "text-amber-700")
                 }
               >
-                This status is verified from the PostgreSQL tables and columns each
-                migration creates. Pending features should not be treated as activated
-                until their migrations are applied through the reviewed Preview bootstrap process.
+                These checks use PostgreSQL schema markers and database permissions. Use the pending
+                and unreported checks to identify what still needs verification before enabling a feature.
               </p>
             </div>
+
+            {unreportedChecks.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 p-5 text-amber-800">
+                <h2 className="text-sm font-semibold">Checks missing from the deployed backend response</h2>
+                <ul className="mt-2 space-y-1 break-all font-mono text-xs">
+                  {unreportedChecks.map((name) => <li key={name}>{name}</li>)}
+                </ul>
+                <p className="mt-2 text-xs leading-5">
+                  Verify these features against the deployed backend before using the readiness result.
+                </p>
+              </div>
+            )}
 
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-gray-200 bg-white p-5">
@@ -129,7 +153,7 @@ export default function SystemReadinessPage() {
               <div className="border-b border-gray-100 px-5 py-4">
                 <h2 className="text-sm font-semibold">Feature migration readiness</h2>
                 <p className="mt-1 text-xs text-[#52635b]">
-                  Current application features that depend on migrations 0011–0028. Readiness is based on actual schema markers, not privileged migration-ledger access.
+                  The deployed backend reports each migration it checks. The list includes payment, storefront and supplier dependencies.
                 </p>
               </div>
 
@@ -138,7 +162,7 @@ export default function SystemReadinessPage() {
                 Pending only
               </label>
               {pendingOnly && data.requiredMigrations.every((migration) => migration.applied) && (
-                <p className="px-5 py-4 text-sm text-[#52635b]">All required migrations are applied.</p>
+                <p className="px-5 py-4 text-sm text-[#52635b]">All reported migration checks passed.</p>
               )}
               <div className="divide-y divide-gray-100">
                 {data.requiredMigrations.filter((migration) => !pendingOnly || !migration.applied).map((migration) => (
@@ -188,7 +212,7 @@ export default function SystemReadinessPage() {
                 has been merged.
               </p>
               <a
-                href="https://github.com/olajide111/zayvi-store/blob/main/docs/runbooks/preview-database-migrations.md"
+                href="https://github.com/olajide111/zayvi-store/blob/zayvi-admin-dashboard/docs/runbooks/preview-database-migrations.md"
                 target="_blank"
                 rel="noreferrer"
                 className="mt-3 inline-block text-xs font-semibold text-[#31543b] hover:underline"
