@@ -72,7 +72,8 @@ export function createMerchantLambdaTransport(config: Config, adapters: {
         void response.body?.cancel().catch(() => {});
         throw unavailable();
       }
-      const sourcing = message.operation === "staff.sourcing" || message.operation === "merchant.sourcing.read";
+      const sourcing = message.operation === "staff.sourcing" || message.operation === "merchant.sourcing.read" ||
+        message.operation === "marketplace.review" || message.operation === "merchant.marketplace.read";
       return await readReply(response, sourcing ? maxSourcingReply : maxPayload);
     } catch {
       throw unavailable();
