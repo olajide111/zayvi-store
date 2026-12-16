@@ -22,12 +22,13 @@ export async function GET(request: Request) {
       market,
       status: result.status,
       error: result.error,
+      gatewayRequestId: result.gatewayRequestId,
+      gatewayErrorType: result.gatewayErrorType,
     });
     return NextResponse.json(
       {
         error: "Storefront catalogue is temporarily unavailable.",
         upstreamStatus: result.status || 502,
-        detail: result.error || "Upstream products API did not respond successfully.",
       },
       { status: 503 }
     );
