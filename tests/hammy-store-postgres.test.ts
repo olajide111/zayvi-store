@@ -8,6 +8,7 @@ import { buildHammyCatalogueSeed } from "../lib/hammy-store-catalogue";
 const load = makeRequire(import.meta.url);
 const { provisionHammyStore } = load("../infra/lambda/hammy-store.js");
 const { MAIN_CATALOGUE_ONLY_SQL } = load("../infra/lambda/store-scope.js");
+const { readHammyAdoptionInventory } = load("../infra/lambda/hammy-adoption-inventory.js");
 
 const tenant = "11111111-1111-4111-8111-111111111111";
 const otherTenant = "99999999-9999-4999-8999-999999999999";
@@ -20,7 +21,9 @@ test("Hammy provisioning works under the application role with row security on, 
   await db.waitReady;
   try {
     await db.exec("CREATE ROLE zayvi_app NOLOGIN NOSUPERUSER NOBYPASSRLS; CREATE ROLE unrelated NOLOGIN NOSUPERUSER NOBYPASSRLS;");
-    for (const file of ["0001_multi_tenant_foundation.sql", "0003_catalogue_market_foundation.sql", "0027_storefront_markets.sql"]) await db.exec(migration(file));
+    for (const file of ["0001_multi_tenant_foundation.sql", "0003_catalogue_market_foundation.sql", "0005_orders_customers.sql",
+      "0006_order_idempotency_payments.sql", "0011_inventory_ledger.sql", "0012_supplier_registry.sql", "0026_storefront_content.sql",
+      "0027_storefront_markets.sql"]) await db.exec(migration(file));
     await db.exec(`GRANT USAGE ON SCHEMA public TO zayvi_app; ${appGrants}`);
     await db.exec(`INSERT INTO tenants (id, name, slug, status) VALUES ('${tenant}', 'Zayvi', 'zayvi', 'active'), ('${otherTenant}', 'Other', 'other', 'active');
       SELECT set_config('app.tenant_id', '${tenant}', false);
@@ -37,6 +40,7 @@ test("Hammy provisioning works under the application role with row security on, 
 
     await t.test("before the fix the application role cannot write to stores (the failure seen in Preview)", async () => {
       await asApp(async () => {
+        assert.equal(await readHammyAdoptionInventory(tx, tenant), null);
         await assert.rejects(provisionHammyStore(tx, tenant, seed), /permission denied|function .* does not exist|schema .* does not exist/i);
         await assert.rejects(db.query("INSERT INTO stores (tenant_id, name, slug) VALUES ($1, 'x', 'x')", [tenant]), /permission denied for table stores/);
       });
@@ -66,6 +70,44 @@ test("Hammy provisioning works under the application role with row security on, 
       assert.deepEqual(listed.map(r => r.slug), ["ola-mug"]);
       const hammyOwned = (await db.query<{ n: number }>("SELECT count(*)::int n FROM tenant_catalogue_products tcp JOIN stores s ON s.id = tcp.store_id WHERE s.slug = 'hammy'")).rows[0].n;
       assert.equal(hammyOwned, 5);
+    });
+
+    await t.test("the adoption inventory returns existing catalogue identifiers and only Hammy's operational records", async () => {
+      await db.exec(`INSERT INTO commerce_orders (tenant_id, store_id, order_number, market_code, currency_code, customer_name, customer_email,
+        subtotal, total, source, payment_status)
+        SELECT tenant_id, id, 'TEST-' || slug, 'GB', 'GBP', 'Test only', 'test@example.invalid', 10, 10,
+          CASE WHEN slug = 'hammy' THEN 'preview' ELSE 'storefront' END,
+          CASE WHEN slug = 'hammy' THEN 'unpaid' ELSE 'paid' END FROM stores;
+        INSERT INTO commerce_payment_attempts (tenant_id, order_id, provider, idempotency_key, amount, currency_code)
+        SELECT tenant_id, id, 'square', 'checkout-fixture-' || order_number, total, currency_code FROM commerce_orders;
+        INSERT INTO commerce_suppliers (tenant_id, store_id, supplier_code, name, supplier_type, market_code)
+        SELECT tenant_id, id, 'fixture', 'Supplier fixture', 'manufacturer', 'GB' FROM stores;
+        INSERT INTO commerce_supplier_offers (tenant_id, supplier_id, tenant_catalogue_product_id, currency_code)
+        SELECT c.tenant_id, s.id, c.id, 'GBP' FROM tenant_catalogue_products c JOIN commerce_suppliers s ON s.store_id = c.store_id;
+        INSERT INTO commerce_inventory_locations (tenant_id, store_id, code, name, market_code)
+        SELECT tenant_id, id, 'fixture', 'Stock fixture', 'GB' FROM stores;
+        INSERT INTO commerce_inventory_levels (tenant_id, location_id, tenant_catalogue_product_id, on_hand)
+        SELECT c.tenant_id, l.id, c.id, 3 FROM tenant_catalogue_products c JOIN commerce_inventory_locations l ON l.store_id = c.store_id
+          WHERE l.code = 'fixture';`);
+      const snapshot = await asApp(() => readHammyAdoptionInventory(tx, tenant));
+      assert.equal(snapshot.listingCount, seed.products.length);
+      assert.deepEqual(snapshot.markets, ["GB"]);
+      assert.equal(snapshot.testOrders, 1);
+      assert.equal(snapshot.otherOrders, 0);
+      assert.equal(snapshot.ordersWithPayment, 0);
+      assert.equal(snapshot.paymentAttempts, 1);
+      for (const product of seed.products) {
+        const listing = snapshot.listings.find((row: { productId: string }) => row.productId === product.uuid);
+        assert.ok(listing.listingId);
+        assert.equal(listing.sku, product.productId);
+        assert.equal(Number(listing.ukPrice), product.priceGbp);
+        assert.equal(listing.ukPublication, "published");
+        assert.equal(listing.activeVariants, product.variants.length);
+        assert.equal(listing.activeOffers, 1);
+        assert.equal(listing.inventoryRecords, 1);
+      }
+      assert.doesNotMatch(JSON.stringify(snapshot), /Ola mug|test@example/);
+      assert.equal(await asApp(() => readHammyAdoptionInventory(tx, otherTenant)), null);
     });
 
     await t.test("the application role still cannot write to stores directly, and the function only serves the current tenant", async () => {

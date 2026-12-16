@@ -4,6 +4,7 @@ const { providerKeyFrom, insertSupplierOnce } = require("./supplier-registry");
 const printfulAllocation = require("./printful-allocation");
 const { normalizeOrderStoreSlug, productBelongsToStore, MAIN_CATALOGUE_ONLY_SQL } = require("./store-scope");
 const { provisionHammyStore } = require("./hammy-store");
+const { readHammyAdoptionInventory } = require("./hammy-adoption-inventory");
 const { applyFulfilmentExecution } = require("./fulfilment-execution");
 const {queryThemeRelease} = require("./theme-releases");
 const { queryThemeDrafts } = require("./theme-drafts");
@@ -12446,6 +12447,24 @@ exports.handler = async (event, context) => {
             ? error.message
             : "fulfilment_execution_update_failed"
       });
+    }
+  }
+
+  if (method === "GET" && routePath === "/stores/hammy/adoption-inventory") {
+    // Available only to trusted direct callers of the Preview function.
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME !== "zayvi-preview-api" || event?.requestContext?.apiId) {
+      return response(404, { error: "not_found" });
+    }
+    let client;
+    try {
+      client = await getPool().connect();
+      const inventory = await withTenant(client, readHammyAdoptionInventory);
+      return response(200, { source: "postgresql", inventory });
+    } catch (error) {
+      console.error("Hammy adoption inventory failed:", { code: error?.code });
+      return response(503, { error: "hammy_adoption_inventory_unavailable" });
+    } finally {
+      client?.release();
     }
   }
 

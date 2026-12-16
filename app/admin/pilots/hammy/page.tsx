@@ -37,7 +37,10 @@ export default function HammyPilot() {
         <section aria-labelledby="hammy-merchant-access" className="rounded-xl border border-[#dce2ed] bg-white p-5 sm:p-7">
           <h2 id="hammy-merchant-access" className="text-xl font-semibold">Hammy merchant access</h2>
           <p className="mt-2 max-w-2xl leading-6 text-[#45516a]">The merchant app will be Hammy’s day-to-day workspace once the verified owner account is linked to the existing store and its catalogue can be managed there.</p>
-          <Link className="mt-3 inline-block underline" href={`${root}/integrations`}>Review store access and integrations</Link>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+            {process.env.VERCEL_ENV === "preview" && <Link className="underline" href={`${root}/inventory`}>Check stored catalogue and orders</Link>}
+            <Link className="underline" href={`${root}/integrations`}>Review store access and integrations</Link>
+          </div>
         </section>
         <section aria-labelledby="hammy-launch" className="rounded-xl border border-[#dce2ed] bg-white p-5 sm:p-7">
           <h2 id="hammy-launch" className="text-xl font-semibold">Before taking customer orders</h2>
