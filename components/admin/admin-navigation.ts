@@ -10,7 +10,7 @@ export type AdminNavigationItem={title:string;href:`/admin${string}`;icon:Lucide
 export type AdminNavigationGroup={label:string;items:readonly AdminNavigationItem[]};
 
 export const customerPreview = {
-  title: "Open storefront",
+  title: "Open Zayvi storefront",
   href: "/",
 } as const;
 
@@ -39,29 +39,35 @@ export const adminGroups = [
     ],
   },
   {
-    label: "Insights",
+    label: "Commerce intelligence",
+    items: [
+      { title: "Product Discovery", href: "/admin/discovery", icon: ScanSearch },
+      { title: "Discovery Ranking", href: "/admin/discovery/ranking", icon: ScanSearch },
+      { title: "Discovery source connections", href: "/admin/discovery/connections", icon: Link2 },
+      { title: "Sourcing intelligence", href: "/admin/sourcing", icon: Boxes },
+      { title: "Supplier Performance", href: "/admin/supplier-performance", icon: Activity },
+      { title: "Cost and profit", href: "/admin/insights/costs", icon: Calculator },
+      { title: "Forecast and trends", href: "/admin/insights/forecast", icon: TrendingUp },
+    ],
+  },
+  {
+    label: "Growth & billing",
     items: [
       { title: "Sales Analytics", href: "/admin/analytics", icon: BarChart3 },
       { title: "Marketing & sales growth", href: "/admin/growth", icon: Activity },
-      { title: "Supplier Performance", href: "/admin/supplier-performance", icon: Activity },
-      { title: "Product Discovery", href: "/admin/discovery", icon: ScanSearch },
-      { title: "Discovery Ranking", href: "/admin/discovery/ranking", icon: ScanSearch },
       { title: "Plans and billing", href: "/admin/billing", icon: CreditCard },
-      { title: "Cost and profit", href: "/admin/insights/costs", icon: Calculator },
-      { title: "Forecast and trends", href: "/admin/insights/forecast", icon: TrendingUp },
-      { title: "Sourcing", href: "/admin/sourcing", icon: Boxes },
     ],
   },
   {
     label: "Stores",
     items: [
-      { title: "Store pilots", href: "/admin/pilots", icon: Store },
+      { title: "Stores & pilots", href: "/admin/pilots", icon: Store },
       { title: "Store Templates", href: "/admin/pilots/default", icon: Layers3 },
-      { title: "My Store — Hammy", href: "/admin/pilots/hammy", icon: House },
+      { title: "Hammy pilot", href: "/admin/pilots/hammy", icon: House },
     ],
   },
   {
-    label: "Storefront",
+    label: "Zayvi storefront",
     items: [
       { title: "Content publishing", href: "/admin/content", icon: FileText },
       { title: "Social links", href: "/admin/settings/social-links", icon: Link2 },
@@ -70,7 +76,7 @@ export const adminGroups = [
     ],
   },
   {
-    label: "Setup",
+    label: "Platform setup",
     items: [
       { title: "Setup & launch", href: "/admin/launch", icon: ShieldCheck },
       { title: "Design your store", href: "/admin/get-started", icon: Palette },
@@ -88,9 +94,13 @@ export const adminDestinations=[
 ];
 
 const adminKeywords:Record<string,string>={
- '/admin/pilots':'pilot management ola launch catalogue seller merchant preview',
+ '/admin/pilots':'store pilots merchant workspace directory management ola launch catalogue seller preview registration marketplace',
  '/admin/pilots/default':'default store starter baseline template templates version reference',
  '/admin/pilots/hammy':'hammy my store custom fashion workspace launch departments',
+ '/admin/discovery':'ai product ideas supplier feeds candidates insights',
+ '/admin/discovery/ranking':'ai score market demand evidence insights',
+ '/admin/discovery/connections':'supplier feeds cj dropshipping csv sources',
+ '/admin/sourcing':'ai supplier offers allocation recommendations insights',
  '/admin/settings/social-links':'facebook instagram tiktok youtube social profiles footer',
  '/admin/content':'blog articles guides pages privacy terms contact about',
  '/admin/markets':'country countries nigeria uk currencies where sell',

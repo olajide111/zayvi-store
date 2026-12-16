@@ -47,7 +47,7 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
         <Link href="/admin/dashboard" prefetch={false} className="mx-3 mt-3 mb-2 flex shrink-0 items-center gap-3 rounded-xl px-2 py-2">
           <span>
             <ZayviWordmark alt="Zayvi Store" className="block h-auto w-24 brightness-0 invert" />
-            <span className="block text-xs text-[#b0c6b8]">Admin workspace</span>
+            <span className="block text-xs text-[#b0c6b8]">Platform Admin</span>
           </span>
         </Link>
         <AdminPageSearch key={pathname} dark />
@@ -77,9 +77,9 @@ export default function AdminWorkspace({ children }: { children: ReactNode }) {
       <div id="admin-content" tabIndex={-1} className="min-w-0 lg:ml-52 xl:ml-56">
         <div className="flex min-h-14 items-center gap-3 border-b border-[#dfe6e1] bg-white px-4 lg:hidden">
           <Link href="/admin/dashboard" prefetch={false} className="inline-flex min-h-11 items-center">
-            <ZayviWordmark alt="Zayvi Store Admin workspace" className="block h-auto w-20" />
+            <ZayviWordmark alt="Zayvi" className="block h-auto w-20" />
           </Link>
-          <span className="text-xs font-medium text-[#52635b]">Admin workspace</span>
+          <span className="text-xs font-medium text-[#52635b]">Platform Admin</span>
         </div>
         {children}
       </div>

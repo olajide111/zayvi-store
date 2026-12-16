@@ -45,18 +45,18 @@ export default function AdminSignIn({ destination, staffEnabled, legacyEnabled =
         <Link href="/" className="flex w-fit items-center gap-3 rounded-lg focus-visible:ring-2 focus-visible:ring-white">
           <span>
             <ZayviWordmark alt="Zayvi Store" className="block h-auto w-24 brightness-0 invert" />
-            <span className="block text-xs text-[#b9cfc1]">Admin workspace</span>
+            <span className="block text-xs text-[#b9cfc1]">Platform Admin</span>
           </span>
         </Link>
         <div className="relative hidden max-w-sm pb-3 md:block">
           <ArrowDownRight size={35} strokeWidth={1.2} className="mb-4 text-[#c9e0ca]" aria-hidden="true" />
-          <p className="text-3xl leading-tight font-medium tracking-tight lg:text-4xl">Manage orders, products and fulfilment in one place.</p>
+          <p className="text-3xl leading-tight font-medium tracking-tight lg:text-4xl">Run Zayvi’s commerce operations.</p>
         </div>
       </header>
 
       <section aria-labelledby="admin-sign-in-title" className="flex flex-col justify-center px-5 py-9 sm:px-9 md:px-10 lg:px-16">
         <div className="mx-auto w-full max-w-sm">
-          <h1 id="admin-sign-in-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">Admin sign in</h1>
+          <h1 id="admin-sign-in-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">Platform Admin sign-in</h1>
           {staffEnabled && (
             <form method="post" action="/api/admin/staff/start" className="mt-5">
               <p className="text-sm text-[#52635b]">Use your invited staff or owner account.</p>
@@ -90,9 +90,14 @@ export default function AdminSignIn({ destination, staffEnabled, legacyEnabled =
               <ArrowRight size={16} aria-hidden="true" />
             </button>
           </form>}
-          <Link href="/" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-[#215241] hover:underline focus-visible:ring-2 focus-visible:ring-[#215241]">
-            <ArrowLeft size={15} aria-hidden="true" /> Back to storefront
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-x-5">
+            <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-[#215241] hover:underline focus-visible:ring-2 focus-visible:ring-[#215241]">
+              <ArrowLeft size={15} aria-hidden="true" /> Back to storefront
+            </Link>
+            <Link href="/platform/app" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-[#215241] hover:underline focus-visible:ring-2 focus-visible:ring-[#215241]">
+              Merchant sign-in <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </section>
     </main>

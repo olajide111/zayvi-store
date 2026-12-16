@@ -13,7 +13,7 @@ const links = [
 export default function HammyPilot() {
   return (
     <main className="min-h-screen bg-[#f5f7fb]">
-      <AdminPageHeading section="Store workspace" title={HAMMY_PILOT.name} description="Review Hammy’s storefront, checkout and fulfilment from Commerce Admin.">
+      <AdminPageHeading section="Platform Admin · Store pilot" title={HAMMY_PILOT.name} description="Manage the Hammy pilot’s storefront review, checkout tests and supplier readiness.">
         <Link className={adminAction} href={`${root}/preview`} target="_blank" rel="noopener noreferrer">
           Open storefront <ArrowUpRight size={16} aria-hidden />
         </Link>
@@ -25,7 +25,7 @@ export default function HammyPilot() {
           <div className="rounded-xl border border-[#8096bd] px-5 py-4 text-sm"><p className="font-semibold">United Kingdom · GBP</p>
             <p className="mt-1 text-[#dae4f8]">Storefront in review</p><p className="mt-1 text-[#dae4f8]">Checkout for staff testing</p></div>
         </section>
-        <section aria-labelledby="hammy-workspace-actions"><h2 id="hammy-workspace-actions" className="mb-4 text-xl font-semibold">Store tasks</h2>
+        <section aria-labelledby="hammy-workspace-actions"><h2 id="hammy-workspace-actions" className="mb-4 text-xl font-semibold">Pilot tasks</h2>
           <div className="grid gap-4 md:grid-cols-3">{links.map(({ title, description, href, icon: Icon }) => (
             <Link key={title} href={href} className="group rounded-xl border border-[#dce2ed] bg-white p-5 hover:bg-[#eef2fb] focus-visible:outline-2 focus-visible:outline-offset-2">
               <Icon aria-hidden size={22} className="mb-3 text-[#334d8b]" />
@@ -33,6 +33,11 @@ export default function HammyPilot() {
               <p className="mt-2 leading-6 text-[#45516a]">{description}</p>
             </Link>
           ))}</div>
+        </section>
+        <section aria-labelledby="hammy-merchant-access" className="rounded-xl border border-[#dce2ed] bg-white p-5 sm:p-7">
+          <h2 id="hammy-merchant-access" className="text-xl font-semibold">Hammy merchant access</h2>
+          <p className="mt-2 max-w-2xl leading-6 text-[#45516a]">The merchant app will be Hammy’s day-to-day workspace once the verified owner account is linked to the existing store and its catalogue can be managed there.</p>
+          <Link className="mt-3 inline-block underline" href={`${root}/integrations`}>Review store access and integrations</Link>
         </section>
         <section aria-labelledby="hammy-launch" className="rounded-xl border border-[#dce2ed] bg-white p-5 sm:p-7">
           <h2 id="hammy-launch" className="text-xl font-semibold">Before taking customer orders</h2>
