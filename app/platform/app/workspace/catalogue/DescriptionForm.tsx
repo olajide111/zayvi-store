@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { supplierPlatforms, type MerchantSupplierSource } from "@/lib/merchant-first-product";
+import { merchantSalesChannels, supplierPlatforms, type MerchantSalesChannel, type MerchantSupplierSource } from "@/lib/merchant-first-product";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 
-export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string }) {
+export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront" }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel }) {
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [brandValue, setBrandValue] = useState(brand ?? "");
@@ -28,6 +28,10 @@ export default function DescriptionForm({ id, description, category, supplier, v
   ] as const;
   return (
     <form action={submit}>
+      <label htmlFor={id + "-sales-channel"}>Where to sell</label>
+      <select id={id + "-sales-channel"} name="salesChannel" defaultValue={salesChannel} disabled={pending}>
+        {Object.entries(merchantSalesChannels).map(([channel, label]) => <option key={channel} value={channel}>{label}</option>)}
+      </select>
       <label htmlFor={id + "-category"}>Storefront category (optional)</label>
       <input id={id + "-category"} name="category" maxLength={64}
         value={categoryValue} onChange={event => setCategoryValue(event.target.value)} disabled={pending} />

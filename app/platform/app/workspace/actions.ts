@@ -3,12 +3,12 @@
 import { parseProductVideoLink } from "@/lib/product-video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parseMerchantBrand, parseMerchantCategory, parseMerchantFirstProduct, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
+import { parseMerchantBrand, parseMerchantCategory, parseMerchantFirstProduct, parseMerchantSalesChannel, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
 import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier" | "salesChannel">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
@@ -92,6 +92,9 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   if (videoUrl && !parseProductVideoLink(videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", description };
   const brand = data.has("brand") ? parseMerchantBrand(field(data, "brand", 80)) : undefined;
   if (brand === null) return { error: "Enter a brand name of up to 80 characters.", description };
+  const rawChannel = data.get("salesChannel");
+  const salesChannel = rawChannel === null ? undefined : parseMerchantSalesChannel(rawChannel);
+  if (salesChannel === null) return { error: "Choose where the product should appear.", description };
   const rawCategory = data.get("category");
   const category = rawCategory === null ? undefined : parseMerchantCategory(rawCategory);
   if (category === null) return { error: "Enter a storefront category of up to 64 characters.", description };
@@ -108,7 +111,7 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
     : undefined;
   if (supplier === null) return { error: "Check the supplier URL, platform and costs.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}), ...(brand !== undefined ? { brand } : {}) })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}), ...(brand !== undefined ? { brand } : {}), ...(salesChannel ? { salesChannel } : {}) })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {
@@ -117,5 +120,12 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   revalidatePath("/platform/app/workspace/catalogue");
   revalidatePath("/platform/app/workspace/preview");
   revalidatePath("/platform/app/workspace");
+  if (salesChannel) {
+    const saved = (await session.runtime.firstProduct.list(session.token).catch(() => null))
+      ?.find(product => product.id === id);
+    if (!saved || (saved.salesChannel ?? "storefront") !== salesChannel) {
+      return { error: "Could not confirm the sales channel. Check the draft’s current channel before trying again.", description };
+    }
+  }
   return { saved: true, description: description.trim() };
 }

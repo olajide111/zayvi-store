@@ -19,7 +19,7 @@ import type {createStoreDatabaseAdapters,StoreDatabaseClient} from './store-data
 import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
 import {parseMerchantBrand,parseMerchantCheckoutProduct,parseMerchantFirstProduct,parseSupplierSource,type MerchantFirstProduct,type MerchantSupplierSource} from './merchant-first-product';
-import {parseMerchantCategory} from "./merchant-first-product";
+import {parseMerchantCategory,parseMerchantSalesChannel,type MerchantSalesChannel} from "./merchant-first-product";
 import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,listMerchantDraftProducts,readFirstMerchantProduct} from './merchant-first-product-db';
 import {parseDeliveryUpdate,parseDeliveryMarket,parseMerchantDelivery,type DeliveryUpdate,type MerchantDelivery} from './merchant-delivery';
 import {readMerchantDelivery,saveMerchantDelivery} from './merchant-delivery-db';
@@ -57,7 +57,7 @@ const productListProtocol={...productReadProtocol,operation:'merchant.product.li
 const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
 const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
 type DraftAdd = { product: MerchantFirstProduct; requestId: string };
-type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string };
+type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel };
 const isUuid = (value: unknown): value is string => typeof value === "string" &&
  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 function checkedDraftAdd(value: unknown): DraftAdd {
@@ -72,8 +72,9 @@ function checkedDraftDescription(value: unknown): DraftDescription {
  if(supplier===null)throw new OwnerOperationUnavailable();
  const videoUrl=value.videoUrl===undefined||value.videoUrl===''?value.videoUrl:parseProductVideoLink(value.videoUrl);
  const brand=value.brand===undefined?undefined:parseMerchantBrand(value.brand);
- if(videoUrl===null||brand===null)throw new OwnerOperationUnavailable();
- return {id:value.id,description:value.description.trim(),category,...(supplier?{supplier}:{}),...(videoUrl!==undefined?{videoUrl}:{}),...(brand!==undefined?{brand}:{})};
+ const salesChannel=value.salesChannel===undefined?undefined:parseMerchantSalesChannel(value.salesChannel);
+ if(videoUrl===null||brand===null||salesChannel===null)throw new OwnerOperationUnavailable();
+ return {id:value.id,description:value.description.trim(),category,...(supplier?{supplier}:{}),...(videoUrl!==undefined?{videoUrl}:{}),...(brand!==undefined?{brand}:{}),...(salesChannel?{salesChannel}:{})};
 }
 const contentReadProtocol={...merchantProtocol,operation:'merchant.content.read',typ:'zayvi-merchant-content-read+jwt',resultKey:'content',permission:'store.read'} as const;
 const contentSaveProtocol={...contentReadProtocol,operation:'merchant.content.save',typ:'zayvi-merchant-content-save+jwt',inputKey:'content',permission:'store.update'} as const;
@@ -387,8 +388,8 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   return addMerchantDraftProduct(client,context,product,requestId);
  });
  const describe = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,(client,context,value)=>{
-  const {id,description,category,supplier,videoUrl,brand}=checkedDraftDescription(value);
-  return editMerchantDraftDescription(client,context,id,description,category,supplier,videoUrl,brand);
+  const {id,description,category,supplier,videoUrl,brand,salesChannel}=checkedDraftDescription(value);
+  return editMerchantDraftDescription(client,context,id,description,category,supplier,videoUrl,brand,salesChannel);
  });
  return {read,create,list,add,describe};
 }
