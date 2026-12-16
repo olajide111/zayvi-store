@@ -8,6 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
+  const shopHref = process.env.VERCEL_ENV === "production" ? "/" : "/marketplace";
   return (
     <div className={styles.shell}>
       <a className={styles.skip} href="#main-content">Skip to content</a>
@@ -18,6 +19,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
             <Link href="/platform#features">Features</Link>
             <Link href="/platform#themes">Themes</Link>
             <Link href="/platform/developers">Developers</Link>
+            <Link href={shopHref}>Shop</Link>
           </nav>
           <Link className={styles.navApp} href="/platform/app">Merchant app</Link>
         </div>
@@ -27,7 +29,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         <Link className={styles.brand} href="/platform"><ZayviWordmark /></Link>
         <nav aria-label="Footer navigation" className={styles.links}>
           <Link href="/platform#help">Help</Link>
-          <Link href="/">Shop Zayvi</Link>
+          <Link href={shopHref}>Shop Zayvi</Link>
           <a href="mailto:hello@zayvi.store">Contact</a>
         </nav>
       </footer>
