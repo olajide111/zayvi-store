@@ -577,7 +577,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const savedOrder=(await orders(token)).find(order=>order.orderNumber==='ZV-MERCHANT-SUPPLIER')!;
    assert.equal(savedOrder.fulfilmentStatus,'unfulfilled');
    assert.deepEqual(savedOrder.supplierPurchases,[{...purchase,name:'Supplier purchase fixture',quantity:1}]);
-${before}
+   await admin(`UPDATE stores SET status='draft' WHERE id='${storeId}'`);
+   await sessions.revoke(token);
+   await assert.rejects(orders(token),OwnerOperationUnavailable);
   });
   await t.test('seller sourcing isolates stores and lets named sourcing staff send an auditable offer',async()=>{
    await admin("CREATE ROLE zayvi_merchant_registrar NOLOGIN NOBYPASSRLS");
