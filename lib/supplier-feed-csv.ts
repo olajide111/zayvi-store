@@ -63,10 +63,18 @@ export function parseSupplierCsv(text: string): SupplierFeedItem[] {
     throw new Error("CSV must include a header row and at least one product row.");
   }
 
+  return normalizeSupplierFeedRows(rows[0], rows.slice(1), "CSV");
+}
+
+export function normalizeSupplierFeedRows(
+  fields: string[],
+  rows: string[][],
+  format: "CSV" | "XML",
+): SupplierFeedItem[] {
   const normalizeHeader = (value: string) =>
     value.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  const headers = rows[0].map(normalizeHeader);
+  const headers = fields.map(normalizeHeader);
 
   const aliases: Record<keyof SupplierFeedItem, string[]> = {
     externalProductId: ["externalproductid", "externalid", "productid", "id"],
@@ -94,9 +102,9 @@ export function parseSupplierCsv(text: string): SupplierFeedItem[] {
   for (const key of ["externalProductId", "name", "category"] as const) {
     if (indexFor(key) < 0) {
       throw new Error(
-        "CSV is missing required column: " +
+        format + " is missing required field: " +
           key +
-          ". Required columns are externalProductId, name and category."
+          ". Required fields are externalProductId, name and category."
       );
     }
   }
@@ -106,7 +114,7 @@ export function parseSupplierCsv(text: string): SupplierFeedItem[] {
     return position < 0 ? "" : (values[position] || "").trim();
   };
 
-  return rows.slice(1).map((values) => {
+  return rows.map((values) => {
     const unitCost = get(values, "unitCost");
     const moq = get(values, "minimumOrderQuantity");
     const lead = get(values, "leadTimeDays");
