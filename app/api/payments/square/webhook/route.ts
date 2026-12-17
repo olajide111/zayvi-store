@@ -25,12 +25,18 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid Square event." }, { status: 400 });
   }
-  if (!isSquareSandboxPaymentCandidate(event, process.env.SQUARE_SANDBOX_LOCATION_ID)) {
-    return NextResponse.json({ received: true });
-  }
+  const refund = event?.data?.object?.refund;
+  const isCompletedRefund = ["refund.created", "refund.updated"].includes(event?.type) &&
+    refund?.status === "COMPLETED" && refund.amount_money?.currency === "GBP";
+  const paymentId = isCompletedRefund ? refund.payment_id :
+    isSquareSandboxPaymentCandidate(event, process.env.SQUARE_SANDBOX_LOCATION_ID) ? event.data.object.payment.id : null;
+  if (!paymentId) return NextResponse.json({ received: true });
 
   try {
-    const verified = await readCompletedSquareSandboxPayment(event.data.object.payment.id);
+    const verified = await readCompletedSquareSandboxPayment(paymentId);
+    if (isCompletedRefund && verified && !verified.refundedMinor) {
+      return NextResponse.json({ error: "Square refund not visible yet." }, { status: 503 });
+    }
     if (!verified) return NextResponse.json({ received: true });
     const result = await callZayviAwsApi("/payment-attempts/square/sandbox-reconcile", {
       method: "POST", body: verified,

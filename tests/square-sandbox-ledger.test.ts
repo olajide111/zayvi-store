@@ -39,7 +39,7 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
     assert.deepEqual(await register(), { registered: true });
     await assert.rejects(register({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
     await assert.rejects(record({ squareOrderId: 'another-square-order' }), { statusCode: 409 });
-    const reconcile = (changes: Partial<typeof input> = {}) =>
+    const reconcile = (changes: Partial<typeof input & { refundedMinor: number }> = {}) =>
       db.transaction(tx => reconcileSquareSandboxPayment(tx, 'zayvi', { ...input, ...changes }));
     assert.deepEqual(await reconcile({ squareOrderId: 'unrelated-square-order' }), { recorded: false });
     assert.deepEqual(await reconcile(), { recorded: true });
@@ -54,6 +54,20 @@ test('Square sandbox ledger records one payment and rejects mismatched orders', 
     assert.deepEqual(orders.rows.map(row => [row.order_status, row.payment_status]), [
       ['confirmed', 'paid'], ['draft', 'unpaid'], ['draft', 'unpaid'], ['draft', 'unpaid'],
     ]);
+
+    await assert.rejects(reconcile({ refundedMinor: 6196 }), { statusCode: 400 });
+    await assert.rejects(reconcile({ refundedMinor: 6195, paymentId: 'wrong-payment' }), { statusCode: 409 });
+    assert.deepEqual(await reconcile({ refundedMinor: 6195, orderNumber: 'GB-ORDER-2' }), { recorded: false });
+    assert.deepEqual(await reconcile({ refundedMinor: 950 }), { recorded: true });
+    assert.equal((await db.query<{payment_status:string}>("SELECT payment_status FROM commerce_orders WHERE id='a'")).rows[0].payment_status, 'partially_refunded');
+    assert.deepEqual(await reconcile({ refundedMinor: 6195 }), { recorded: true });
+    assert.deepEqual(await reconcile({ refundedMinor: 6195 }), { recorded: true });
+    assert.deepEqual(await reconcile({ refundedMinor: 950 }), { recorded: true });
+    assert.deepEqual(await reconcile(), { recorded: true });
+    const refunded = await db.query<{payment_status:string;status:string;refunded_minor:string}>(
+      "SELECT o.payment_status, a.status, a.provider_payload->>'refundedMinor' AS refunded_minor FROM commerce_orders o JOIN commerce_payment_attempts a ON a.order_id=o.id WHERE o.id='a'",
+    );
+    assert.deepEqual(refunded.rows, [{ payment_status: 'refunded', status: 'refunded', refunded_minor: '6195' }]);
   } finally {
     await db.close();
   }

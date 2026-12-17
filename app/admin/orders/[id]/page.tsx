@@ -168,7 +168,23 @@ export default function AdminOrderDetailPage({
   const [planLoading, setPlanLoading] = useState(true);
   const [planWorking, setPlanWorking] = useState(false);
   const [allocationWorkingId, setAllocationWorkingId] = useState("");
+  const [squareReconciliation, setSquareReconciliation] = useState({ busy: false, message: "" });
   const [trackingSuggestion, setTrackingSuggestion] = useState<TrackingSuggestion | null>(null);
+
+  async function reconcileSquareRefund() {
+    setSquareReconciliation({ busy: true, message: "" });
+    try {
+      const response = await fetch("/api/admin/square/test-payment/reconcile", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: id }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.reconciled !== true) throw new Error(result.error ?? "Could not reconcile the Square refund.");
+      await loadOrder();
+      setSquareReconciliation({ busy: false, message: "Square Sandbox refund verified." });
+    } catch (error) {
+      setSquareReconciliation({ busy: false, message: error instanceof Error ? error.message : "Could not reconcile the Square refund." });
+    }
+  }
 
   async function loadOrder() {
     setLoading(true);
@@ -697,6 +713,18 @@ export default function AdminOrderDetailPage({
               </div>
             )}
 
+            {typeof window !== "undefined" && window.location.hostname === "preview.zayvi.store" &&
+              order.source === "preview" && order.paymentAttempt?.provider === "square" && (
+              <div className="mt-4">
+                {["paid", "partially_refunded"].includes(order.paymentStatus) && (
+                  <button type="button" onClick={() => void reconcileSquareRefund()} disabled={squareReconciliation.busy}
+                    className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold disabled:opacity-50">
+                    {squareReconciliation.busy ? "Checking Square Sandbox…" : "Check Square Sandbox refund"}
+                  </button>
+                )}
+                {squareReconciliation.message && <p role="status" className="mt-2 text-xs">{squareReconciliation.message}</p>}
+              </div>
+            )}
             {order.paymentEvents.length > 0 && (
               <div className="mt-5">
                 <div className="mb-2 text-xs font-semibold text-gray-500">Recent payment events</div>
