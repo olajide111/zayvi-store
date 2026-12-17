@@ -37,6 +37,8 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
   ]);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
+  // The provisioned Hammy store has a legacy internal name and a separate brand.
+  const storeHeading = store.slug === "hammy" && store.name === "My Store - Hammy" ? "Hammy Store" : store.name;
   const storefrontProducts = catalogue?.filter(item => isOnMerchantSalesChannel(item.salesChannel, "storefront"));
   const market = query.market === "GB" || query.market === "NG" ? query.market
     : storefrontProducts?.find(item => item.isFirst)?.market ?? storefrontProducts?.[0]?.market ?? "GB";
@@ -95,7 +97,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
   return (
     <div className={`${styles.innerPage} ${workspace.overview} ${workspace.merchantOverview}`}>
       <header className={workspace.heading}>
-        <div><h1>{store.name}</h1><p>Set up your store and check what’s ready by market.</p></div>
+        <div><h1>{storeHeading}</h1><p>Set up your store and check what’s ready by market.</p></div>
         <div className={workspace.accountActions}>
           <Link className={workspace.secondaryButton} href={previewHref}>Buyer preview</Link>
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
