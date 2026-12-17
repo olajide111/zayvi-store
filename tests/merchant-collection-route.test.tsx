@@ -6,6 +6,7 @@ import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/Mer
 import { declaredMerchantCollections } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
 import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
+import { setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -98,4 +99,33 @@ test("Ola's private buyer previews respect the chosen channel and market", async
   assert.match(market, /Both-channel luggage tag/);
   assert.match(market, /checkout\?market=NG&amp;product=ng-market/);
   assert.doesNotMatch(market, /Nigeria travel pouch|UK ceramic pot/);
+});
+
+test("Hammy buyer preview renders saved UK details and only visible mapped variants", async () => {
+  setHammyBuyerPreview({
+    total: 1,
+    listings: [{
+      id: "c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4", name: "Build Slowly tee",
+      sku: "hammy-print-build-slowly-tee", status: "active", ukPrice: "29.5000", publication: "published", activeVariants: 2,
+      details: {
+        productSlug: "hammy-print-build-slowly-tee", revision: null, description: "Edited UK preview description",
+        variants: [
+          { sku: "HAM-TEE-ASH-S", colour: "Ash", size: "S", available: true },
+          { sku: "HAM-TEE-WHT-M", colour: "White", size: "M", available: false },
+        ],
+      },
+    }],
+  });
+  try {
+    const markup = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "GB" } }));
+    assert.match(markup, /Build Slowly tee/);
+    assert.match(markup, /£29\.50/);
+    assert.match(markup, /Edited UK preview description/);
+    assert.match(markup, /Ash · S/);
+    assert.doesNotMatch(markup, /White · M|Add to bag|Nigeria travel pouch/);
+    const marketplace = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { channel: "marketplace" } }));
+    assert.doesNotMatch(marketplace, /Edited UK preview description/);
+  } finally {
+    setHammyBuyerPreview(null);
+  }
 });

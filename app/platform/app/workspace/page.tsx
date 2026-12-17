@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, CircleCheck, CircleDashed, CircleHelp, Clock3 } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
@@ -38,18 +39,23 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
   // The provisioned Hammy store has a legacy internal name and a separate brand.
-  const storeHeading = store.slug === "hammy" && store.name === "My Store - Hammy" ? "Hammy Store" : store.name;
+  const isHammy = isHammyMerchantStore(store);
+  const storeHeading = isHammy && store.name === "My Store - Hammy" ? "Hammy Store" : store.name;
   const storefrontProducts = catalogue?.filter(item => isOnMerchantSalesChannel(item.salesChannel, "storefront"));
-  const market = query.market === "GB" || query.market === "NG" ? query.market
+  const market = isHammy ? "GB" : query.market === "GB" || query.market === "NG" ? query.market
     : storefrontProducts?.find(item => item.isFirst)?.market ?? storefrontProducts?.[0]?.market ?? "GB";
   const { label, currency, provider } = markets[market];
   const products = storefrontProducts?.filter(product => product.market === market);
-  const productCount = products?.length;
   const kredalEnabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY);
-  const [delivery, paymentSetup] = await Promise.all([
+  const [delivery, paymentSetup, hammyCatalogue] = await Promise.all([
     session.runtime.delivery.read(session.token, market).catch(() => undefined),
     market === "NG" && kredalEnabled ? session.runtime.kredal.read(session.token).catch(() => null) : null,
+    isHammy ? session.runtime.firstProduct.readHammy(session.token).catch(() => null) : null,
   ]);
+  const hammyListings = hammyCatalogue?.listings.filter(listing =>
+    listing.status === "active" && listing.details && listing.ukPrice !== null).length ?? 0;
+  const productCount = isHammy && hammyCatalogue === null ? undefined
+    : products || hammyListings > 0 ? (products?.length ?? 0) + hammyListings : undefined;
   const activeKredal = paymentSetup?.ready && paymentSetup.connection?.status === "active" ? paymentSetup.connection : null;
   const payee = activeKredal ? kredalSellerBinding(
     await getKredalStoreConnection(activeKredal.id).catch(() => null), activeKredal.id, store,
@@ -63,17 +69,18 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
     ? `${workspacePath}/checkout?market=${market}&product=${encodeURIComponent(products[0].id)}` : previewHref;
   const testOrder = recentOrders?.some(order => order.preview && order.market === market && order.paymentStatus === "paid");
   const marketOrders = recentOrders?.filter(order => order.market === market) ?? (recentOrders === null ? null : []);
-  const canTestOwnProduct = Boolean(productCount && delivery?.settings && paymentReady);
+  const canTestOwnProduct = Boolean(products?.length && delivery?.settings && paymentReady);
   const paymentDetail = market === "GB" ? (paymentReady ? "Square Sandbox is available in Preview." : "Square Sandbox is unavailable in this deployment.")
     : paymentReady ? "Kredal Pay test payee verified."
     : activeKredal ? "Confirm the payee for this store."
     : paymentSetup?.connection?.status === "pending" ? "Approve your connection in Kredal Pay."
     : kredalEnabled ? "Connect the store’s Kredal Pay test account." : "Kredal Pay testing is unavailable in this deployment.";
   const steps: Step[] = [
-    { title: "Products", detail: productCount === undefined ? "Catalogue status could not be loaded." : productCount
+    { title: "Products", detail: productCount === undefined ? "Catalogue status could not be loaded." : hammyListings
+        ? `${hammyListings} existing UK ${hammyListings === 1 ? "listing" : "listings"} available in buyer preview.` : productCount
         ? `${productCount} ${productCount === 1 ? "draft available" : "drafts available"} in your own storefront preview.`
         : "Add a product with a price in the selected country.",
-      href: productCount === 0 ? catalogueHref + "#first-product" : catalogueHref,
+      href: hammyListings ? catalogueHref + "#hammy-listings" : productCount === 0 ? catalogueHref + "#first-product" : catalogueHref,
       action: productCount ? "Manage products" : productCount === 0 ? "Add a product" : "Check catalogue",
       status: productCount === undefined ? "unavailable" : productCount ? "ready" : "needed" },
     { title: "Storefront", detail: theme ? `${theme} is published to your private buyer preview.` : content === null
@@ -104,7 +111,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
         </div>
       </header>
       <nav className={workspace.marketTabs} aria-label="Workspace selling market">
-        {Object.entries(markets).map(([code, item]) => (
+        {Object.entries(markets).filter(([code]) => !isHammy || code === "GB").map(([code, item]) => (
           <Link key={code} href={`${workspacePath}?market=${code}`} aria-current={market === code ? "page" : undefined}>
             {item.label} <span>{item.currency}</span>
           </Link>

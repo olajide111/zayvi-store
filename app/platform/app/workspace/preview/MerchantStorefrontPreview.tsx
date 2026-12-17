@@ -16,6 +16,8 @@ import { selectStorefrontMarket, type StorefrontMarketSettings } from "@/lib/sto
 import shop from "@/components/pilots/default-store-shop.module.css";
 import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
+import { HAMMY_PRINT_PRODUCTS } from "@/lib/hammy-pilot";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
@@ -47,16 +49,20 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect(signIn + "&error=merchant_sign_in_failed");
 
-  const [firstProduct, catalogue, content] = await Promise.all([
+  const isHammy = isHammyMerchantStore(store);
+  const [firstProduct, catalogue, content, hammyCatalogue] = await Promise.all([
     session.runtime.firstProduct.read(session.token).catch(() => undefined),
     session.runtime.firstProduct.list(session.token).catch(() => null),
     session.runtime.content.read(session.token).catch(() => null),
+    isHammy && query.channel !== "marketplace" ? session.runtime.firstProduct.readHammy(session.token).catch(() => null) : null,
   ]);
   const isOla = isOlaCollectionStore(store);
   const isDraft = query.view === "draft" && Boolean(content?.draft);
   const copy = isDraft ? content?.draft : content?.published;
   const photos = olaArtworkOverrides(isOla ? copy?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body : undefined);
-  const settings: StorefrontMarketSettings = { enabledMarkets: ["GB", "NG"], defaultMarket: firstProduct?.market ?? "GB", showSwitcher: true };
+  const settings: StorefrontMarketSettings = isHammy
+    ? { enabledMarkets: ["GB"], defaultMarket: "GB", showSwitcher: false }
+    : { enabledMarkets: ["GB", "NG"], defaultMarket: firstProduct?.market ?? "GB", showSwitcher: true };
   const country = (await headers()).get("x-vercel-ip-country");
   const marketCode = selectStorefrontMarket(settings, query.market, country);
   const channel = query.channel === "marketplace" ? "marketplace" : "storefront";
@@ -69,7 +75,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const formatPrice = (value: string) => new Intl.NumberFormat(market.locale, {
     style: "currency", currency: market.currency,
   }).format(Number(value));
-  const cards = [
+  const draftCards = [
     ...(product ? [{ ...product, id: "first-product", isFirst: true }] : []),
     ...matchingDrafts,
   ].map(item => {
@@ -103,6 +109,38 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     };
   });
 
+  const hammyCards = !isHammy || channel !== "storefront" ? [] : (hammyCatalogue?.listings ?? []).flatMap(listing => {
+    const { details, ukPrice } = listing;
+    const original = HAMMY_PRINT_PRODUCTS.find(product => product.id === details?.productSlug);
+    if (listing.status !== "active" || !details || !original || ukPrice === null) return [];
+    const price = formatPrice(ukPrice);
+    const description = details.description ?? original.description;
+    const variants = details.variants.filter(variant => variant.available);
+    return [{
+      id: listing.id,
+      name: listing.name,
+      category: original.category,
+      price,
+      previewNote: variants.length === 0 ? "Currently unavailable" : "UK listing preview",
+      checkoutHref: undefined,
+      themeProduct: { id: listing.id, name: listing.name, category: original.category,
+        price: Number(ukPrice), currency: "GBP", image: original.image, description },
+      content: (
+        <>
+          <Image src={original.image} unoptimized alt={listing.name} width={400} height={500} className={previewStyles.merchantProductPhoto} />
+          <p className={shop.cardCategory}>{original.category}</p>
+          <h3 className={shop.cardTitle}>{listing.name}</h3>
+          <p className={shop.cardPrice}>{price}</p>
+          {description && <p className={previewStyles.sectionCopy}>{description}</p>}
+          {variants.length > 0 && <details className={previewStyles.productDetails}>
+            <summary>Available colours and sizes</summary>
+            <ul>{variants.map(variant => <li key={variant.sku}>{variant.colour} · {variant.size}</li>)}</ul>
+          </details>}
+        </>
+      ),
+    }];
+  });
+  const cards = [...hammyCards, ...draftCards];
   const previewPath = "/platform/app/workspace/preview";
   if (channel === "marketplace") {
     return (
@@ -152,7 +190,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     "--preview-font": design.design.font === "serif" || (design.design.font === "theme" && design.theme.serif)
       ? 'Georgia, "Times New Roman", serif' : "system-ui, sans-serif",
   } as CSSProperties : undefined;
-  const catalogueAvailable = firstProduct !== undefined && catalogue !== null;
+  const catalogueAvailable = (firstProduct !== undefined && catalogue !== null) || hammyCatalogue !== null;
   const declaredCollections = declaredMerchantCollections(copy?.tabs);
   const declaredKeys = new Set(declaredCollections.map(merchantCategoryKey));
   const collections = merchantCollections(catalogueAvailable ? cards : [], declaredCollections);
@@ -182,7 +220,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     </nav>
   );
 
-  const sharedTheme = design && (isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
+  const sharedTheme = !isHammy && design && (isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
   const olaHomepage = !collectionSlug && !browseCollections && design?.theme.id === "adire" && isOla;
   const artwork = isOla ? copy?.tabs?.find(tab => isOlaDesignArtworkTab(tab.title))?.body : undefined;
   const isStorePage = (tab: { title: string; id: string; body: string }) =>
@@ -202,7 +240,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const marketSelector = <MarketSwitcher market={marketCode} settings={settings} previewPath={marketPath}
     previewSearch={extraSearch + (browseCollections ? "&shop=collections" : "")} compact />;
   const otherMarketCode = marketCode === "GB" ? "NG" : "GB";
-  const otherMarketHasProducts = firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode);
+  const otherMarketHasProducts = !isHammy && (firstProduct?.market === otherMarketCode || catalogue?.some(item => item.market === otherMarketCode));
   const menu = merchantPreviewMenu(copy ? { ...copy, tabs: copy.tabs?.filter(isStorePage) } : copy, visibleCards.length > 0);
   const sections = [
     ...(copy?.about ? [{ id: merchantMenuDestinations.about.anchor, title: merchantMenuDestinations.about.label, body: copy.about }] : []),
@@ -237,6 +275,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           <Link href={`${previewPath}?market=${marketCode}&channel=marketplace`}>Marketplace listings preview</Link>
           {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
         </div>
+        {isHammy && hammyCatalogue === null && <p role="status">Hammy’s existing UK listings are temporarily unavailable.</p>}
         {query.view === "draft" && !isDraft && <p role="status">Using the published content because there is no saved draft.</p>}
 
       </div>
@@ -250,7 +289,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           bagProducts={cards.flatMap(({ themeProduct: { id, name, price, currency }, checkoutHref }) =>
             checkoutHref ? [{ id, name, price, currency, checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
-        storeName={store.name}
+        storeName={isHammy ? "Hammy" : store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={visibleCards}
         marketSelector={marketSelector}
@@ -262,7 +301,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}
-              <h1 id="merchant-preview-title">{collection?.name ?? (collectionSlug ? "Collection" : copy?.headline ?? store.name)}</h1>
+              <h1 id="merchant-preview-title">{collection?.name ?? (collectionSlug ? "Collection" : copy?.headline ?? (isHammy ? "Hammy Store" : store.name))}</h1>
               {!collectionSlug && copy?.intro && <p>{copy.intro}</p>}
               {!collectionSlug && visibleCards.length > 0 && <a className={shop.primary} href="#merchant-preview-collection">Shop the collection</a>}
               {!collectionSlug && !declaredCollections.length && collections.length > 0 && (

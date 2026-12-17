@@ -1,3 +1,5 @@
+import { hammyCatalogueUuid } from "../lib/hammy-catalogue-ids";
+import { mappingBySku } from "../lib/hammy-fulfilment-map";
 import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
@@ -94,24 +96,57 @@ test('signed private store read checks current PostgreSQL access in the data tra
   });
   await t.test('existing Hammy listings require a Hammy-bound session and stay separate from merchant drafts',async()=>{
    const otherStore='55555555-5555-4555-8555-555555555555';
-   const hammyProduct='66666666-6666-4666-8666-666666666666';
+   const hammyProduct=hammyCatalogueUuid('hammy-print-build-slowly-tee');
    const otherProduct='77777777-7777-4777-8777-777777777777';
    await admin(`INSERT INTO stores (id,tenant_id,name,slug) VALUES ('${otherStore}','${tenantId}','Hammy Store','other-pilot');
-     INSERT INTO catalogue_products (id,slug,name) VALUES ('${hammyProduct}','existing-hammy-tee','Existing tee'),('${otherProduct}','existing-other-tee','Different store item');
+     INSERT INTO catalogue_products (id,slug,name) VALUES ('${hammyProduct}','hammy-print-build-slowly-tee','Existing tee'),('${otherProduct}','existing-other-tee','Different store item');
      INSERT INTO tenant_catalogue_products (tenant_id,store_id,product_id,merchant_sku,status) VALUES
        ('${tenantId}','${storeId}','${hammyProduct}','HAM-TEE','active'),('${tenantId}','${otherStore}','${otherProduct}','OTHER-TEE','active');
-     INSERT INTO catalogue_product_variants (product_id,variant_code,sku) VALUES ('${hammyProduct}','white-m','HAM-TEE-WM');
+     INSERT INTO catalogue_product_variants (product_id,variant_code,sku,option_values) VALUES
+       ('${hammyProduct}','HAM-TEE-WHT-M','HAM-TEE-WHT-M','{"colour":"White","size":"M"}'),
+       ('${hammyProduct}','HAM-TEE-ASH-S','HAM-TEE-ASH-S','{"colour":"Ash","size":"S"}');
      INSERT INTO tenant_product_markets (tenant_id,tenant_catalogue_product_id,market_code,currency_code,customer_price,publication_status)
        SELECT tenant_id,id,'GB','GBP',28,'held' FROM tenant_catalogue_products WHERE product_id='${hammyProduct}';`);
    try {
     const service=createPrivateMerchantFirstProduct(config,secret,{...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client)});
     const products=createRemoteMerchantFirstProduct(config,secret,{loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),
-      invoke:request=>request.operation==='merchant.product.list'?service.list(request):service.readHammy(request)});
+      invoke:request=>request.operation==='merchant.product.list'?service.list(request)
+        :request.operation==='merchant.product.hammy.save'?service.saveHammy(request):service.readHammy(request)});
     const token=await login();
     const actual=await products.readHammy(token);
     assert.equal(actual.total,1);
     const [listing]=actual.listings;
-    assert.deepEqual({...listing,ukPrice:Number(listing.ukPrice)},{id:listing.id,name:'Existing tee',sku:'HAM-TEE',status:'active',ukPrice:28,publication:'held',activeVariants:1});
+    assert.equal(listing.sku, 'HAM-TEE');
+    assert.equal(Number(listing.ukPrice), 28);
+    assert.equal(listing.activeVariants, 2);
+    assert.deepEqual(listing.details?.variants.map(variant => [variant.sku, variant.available]), [
+     ['HAM-TEE-ASH-S', true], ['HAM-TEE-WHT-M', true],
+    ]);
+    const edit = {id: listing.id, revision: null, description: 'Edited UK preview description', pricePence: 2950, disabledSkus: ['HAM-TEE-WHT-M']};
+    assert.equal(await products.saveHammy(token, {...edit, disabledSkus: ['HAM-TEE-LBL-XL']}), 'unavailable');
+    assert.equal(await products.saveHammy(token, edit), 'saved');
+    assert.equal(await products.saveHammy(token, {...edit, description: 'Stale edit'}), 'conflict');
+    const [edited] = (await products.readHammy(token)).listings;
+    assert.equal(edited.id, listing.id);
+    assert.equal(edited.sku, listing.sku);
+    assert.equal(Number(edited.ukPrice), 29.5);
+    assert.equal(edited.publication, 'held');
+    assert.equal(edited.details?.description, edit.description);
+    assert.deepEqual(edited.details?.variants.map(variant => [variant.sku, variant.available]), [
+     ['HAM-TEE-ASH-S', true], ['HAM-TEE-WHT-M', false],
+    ]);
+    assert.equal(mappingBySku(edited.details!.variants[1].sku)?.printfulVariantId, 4012);
+    await db.exec('RESET ROLE');
+    try {
+     const verify = await db.query<{price:string}>(
+      'SELECT customer_price::text AS price FROM tenant_product_markets WHERE tenant_catalogue_product_id=$1', [listing.id],
+     );
+     assert.equal(Number(verify.rows[0]?.price), 28);
+    } finally {
+     await db.exec('SET ROLE zayvi_app');
+    }
+    assert.equal(await products.saveHammy(token, {...edit, revision: edited.details!.revision, disabledSkus: []}), 'saved');
+    assert.ok((await products.readHammy(token)).listings[0].details?.variants.every(variant => variant.available));
     assert.deepEqual(await products.list(token),[]);
 
     const otherFinish=createOwnerLoginCompletion({...config,storeId:otherStore},{...adapters,membershipDirectory:directory,writeSession:sessions.writeSession,async verifyLoginTokens(){
@@ -120,6 +155,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
     }});
     const otherToken=(await otherFinish({accessToken:'fixture-access-token',idToken:'fixture-id-token',expiresIn:600},'nonce')).sessionToken;
     await assert.rejects(products.readHammy(otherToken),OwnerOperationUnavailable);
+    assert.equal(await products.saveHammy(otherToken, edit), 'unavailable');
    } finally {
     await admin(`DELETE FROM zayvi_owner_auth.owner_sessions WHERE store_id='${otherStore}';
       DELETE FROM tenant_product_markets WHERE tenant_catalogue_product_id IN (SELECT id FROM tenant_catalogue_products WHERE product_id='${hammyProduct}');

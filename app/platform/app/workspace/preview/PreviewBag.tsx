@@ -11,7 +11,7 @@ export const collectionId = "merchant-preview-collection";
 
 export default function PreviewBag({ children, cards, hero, storeName, marketLabel, menu, useDefaultMenu, shopAllHref, marketSelector }: {
   children: ReactNode;
-  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; content: ReactNode }>;
+  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
   marketLabel?: string;
@@ -65,7 +65,7 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
                     </button>
                     <p role="status" className={shop.basketFeedback}>{selected?.id === card.id ? `${card.name} added` : ""}</p>
                   </>
-                ) : <p>Draft preview</p>}
+                ) : <p>{card.previewNote ?? "Draft preview"}</p>}
               </article>
             ))}
           </div>
