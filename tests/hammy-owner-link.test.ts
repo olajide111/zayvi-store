@@ -19,6 +19,8 @@ const env = { AWS_REGION: "eu-west-2", APP_DB_USER: "zayvi_app" };
 
 test("only the intended Preview bootstrap can accept an explicit Hammy link request", () => {
   checkHammyLinkRequest(request, context, env);
+  checkHammyLinkRequest({ ...request, storeId: null }, context, env);
+  assert.throws(() => checkHammyLinkRequest({ ...request, storeId: null, apply: true }, context, env), /verified merchant identity/);
   assert.throws(() => checkHammyLinkRequest(request, { ...context, invokedFunctionArn: context.invokedFunctionArn.replace("preview", "production") }, env), /London Preview/);
   assert.throws(() => checkHammyLinkRequest({ ...request, apply: undefined }, context, env), /verified merchant identity/);
   assert.throws(() => checkHammyLinkRequest({ ...request, subject: "hammy@example.test" }, context, env), /verified merchant identity/);
@@ -42,7 +44,7 @@ test("a verified Hammy identity attaches to the existing store with MFA and leav
 
     await assert.rejects(link({ storeId: otherStoreId, apply: true }), /active UK-only Hammy/);
     await assert.rejects(link({ subject: olaSubject, email: "ola@example.test", apply: true }), /different merchant binding/);
-    assert.deepEqual(await link(), { status: "ready_to_link", storeId });
+    assert.deepEqual(await link({ storeId: null }), { status: "ready_to_link", storeId });
     assert.deepEqual((await db.query("SELECT * FROM zayvi_registration.find_store($1,$2)", [issuer, subject])).rows, []);
     assert.deepEqual(await link({ apply: true }), { status: "linked", storeId });
     assert.deepEqual(await link({ apply: true }), { status: "already_linked", storeId });

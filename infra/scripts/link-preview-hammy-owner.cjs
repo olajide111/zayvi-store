@@ -21,8 +21,8 @@ function aws(args) {
 
 function run([mode, email, storeId, ...rest]) {
   if (!["--check", "--link"].includes(mode) || !email || email.length > 254 ||
-      !/^[^\s@]+@[^\s@]+$/.test(email) || !uuid.test(storeId ?? "") || rest.length) {
-    throw new Error("Usage: node infra/scripts/link-preview-hammy-owner.cjs --check|--link <merchant-email> <existing-hammy-store-id>");
+      !/^[^\s@]+@[^\s@]+$/.test(email) || ((mode === "--link" || storeId !== undefined) && !uuid.test(storeId ?? "")) || rest.length) {
+    throw new Error("Usage: node infra/scripts/link-preview-hammy-owner.cjs --check|--link <merchant-email> [existing-hammy-store-id, required for --link]");
   }
 
   const operator = aws(["sts", "get-caller-identity"]);
@@ -41,15 +41,15 @@ function run([mode, email, storeId, ...rest]) {
   try {
     const payload = join(dir, "request.json");
     const output = join(dir, "result.json");
-    writeFileSync(payload, JSON.stringify({ action: "hammy-owner-link", storeId, subject, email: verifiedEmail, apply: mode === "--link" }), { mode: 0o600 });
+    writeFileSync(payload, JSON.stringify({ action: "hammy-owner-link", storeId: storeId ?? null, subject, email: verifiedEmail, apply: mode === "--link" }), { mode: 0o600 });
     const invocation = aws(["lambda", "invoke", "--function-name", bootstrap, "--payload", "fileb://" + payload, output]);
     const result = JSON.parse(readFileSync(output, "utf8"));
-    if (invocation.FunctionError || result.storeId !== storeId) {
+    if (invocation.FunctionError || !uuid.test(result.storeId ?? "") || (storeId && result.storeId !== storeId)) {
       throw new Error(result.errorMessage ?? "Hammy's merchant binding could not be verified.");
     }
     const expected = mode === "--link" ? "linked" : "ready_to_link";
     if (![expected, "already_linked"].includes(result.status)) throw new Error("Unexpected Hammy owner link result.");
-    console.log(JSON.stringify({ status: result.status, storeId, authenticatorEnrolled: user.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA") ?? false }));
+    console.log(JSON.stringify({ status: result.status, storeId: result.storeId, authenticatorEnrolled: user.UserMFASettingList?.includes("SOFTWARE_TOKEN_MFA") ?? false }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -11,7 +11,8 @@ function checkHammyLinkRequest(event, context, env) {
     throw new Error("Hammy owner assignment is available only through the London Preview database operator.");
   }
   const { storeId, subject, email, apply } = event;
-  if (Object.keys(event).length !== 5 || ![storeId, subject].every(value => typeof value === "string" && uuid.test(value)) ||
+  if (Object.keys(event).length !== 5 || typeof subject !== "string" || !uuid.test(subject) ||
+      ((apply || storeId !== null) && (typeof storeId !== "string" || !uuid.test(storeId))) ||
       typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email) ||
       typeof apply !== "boolean" || !context.awsRequestId) {
     throw new Error("Expected a verified merchant identity and the existing Hammy store ID.");
@@ -20,7 +21,7 @@ function checkHammyLinkRequest(event, context, env) {
 
 // This is a private database-operator action. The operator verifies the subject,
 // and email in the pinned merchant pool. The login flow enforces MFA before issuing a session.
-async function linkHammyOwner(client, { storeId, subject, email, apply }, auditRequestId) {
+async function linkHammyOwner(client, { storeId: expectedStoreId, subject, email, apply }, auditRequestId) {
   await client.query("BEGIN");
   try {
     const tenant = await client.query("SELECT id FROM public.tenants WHERE slug = 'zayvi' AND status = 'active'");
@@ -30,12 +31,13 @@ async function linkHammyOwner(client, { storeId, subject, email, apply }, auditR
     const store = await client.query(`
       SELECT s.id FROM public.stores s
       JOIN public.tenants t ON t.id = s.tenant_id AND t.status = 'active'
-      WHERE s.id = $1 AND s.tenant_id = $2 AND s.slug = 'hammy' AND s.status = 'active'
+      WHERE ($1::uuid IS NULL OR s.id = $1) AND s.tenant_id = $2 AND s.slug = 'hammy' AND s.status = 'active'
         AND s.default_market_code = 'GB' AND s.storefront_market_codes = ARRAY['GB']::text[]
       FOR UPDATE OF s
-    `, [storeId, tenantId]);
+    `, [expectedStoreId, tenantId]);
     if (store.rows.length !== 1) throw new Error("The referenced store is not the active UK-only Hammy Preview store.");
 
+    const storeId = store.rows[0].id;
     const registrations = await client.query(`
       SELECT r.issuer, r.subject, r.tenant_id, r.store_id, m.id AS membership_id,
         m.role, m.status, m.mfa_required, lower(m.email) = lower($5) AS email_matches
