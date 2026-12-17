@@ -10,6 +10,7 @@
   font-family: var(--font-geist-sans), Arial, sans-serif;
 }
 .shell a { text-underline-offset: 4px; }
+.shell:has([data-merchant-account-entry]) > :is(.header, .footer) { display: none; }
 .skip { position: absolute; left: 20px; top: 12px; z-index: 2; background: var(--paper); padding: 10px; transform: translateY(-160%); }
 .skip:focus { transform: none; }
 .header { border-bottom: 1px solid var(--line); }
