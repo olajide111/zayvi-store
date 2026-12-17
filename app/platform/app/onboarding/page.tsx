@@ -5,8 +5,8 @@ import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantOnboardingView from "./MerchantOnboardingView";
 
 export const metadata: Metadata = {
-  title: "Prepare your store | Zayvi",
-  description: "Prepare a store setup brief for the Zayvi merchant pilot.",
+  title: "Merchant accounts | Zayvi",
+  description: "Sign in, create a merchant account or prepare a store brief for Zayvi.",
 };
 
 export default async function MerchantOnboardingPage({
