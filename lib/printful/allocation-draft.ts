@@ -1,5 +1,5 @@
 import { HAMMY_VARIANT_MAP, mappingBySku } from "@/lib/hammy-fulfilment-map";
-import type { PrintfulDraftInput, PrintfulOrderStatus } from "@/lib/printful/printful";
+import type { PrintfulDraftInput, PrintfulOrderStatus, PrintfulOrderView } from "@/lib/printful/printful";
 
 export type ReservedAllocation = {
   externalKey: string;
@@ -33,6 +33,21 @@ export function buildAllocationDraftInput(reserved: ReservedAllocation): Printfu
     },
     items: [{ variantId: mapping.printfulVariantId, quantity: reserved.item.quantity, fileUrl: mapping.artworkUrl, placement: mapping.placement }],
   };
+}
+
+export function assertPrintfulDraftReference(order: PrintfulOrderView, orderNumber: string) {
+  if (order.status !== "draft" || order.externalId !== orderNumber) {
+    throw new AllocationDraftError("Printful must show an unsubmitted draft with this Zayvi order reference.", 409);
+  }
+}
+
+export function assertPrintfulDraftItem(order: PrintfulOrderView, allocation: ReservedAllocation) {
+  const [expected] = buildAllocationDraftInput(allocation).items;
+  const [item] = order.items;
+  if (order.items.length !== 1 || item.variantId !== expected.variantId || item.quantity !== expected.quantity ||
+      !item.files.some(file => file.type === expected.placement && file.status === "ok")) {
+    throw new AllocationDraftError("The Printful draft variant, quantity or print area does not match this allocation.", 409);
+  }
 }
 
 export type DraftDeps = {
