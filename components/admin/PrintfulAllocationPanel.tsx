@@ -39,7 +39,7 @@ export default function PrintfulAllocationPanel({ orderId, allocationId, paid, p
       setMessage(response.ok
         ? (action === "create" ? "Printful draft saved. Nothing has been confirmed or charged." : action === "attach" ? "Existing Printful draft linked." : "Updated from Printful.")
         : typeof data?.error === "string" ? data.error : "Could not complete that action. Nothing was charged.");
-      onChanged();
+      if (response.ok || action !== "attach") onChanged();
     } catch {
       setMessage("Could not reach Zayvi. Nothing was charged.");
     }
