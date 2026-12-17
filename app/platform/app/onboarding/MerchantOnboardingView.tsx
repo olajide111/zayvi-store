@@ -62,7 +62,7 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
               <Link href={signUpHref} aria-current={signingUp ? "page" : undefined}>Create an account</Link>
             </nav>
             <div className={s.intro}>
-              <h1 id="merchant-entry-heading">{signingUp ? "Create your merchant account" : "Sign in to Zayvi"}</h1>
+              <h1 id="merchant-entry-heading">{signingUp ? "Create your account" : "Sign in to Zayvi"}</h1>
               <p>{signingUp
                 ? "Choose a store name to get started. Next, you’ll verify your email and set up your authenticator."
                 : destination ? "Sign in again to return to the page you opened."

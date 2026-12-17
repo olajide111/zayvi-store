@@ -44,12 +44,11 @@
 .panel {
   display: grid;
   grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
-  min-height: clamp(34rem, 57vw, 40rem);
+  min-height: clamp(31rem, 52vw, 36rem);
   overflow: hidden;
   border: 1px solid var(--entry-line);
-  border-radius: 24px;
+  border-radius: 18px;
   background: #fefefa;
-  box-shadow: 0 20px 65px -48px #102b23;
 }
 
 .card {
@@ -227,8 +226,8 @@
 
 @media (max-width: 47rem) {
   .entry { width: calc(100% - 2rem); }
-  .panel { grid-template-columns: minmax(0, 1fr); min-height: auto; border-radius: 18px; }
+  .panel { grid-template-columns: minmax(0, 1fr); min-height: auto; border-radius: 14px; }
   .card { padding: clamp(1.1rem, 5vw, 2.5rem); }
-  .photo { min-height: clamp(15rem, 63vw, 23rem); }
-  .photo img { object-position: 54% 30%; }
+  .photo { min-height: auto; aspect-ratio: 1; }
+  .photo img { object-position: 54% 45%; }
 }
