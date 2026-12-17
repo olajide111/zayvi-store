@@ -1,7 +1,7 @@
 "use client";
 
 import { guidanceForState } from "@/lib/printful/status-policy";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 export type PrintfulAllocationView = {
   orderId: number | null;
@@ -17,32 +17,38 @@ const stateLabels: Record<string, string> = {
 };
 
 /**
- * Staff panel for one Printful supplier allocation on a PAID order. Create draft and Refresh only.
+ * Staff panel for one Printful supplier allocation on a PAID order. Create, link or refresh a draft.
  * Confirming and paying Printful is a separate staff approval and is deliberately not offered here.
  */
-export default function PrintfulAllocationPanel({ orderId, allocationId, paid, printful, onChanged }: {
-  orderId: string; allocationId: string; paid: boolean; printful: PrintfulAllocationView; onChanged: () => void;
+export default function PrintfulAllocationPanel({ orderId, allocationId, paid, printful, allowExistingDraft, onChanged }: {
+  orderId: string; allocationId: string; paid: boolean; printful: PrintfulAllocationView; allowExistingDraft?: boolean; onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [draftId, setDraftId] = useState("");
 
-  async function run(action: "create" | "refresh") {
+  async function run(action: "create" | "refresh" | "attach") {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch(`/api/admin/orders/${orderId}/fulfilment-plan/allocations/${allocationId}/printful`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...(action === "attach" ? { printfulOrderId: Number(draftId) } : {}) }),
       });
       const data = await response.json().catch(() => null);
       setMessage(response.ok
-        ? (action === "create" ? "Printful draft saved. Nothing has been confirmed or charged." : "Updated from Printful.")
+        ? (action === "create" ? "Printful draft saved. Nothing has been confirmed or charged." : action === "attach" ? "Existing Printful draft linked." : "Updated from Printful.")
         : typeof data?.error === "string" ? data.error : "Could not complete that action. Nothing was charged.");
       onChanged();
     } catch {
       setMessage("Could not reach Zayvi. Nothing was charged.");
     }
     setBusy(false);
+  }
+
+  function submitDraftLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run("attach");
   }
 
   const label = printful.state ? stateLabels[printful.state] ?? printful.state : "Not created yet";
@@ -69,6 +75,21 @@ export default function PrintfulAllocationPanel({ orderId, allocationId, paid, p
           )}
         </div>
       </div>
+      {paid && allowExistingDraft && printful.orderId === null && (
+        <details className="mt-3">
+          <summary className="cursor-pointer font-semibold">Link an existing Printful draft</summary>
+          <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={submitDraftLink}>
+            <label className="grid gap-1">
+              Printful draft ID
+              <input className="min-h-11 rounded-lg border border-gray-300 px-3" value={draftId}
+                onChange={event => setDraftId(event.target.value)} inputMode="numeric" pattern="[1-9][0-9]{0,11}" required />
+            </label>
+            <button type="submit" disabled={busy} className="min-h-11 rounded-lg border border-[#215241] px-3 font-semibold disabled:opacity-50">
+              Link existing draft
+            </button>
+          </form>
+        </details>
+      )}
       {!paid && printful.orderId === null && <p className="mt-2 text-gray-500">A draft can only be created once Zayvi has confirmed payment.</p>}
       {printful.orderId !== null && (() => { const g = guidanceForState(printful.state); return (
         <p role={g.category === "needs_staff" ? "alert" : undefined} className={"mt-2 " + (g.category === "needs_staff" ? "font-semibold text-amber-900" : "text-[#52635b]")}>{g.message}</p>

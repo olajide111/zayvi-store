@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasAdminSession } from "@/lib/admin-auth";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import { AllocationDraftError, ensurePrintfulDraft, type ReservedAllocation } from "@/lib/printful/allocation-draft";
+import { isMerchantPreviewRequest } from "@/lib/merchant-preview-connection";
+import { AllocationDraftError, assertPrintfulDraftItem, assertPrintfulDraftReference, ensurePrintfulDraft, type ReservedAllocation } from "@/lib/printful/allocation-draft";
 import {
-  PrintfulError, createPrintfulDraft, getPrintfulOrderByExternalId, getPrintfulOrderStatus, type PrintfulFetch,
+  PrintfulError, createPrintfulDraft, getPrintfulOrder, getPrintfulOrderByExternalId, getPrintfulOrderStatus, type PrintfulFetch,
 } from "@/lib/printful/printful";
 
 export const runtime = "nodejs";
@@ -17,6 +18,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /**
  * Staff action on a PAID Zayvi order, for one Printful supplier allocation.
  *  - {"action":"create"}  creates (or finds and attaches) exactly one Printful DRAFT. Never confirms or charges.
+ *  - {"action":"attach","printfulOrderId":123} links a matching Preview draft already at Printful.
  *  - {"action":"refresh"} reads Printful's state and tracking, and records it. A failed refresh keeps the last known state.
  * Confirming and charging Printful is a separate staff approval and is not part of this route.
  */
@@ -27,9 +29,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const token = process.env.PRINTFUL_API_TOKEN;
   if (!token) return noStore({ configured: false, error: "Printful is not connected yet. Add PRINTFUL_API_TOKEN to this environment." }, 503);
 
-  const body = await request.json().catch(() => null) as { action?: unknown } | null;
+  const body = await request.json().catch(() => null) as { action?: unknown; printfulOrderId?: unknown } | null;
   const action = body?.action;
-  if (action !== "create" && action !== "refresh") return noStore({ error: "Send action as create or refresh." }, 400);
+  if (action !== "create" && action !== "refresh" && action !== "attach") {
+    return noStore({ error: "Choose create, attach or refresh." }, 400);
+  }
 
   const base = `/orders/${encodeURIComponent(id)}/fulfilment-plan/allocations/${encodeURIComponent(allocationId)}/printful`;
   const post = async (step: string, payload: unknown) => {
@@ -43,6 +47,43 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const http = fetch as unknown as PrintfulFetch;
 
   try {
+    if (action === "attach") {
+      if (!isMerchantPreviewRequest(request)) return noStore({ error: "Draft linking is available in Preview." }, 404);
+      if (request.headers.get("origin") !== request.nextUrl.origin) return noStore({ error: "Invalid request origin." }, 403);
+      const number = body?.printfulOrderId;
+      if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) {
+        return noStore({ error: "Enter a valid Printful draft ID." }, 400);
+      }
+
+      const details = await callZayviAwsApi(`/orders/${encodeURIComponent(id)}`);
+      const order = details.ok ? (details.data as { order?: {
+        id: string; orderNumber: string; source: string; marketCode: string; paymentStatus: string;
+      } } | null)?.order : null;
+      if (order?.id !== id || order.source !== "preview" || order.marketCode !== "GB" || order.paymentStatus !== "paid") {
+        return noStore({ error: "A paid UK Preview order is required." }, 409);
+      }
+
+      const draft = await getPrintfulOrder(token, number, http);
+      if (draft.id !== number) return noStore({ error: "Printful returned a different order ID." }, 409);
+      assertPrintfulDraftReference(draft, order.orderNumber);
+
+      const reserved = await post("reserve", {}) as ReservedAllocation;
+      if (reserved.printfulOrderId !== null) {
+        if (reserved.printfulOrderId === number) return noStore({ printfulOrderId: number, state: "draft", linked: true });
+        return noStore({ error: "A different Printful order is already linked to this allocation." }, 409);
+      }
+      if (reserved.leaseHeld) return noStore({ error: "Another Printful action is in progress. Refresh and try again." }, 409);
+
+      try {
+        assertPrintfulDraftItem(draft, reserved);
+        await post("attach", { printfulOrderId: number, state: "draft" });
+      } catch (error) {
+        await post("failure", { message: "Could not link the existing Printful draft. Review its details and try again." }).catch(() => undefined);
+        throw error;
+      }
+      return noStore({ printfulOrderId: number, state: "draft", linked: true });
+    }
+
     if (action === "create") {
       const outcome = await ensurePrintfulDraft({
         reserve: async () => await post("reserve", {}) as ReservedAllocation,

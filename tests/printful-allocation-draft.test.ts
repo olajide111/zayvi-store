@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { createRequire as makeRequire } from "node:module";
+import { PGlite } from "@electric-sql/pglite";
+import type { PrintfulOrderView } from "../lib/printful/printful";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { AllocationDraftError, ensurePrintfulDraft, type DraftDeps, type ReservedAllocation } from "../lib/printful/allocation-draft";
+import { AllocationDraftError, assertPrintfulDraftItem, assertPrintfulDraftReference, ensurePrintfulDraft, type DraftDeps, type ReservedAllocation } from "../lib/printful/allocation-draft";
 import { HAMMY_VARIANT_MAP } from "../lib/hammy-fulfilment-map";
 
 const load = makeRequire(import.meta.url);
@@ -126,4 +128,43 @@ test("source guards: paid-only, order locked first, ownership joins, no confirm 
   const migration = readFileSync("database/migrations/0038_printful_allocation_orders.sql", "utf8");
   assert.match(migration, /UNIQUE INDEX[\s\S]*printful_external_key/);
   assert.match(migration, /UNIQUE INDEX[\s\S]*printful_order_id/);
+});
+
+test("linking accepts only a matching unsubmitted Printful draft", () => {
+  const order: PrintfulOrderView = {
+    id: 1101, externalId: "ZV-TEST-1234", status: "draft",
+    items: [{
+      variantId: mapped.printfulVariantId, name: "Mapped item", quantity: 1,
+      files: [{ type: mapped.placement, status: "ok", position: null, filename: "", previewUrl: null }],
+    }],
+  };
+  assert.doesNotThrow(() => assertPrintfulDraftReference(order, "ZV-TEST-1234"));
+  assert.doesNotThrow(() => assertPrintfulDraftItem(order, reserved()));
+  assert.throws(() => assertPrintfulDraftReference({ ...order, status: "pending" }, "ZV-TEST-1234"), AllocationDraftError);
+  assert.throws(() => assertPrintfulDraftReference(order, "ZV-DIFFERENT"), AllocationDraftError);
+  assert.throws(() => assertPrintfulDraftItem(order, reserved({ item: { sku: mapped.sku, quantity: 2 } })), AllocationDraftError);
+  assert.throws(() => assertPrintfulDraftItem({ ...order, items: [{ ...order.items[0], variantId: 9 }] }, reserved()), AllocationDraftError);
+});
+
+test("the application can manage only its own tenant's Printful shipment records", async () => {
+  const db = new PGlite();
+  const tenant = "11111111-1111-4111-8111-111111111111";
+  const other = "22222222-2222-4222-8222-222222222222";
+  try {
+    await db.exec(`
+      CREATE ROLE zayvi_app NOLOGIN;
+      CREATE TABLE commerce_printful_shipments (tenant_id uuid, shipment integer);
+      INSERT INTO commerce_printful_shipments VALUES ('${tenant}',1), ('${other}',2);
+    `);
+    await db.exec(readFileSync("database/migrations/0041_printful_shipment_access.sql", "utf8"));
+    await db.exec("SET ROLE zayvi_app");
+    assert.deepEqual((await db.query("SELECT shipment FROM commerce_printful_shipments")).rows, []);
+    await db.query("SELECT set_config('app.tenant_id', $1, false)", [tenant]);
+    assert.deepEqual((await db.query("SELECT shipment FROM commerce_printful_shipments")).rows, [{ shipment: 1 }]);
+    await db.query("UPDATE commerce_printful_shipments SET shipment=3");
+    assert.deepEqual((await db.query("SELECT shipment FROM commerce_printful_shipments")).rows, [{ shipment: 3 }]);
+    await assert.rejects(db.query("INSERT INTO commerce_printful_shipments VALUES ($1, 4)", [other]), /row-level security/);
+  } finally {
+    await db.close();
+  }
 });
