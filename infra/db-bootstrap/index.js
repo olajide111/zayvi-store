@@ -3,6 +3,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { Client } = require("pg");
 const { applyMerchantMigrations } = require("./merchant-migrations");
+const { linkHammyOwner, checkHammyLinkRequest } = require("./hammy-owner-link");
 const {
   SecretsManagerClient,
   GetSecretValueCommand
@@ -203,9 +204,11 @@ async function applyMigrations(client) {
   return applied;
 }
 
-exports.handler = async (event = {}) => {
+exports.handler = async (event = {}, context) => {
   const action = event.action ?? "bootstrap";
-  if (action !== "bootstrap" && action !== "merchant-registration-bootstrap") {
+  const linkOwner = action === "hammy-owner-link";
+  if (linkOwner) checkHammyLinkRequest(event, context, process.env);
+  if (!linkOwner && action !== "bootstrap" && action !== "merchant-registration-bootstrap") {
     throw new Error("Unsupported database bootstrap action.");
   }
   if (action === "merchant-registration-bootstrap" && (
@@ -238,6 +241,8 @@ exports.handler = async (event = {}) => {
 
   try {
     await client.connect();
+
+    if (linkOwner) return await linkHammyOwner(client, event, context.awsRequestId);
 
     await ensureApplicationRole(client);
     await ensureMigrationLedger(client);
