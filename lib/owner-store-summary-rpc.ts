@@ -1,5 +1,6 @@
 import { sellerMarketplaceCommand, type MarketplaceReview, type SellerMarketplaceCommand } from "./marketplace-review";
-import { parseHammyMerchantCatalogue, readHammyMerchantCatalogue } from './hammy-merchant-catalogue';
+import { parseHammyMerchantCatalogue, readHammyMerchantCatalogue, saveHammyMerchantListing } from './hammy-merchant-catalogue';
+import { parseHammyListingEdit, type HammyListingEdit } from './hammy-merchant-listing-edit';
 import { readSellerMarketplaceReviews, writeSellerMarketplaceReview } from "./marketplace-review-db";
 import {parseProductVideoLink} from "./product-video";
 import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type SourceRequest } from "./merchant-sourcing";
@@ -32,7 +33,7 @@ export type OwnerSummaryRequest={version:1;operation:'owner.store.summary';proof
 export type MerchantSummaryRequest={version:1;operation:'merchant.store.summary';proof:string};
 type MerchantSummaryConfig=Pick<OwnerLifecycleConfig,'deployment'|'providerIssuer'>;
 export class OwnerOperationUnavailable extends Error{constructor(){super('Owner store operation is unavailable.');this.name='OwnerOperationUnavailable';}}
-export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.list'|'merchant.product.hammy.read'|'merchant.product.add'|'merchant.product.describe'|'merchant.marketplace.read'|'merchant.marketplace.write';proof:string};
+export type MerchantProductRequest={version:1;operation:'merchant.product.first.read'|'merchant.product.first.create'|'merchant.product.list'|'merchant.product.hammy.read'|'merchant.product.hammy.save'|'merchant.product.add'|'merchant.product.describe'|'merchant.marketplace.read'|'merchant.marketplace.write';proof:string};
 export type MerchantDeliveryRequest={version:1;operation:'merchant.delivery.read'|'merchant.delivery.save';proof:string};
 type DeliveryOperation=MerchantDeliveryRequest['operation'];
 type ProductOperation=MerchantProductRequest['operation'];
@@ -58,6 +59,7 @@ const productReadProtocol={operation:'merchant.product.first.read',issuer:mercha
 const productCreateProtocol={...productReadProtocol,operation:'merchant.product.first.create',typ:'zayvi-first-product-create+jwt', inputKey:'product', permission:'catalogue.write'} as const;
 const productListProtocol={...productReadProtocol,operation:'merchant.product.list',typ:'zayvi-catalogue-list+jwt'} as const;
 const hammyCatalogueProtocol={...productReadProtocol,operation:'merchant.product.hammy.read',typ:'zayvi-hammy-catalogue-read+jwt'} as const;
+const hammyCatalogueSaveProtocol={...productCreateProtocol,operation:'merchant.product.hammy.save',typ:'zayvi-hammy-catalogue-save+jwt'} as const;
 const productAddProtocol={...productCreateProtocol,operation:'merchant.product.add',typ:'zayvi-catalogue-add+jwt'} as const;
 const sellerMarketplaceRead={...productReadProtocol,operation:'merchant.marketplace.read',typ:'zayvi-seller-marketplace-read+jwt'} as const;
 const sellerMarketplaceWrite={...productCreateProtocol,operation:'merchant.marketplace.write',typ:'zayvi-seller-marketplace-write+jwt'} as const;
@@ -211,13 +213,17 @@ export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,sec
  });
  const add = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,value=>value===true);
  const readHammy = createRemoteStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-read'),hammyCatalogueProtocol,dependencies,parseHammyMerchantCatalogue);
+ const saveHammy = createRemoteStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-save'),hammyCatalogueSaveProtocol,dependencies,value=>{
+  if(value!=="saved" && value!=="conflict" && value!=="unavailable") throw new OwnerOperationUnavailable();
+  return value;
+ });
  const describe = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,value=>value===true);
  const marketplaceRead = createRemoteStoreOperation(registeredMerchantStore(input,secret,'marketplace-read'),sellerMarketplaceRead,dependencies,value=>{
   if(!Array.isArray(value)||value.length>100)throw new OwnerOperationUnavailable();
   return value as MarketplaceReview[];
  });
  const marketplaceWrite = createRemoteStoreOperation(registeredMerchantStore(input,secret,'marketplace-write'),sellerMarketplaceWrite,dependencies,value=>value===true);
- return {read,list,readHammy,marketplaceRead,marketplaceWrite:(token:string,command:SellerMarketplaceCommand)=>marketplaceWrite(token,command),
+ return {read,list,readHammy,saveHammy:(token:string,edit:HammyListingEdit)=>saveHammy(token,edit),marketplaceRead,marketplaceWrite:(token:string,command:SellerMarketplaceCommand)=>marketplaceWrite(token,command),
   create:(token:string,product:MerchantFirstProduct)=>create(token,checkedProduct(product)),
   add:(token:string,value:DraftAdd)=>add(token,checkedDraftAdd(value)),
   describe:(token:string,value:DraftDescription)=>describe(token,checkedDraftDescription(value))};
@@ -348,7 +354,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
- return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|HammyListingEdit|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -397,6 +403,11 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   (client,context,product)=>createFirstMerchantProduct(client,context,checkedProduct(product)));
  const list = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-list'),productListProtocol,dependencies,listMerchantDraftProducts);
  const readHammy = createPrivateStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-read'),hammyCatalogueProtocol,dependencies,readHammyMerchantCatalogue);
+ const saveHammy = createPrivateStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-save'),hammyCatalogueSaveProtocol,dependencies,(client,context,value)=>{
+  const edit=parseHammyListingEdit(value);
+  if(!edit)throw new OwnerOperationUnavailable();
+  return saveHammyMerchantListing(client,context,edit);
+ });
  const add = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,(client,context,value)=>{
   const {product,requestId}=checkedDraftAdd(value);
   return addMerchantDraftProduct(client,context,product,requestId);
@@ -411,7 +422,7 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   if(!command)throw new OwnerOperationUnavailable();
   return writeSellerMarketplaceReview(client,context,command);
  });
- return {read,create,list,readHammy,add,describe,marketplaceRead,marketplaceWrite};
+ return {read,create,list,readHammy,saveHammy,add,describe,marketplaceRead,marketplaceWrite};
 }
 
 export function createPrivateMerchantContent(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){

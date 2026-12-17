@@ -1,8 +1,23 @@
+import type { HammyMerchantCatalogue } from "../../lib/hammy-merchant-catalogue";
+
+let hammyCatalogue: HammyMerchantCatalogue | null = null;
+export function setHammyBuyerPreview(catalogue: HammyMerchantCatalogue | null) {
+  hammyCatalogue = catalogue;
+}
+
 export async function headers() {
   return new Headers({ "x-vercel-ip-country": "GB" });
 }
 
 export async function getMerchantPreviewSession() {
+  if (hammyCatalogue) return {
+    token: "hammy-test-session",
+    runtime: {
+      readStore: async () => ({ name: "My Store - Hammy", slug: "hammy" }),
+      firstProduct: { read: async () => null, list: async () => [], readHammy: async () => hammyCatalogue },
+      content: { read: async () => null },
+    },
+  };
   return {
     token: "merchant-test-session",
     runtime: {

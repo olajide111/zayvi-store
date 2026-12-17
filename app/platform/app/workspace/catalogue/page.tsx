@@ -1,5 +1,5 @@
 import { isOlaMarketplaceStore, marketplaceReviewStates } from "@/lib/marketplace-review";
-import { hammyMerchantCataloguePath, isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { updateMarketplaceSubmission } from "./marketplace-actions";
 import { merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { randomUUID } from "node:crypto";
@@ -11,27 +11,30 @@ import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaPr
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
 import DescriptionForm from "./DescriptionForm";
+import HammyListingEditor from "./HammyListingEditor";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
 const cataloguePath = "/platform/app/workspace/catalogue";
 const catalogueMarkets = [null, "GB", "NG"] as const;
 
-export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string; listing?: string }> }) {
+export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string; listing?: string; hammyEdit?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding");
   const olaPhotos = isOlaCollectionStore(store);
   const olaMarketplace = isOlaMarketplaceStore(store.name);
-  const [products, content, reviews] = await Promise.all([
+  const isHammy = isHammyMerchantStore(store);
+  const [products, content, reviews, hammyCatalogue] = await Promise.all([
     session.runtime.firstProduct.list(session.token).catch(() => null),
     olaPhotos ? session.runtime.content.read(session.token).catch(() => null) : null,
     olaMarketplace ? session.runtime.firstProduct.marketplaceRead(session.token).catch(() => null) : null,
+    isHammy ? session.runtime.firstProduct.readHammy(session.token).catch(() => null) : null,
   ]);
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
-  const { saved, market, source, listing } = await searchParams;
+  const { saved, market, source, listing, hammyEdit } = await searchParams;
   const preferredMarket = marketCode(market) ?? undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
 
@@ -39,14 +42,15 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
     <main className={`${styles.innerPage} ${workspace.cataloguePage}`}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Catalogue<span>.</span></h1>
-      <p className={styles.lead}>Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview.</p>
+      <p className={styles.lead}>{isHammy ? "Manage Hammy’s UK listings and product drafts in one place." : "Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview."}</p>
       <div className={workspace.catalogueActions}>
-        {isHammyMerchantStore(store) && <Link className={workspace.secondaryButton} href={hammyMerchantCataloguePath}>Existing Hammy listings</Link>}
+        {isHammy && <Link className={workspace.secondaryButton} href="#hammy-listings">Existing Hammy listings</Link>}
         <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
         {products && products.length > 0 && <Link className={workspace.secondaryButton} href="#product-drafts">View product drafts</Link>}
       </div>
+      {isHammy && <HammyListingEditor catalogue={hammyCatalogue} result={hammyEdit} />}
       {listing === "saved" && <p role="status">Marketplace submission updated.</p>}
       {listing === "failed" && <p role="alert">The Marketplace submission could not be updated. Check the product and try again.</p>}
       {products === null ? (

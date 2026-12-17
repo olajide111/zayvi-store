@@ -86,6 +86,8 @@ export function createMerchantPrivateService(
           return firstProduct.list(event);
         case "merchant.product.hammy.read":
           return firstProduct.readHammy(event);
+        case "merchant.product.hammy.save":
+          return firstProduct.saveHammy(event);
         case "merchant.product.add":
           return firstProduct.add(event);
         case "marketplace.review":
