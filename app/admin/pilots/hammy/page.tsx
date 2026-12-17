@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ArrowUpRight, ArrowRight, Package, Store, WalletCards } from "lucide-react";
 import AdminPageHeading, { adminAction } from "@/components/admin/AdminPageHeading";
 import { HAMMY_PILOT } from "@/lib/hammy-pilot";
-import { hammyMerchantCataloguePath } from "@/lib/hammy-merchant-catalogue";
 
 const root = "/admin/pilots/hammy";
 const links = [
@@ -40,7 +39,6 @@ export default function HammyPilot() {
           <p className="mt-2 max-w-2xl leading-6 text-[#45516a]">The merchant app will be Hammy’s day-to-day workspace once the verified owner account is linked to the existing store and its catalogue can be managed there.</p>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
             {process.env.VERCEL_ENV === "preview" && <Link className="underline" href={`${root}/inventory`}>Check stored catalogue and orders</Link>}
-            {process.env.VERCEL_ENV === "preview" && <Link className="underline" href={hammyMerchantCataloguePath}>Open Hammy merchant catalogue</Link>}
             <Link className="underline" href={`${root}/integrations`}>Review store access and integrations</Link>
           </div>
         </section>
