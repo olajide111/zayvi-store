@@ -126,13 +126,16 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
         </aside>
       </section>
       <section className={workspace.section} id="first-product" aria-labelledby="workspace-status">
-        <div className={workspace.progress}><h2 id="workspace-status">Setup checklist</h2><Link className={workspace.inlineLink} href={`${workspacePath}/setup-guide`}>Setup guide</Link></div>
+        <div className={`${workspace.progress} ${workspace.checklistHeader}`}>
+          <h2 id="workspace-status">Setup checklist</h2>
+          <Link className={workspace.secondaryButton} href={`${workspacePath}/setup-guide`}>Setup guide</Link>
+        </div>
         <ul className={workspace.setupRows}>
           {steps.map(step => {
             const Icon = step.status === "ready" ? CircleCheck : step.status === "unavailable" ? CircleHelp : step.status === "pending" ? Clock3 : CircleDashed;
             return <li key={step.title}><Icon size={21} aria-hidden /><div><h3>{step.title}</h3><p>{step.detail}</p></div>
               <span data-status={step.status} className={workspace.stepStatus}>{statusLabels[step.status]}</span>
-              <Link href={step.href} className={workspace.inlineLink}>{step.action}</Link></li>;
+              <Link href={step.href} className={workspace.secondaryButton}>{step.action}</Link></li>;
           })}
         </ul>
       </section>
@@ -143,7 +146,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
         <div className={workspace.testActions}>
           {canTestOwnProduct && <Link className={workspace.primaryButton} href={productCheckoutHref}>Test a catalogue product</Link>}
           {market === "GB" && paymentReady && <Link className={workspace.secondaryButton} href={`${workspacePath}/checkout?market=GB`}>Run UK sample checkout</Link>}
-          <Link className={workspace.inlineLink} href={`${workspacePath}/orders?view=test`}>View test orders</Link>
+          <Link className={workspace.secondaryButton} href={`${workspacePath}/orders?view=test`}>View test orders</Link>
         </div>
       </section>
       <StoreOperations orders={marketOrders} market={market} />

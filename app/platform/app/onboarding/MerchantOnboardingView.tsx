@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { MERCHANT_REGISTRATION_START, MERCHANT_SIGN_IN_START, MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import type { OwnerStoreSummary } from "@/lib/owner-store-summary-rpc";
@@ -43,7 +44,7 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
             </>
           ) : <p>Use this brief to plan your store name, first market and fulfilment. It saves in this browser.</p>}
         </section>
-        <div className={s.brief}><StoreSetupGuide linkedStoreName={store?.name} /></div>
+        <div className={s.briefStandalone}><StoreSetupGuide linkedStoreName={store?.name} /></div>
       </div>
     );
   }
@@ -97,7 +98,13 @@ export default function MerchantOnboardingView({ store, failedAction, accountEna
             <Image src="/demo-photos/merchant-portrait.webp" alt="" fill unoptimized />
           </div>
         </div>
-        <details className={s.brief}><summary>Prepare a store brief first</summary><StoreSetupGuide /></details>
+        <details className={s.briefDisclosure}>
+          <summary>
+            <span>Prepare a store brief <small>Optional</small></span>
+            <ChevronDown size={18} aria-hidden />
+          </summary>
+          <StoreSetupGuide />
+        </details>
       </div>
     </div>
   );

@@ -432,11 +432,11 @@
   .productStartIcon { grid-row: span 3; }
 }
 
+.checklistHeader { align-items: center; gap: 8px 16px; }
 .setupRows { display: grid; grid-template-columns: 23px minmax(0,1fr) max-content max-content; column-gap: 1rem; list-style: none; padding: 0; margin-top: 1rem; border: 1px solid var(--workspace-line); border-radius: 12px; background: var(--workspace-surface); }
 .setupRows li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: .45rem; padding: .95rem 1.2rem; align-items: center; }
 .setupRows li + li { border-top: 1px solid var(--workspace-line); }
 .setupRows svg { color: #326652; }
-.setupRows li > a { display: inline-flex; min-height: 44px; align-items: center; justify-self: start; }
 .setupRows p, .checkoutPanel p { color: #495e54; margin-top: .35rem; font-size: .9rem; }
 .stepStatus { justify-self: start; padding: .3rem .55rem; border-radius: 5px; background: #eef0e9; color: #354e43; font-size: .78rem; font-weight: 650; }
 .stepStatus[data-status="ready"] { background: #e2f0e4; color: #245645; }
@@ -451,7 +451,7 @@
 @container overview (max-width: 610px) {
   .setupRows { grid-template-columns: 23px minmax(0,1fr) max-content; column-gap: .7rem; }
   .setupRows li { padding: .85rem; }
-  .setupRows li > a { grid-column: 2 / -1; }
+  .setupRows li > a { grid-column: 2 / -1; justify-self: start; }
 }
 @media (max-width: 640px) {
   .merchantOverview, .cataloguePage { width: calc(100% - 32px); }
