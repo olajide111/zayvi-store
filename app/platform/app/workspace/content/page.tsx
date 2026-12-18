@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Eye } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { flexibleStorefrontTheme, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
@@ -8,6 +9,7 @@ import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import ContentEditor from "./ContentEditor";
 import styles from "../../../platform.module.css";
 import editor from "./content-editor.module.css";
+import selling from "../selling.module.css";
 
 const editorSections = [
   ["storefront-design", "Theme"],
@@ -37,14 +39,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     .map(({ id, name, market }) => ({ id, name, market }));
   return (
     <div className={styles.innerPage}>
-      <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
-      <h1>Design your storefront<span>.</span></h1>
-      <p className={styles.lead}>Choose a theme, edit your store content, then publish to your private buyer preview.</p>
+      <header className={selling.heading}>
+        <div>
+          <h1>Storefront editor</h1>
+          <p>Set your theme, homepage and menus. Publish changes to your private Preview when they’re ready.</p>
+        </div>
+        <Link className={styles.onboardingSecondary} href="/platform/app/workspace/preview">
+          <Eye size={17} aria-hidden="true" /> Open buyer preview
+        </Link>
+      </header>
       {content && <nav className={editor.sectionNavigation} aria-label="Storefront editor sections">
         {editorSections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
       </nav>}
       {content ? <ContentEditor content={content} key={JSON.stringify(selectedDesign)} selectedDesign={selectedDesign} olaArtwork={ola} layoutProducts={layoutProducts} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
-      <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
     </div>
   );
 }

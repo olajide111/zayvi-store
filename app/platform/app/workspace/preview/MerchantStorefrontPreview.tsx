@@ -1,5 +1,6 @@
 import { merchantPreviewDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import Link from "next/link";
+import { ArrowUpRight, PanelsTopLeft } from "lucide-react";
 import ProductVideoLink from "@/components/themes/ProductVideoLink";
 import Image from "next/image";
 import { headers } from "next/headers";
@@ -255,22 +256,30 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
 
   return (
     <div id="merchant-preview-top" className={`${shop.shop} ${previewStyles.previewStore}`} data-merchant-buyer-preview data-theme={design?.theme.id} style={themeVars}>
-      <div className={previewStyles.toolbar}>
-        <div>
-          <Link className={previewStyles.previewBrand} href="/platform/app/workspace" aria-label="Zayvi merchant overview">
-            <ZayviWordmark alt="Zayvi" className={previewStyles.previewLogo} />
-          </Link>
-          <span><strong>Private Preview</strong> · {trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer view"} · Test mode</span>
-          {trial
-            ? <Link href={merchantThemeEditorHref(trial.design)} target="_top">Choose this theme</Link>
-            : <Link href="/platform/app/workspace/content#storefront-design">Edit design</Link>}
-          <Link href={`${previewPath}?market=${marketCode}&channel=marketplace`}>Marketplace listings preview</Link>
-          {(isDraft || trial) && <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>}
+      <aside className={previewStyles.toolbar} aria-label="Storefront preview controls">
+        <div className={previewStyles.toolbarRow}>
+          <div className={previewStyles.toolbarIdentity}>
+            <Link className={previewStyles.previewBrand} href="/platform/app/workspace" aria-label="Zayvi merchant overview">
+              <ZayviWordmark alt="Zayvi" className={previewStyles.previewLogo} />
+            </Link>
+            <div>
+              <strong>{trial ? "Theme trial" : isDraft ? "Saved draft" : "Buyer preview"}</strong>
+              <span>{market.name} · {market.currency} · Test mode</span>
+            </div>
+          </div>
+          <nav className={previewStyles.toolbarActions} aria-label="Preview actions">
+            {trial
+              ? <Link className={previewStyles.toolbarPrimary} href={merchantThemeEditorHref(trial.design)} target="_top">Choose this theme</Link>
+              : <Link className={previewStyles.toolbarPrimary} href="/platform/app/workspace/content#storefront-design"><PanelsTopLeft size={16} aria-hidden="true" /> Edit storefront</Link>}
+            {isDraft || trial
+              ? <Link href={`${previewPath}?market=${marketCode}`}>View published Preview</Link>
+              : content?.draft && <Link href={`${previewPath}?market=${marketCode}&view=draft`}>View saved draft</Link>}
+            <Link href={`${previewPath}?market=${marketCode}&channel=marketplace`}>Marketplace preview <ArrowUpRight size={14} aria-hidden="true" /></Link>
+          </nav>
         </div>
         {isHammy && hammyCatalogue === null && <p role="status">Hammy’s existing UK listings are temporarily unavailable.</p>}
         {query.view === "draft" && !isDraft && <p role="status">Using the published content because there is no saved draft.</p>}
-
-      </div>
+      </aside>
       {sharedTheme ? (
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? query.shop ?? ""}`}
           theme={{ ...design.theme, ...design.appearance.colours }} storeId={store.id} storeName={isHammy ? "Hammy Store" : store.name}
