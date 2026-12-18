@@ -547,7 +547,8 @@ export default function AdminOrderDetailPage({
 
                       {allocation.printful && (
                         <PrintfulAllocationPanel orderId={order.id} allocationId={allocation.id} paid={order.paymentStatus === "paid"}
-                          allowExistingDraft={order.source === "preview" && order.marketCode === "GB" && typeof window !== "undefined" && window.location.hostname === "preview.zayvi.store"}
+                          ukPreview={order.source === "preview" && order.marketCode === "GB" && typeof window !== "undefined" && window.location.hostname === "preview.zayvi.store"}
+                          deliveryAddress={order.deliveryAddress}
                           printful={allocation.printful} onChanged={() => void loadFulfilmentPlan()} />
                       )}
 
