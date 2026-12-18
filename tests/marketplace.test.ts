@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMarketplaceProduct, marketplaceProductHref, olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "../lib/marketplace";
+import { isMarketplaceProduct, marketplaceBrowse, marketplaceBrowseHref, marketplaceProductHref, olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "../lib/marketplace";
 import { merchantWorkspaceResume } from "../lib/merchant-workspace-resume";
 import type { PublishedOlaListing } from "../lib/marketplace-review";
 import type { StorefrontProduct } from "../lib/storefront-products";
@@ -75,4 +75,22 @@ test("Ola test checkout accepts only the selected published listing for that mar
   assert.equal(await readOlaMarketplaceCheckoutListing(runtime, "Ola", "GB", "unlisted"), null);
   const withdrawn = { ...runtime, marketplace: { listings: async () => [] } };
   assert.equal(await readOlaMarketplaceCheckoutListing(withdrawn, "Ola", "GB", listing.id), null);
+});
+
+test("Marketplace combines eligible offers and applies category, seller, search and price filters in one market", () => {
+  const ola: PublishedOlaListing = {
+    id: "d62c0bcd-c5a8-4946-8655-d879dc3b4eb0", name: "Raffia clutch", price: "1800",
+    market: "NG", description: "Handwoven in Lagos", category: "Accessories",
+  };
+  const uk = { ...ola, id: "2bb6eeac-93a6-476e-a10f-e04245ffd942", market: "GB" as const };
+  const fixtures = [offer, { ...offer, id: "hidden", publicationStatus: "pending_review" } satisfies StorefrontProduct];
+  const browse = (query: Parameters<typeof marketplaceBrowse>[1]) => marketplaceBrowse("NG", query, fixtures, [ola, uk]);
+  assert.deepEqual(browse({ sort: "price-low" }).results.map(card => card.id), [offer.id, ola.id]);
+  assert.deepEqual(browse({ category: "Accessories", sort: "price-high" }).results.map(card => card.id), [ola.id, offer.id]);
+  assert.deepEqual(browse({ seller: "ola", q: "lagos raffia" }).results.map(card => card.href), [
+    olaMarketplaceCheckoutHref("NG", ola.id),
+  ]);
+  assert.deepEqual(browse({ seller: "zayvi", q: "raffia" }).results, []);
+  assert.equal(marketplaceBrowseHref("NG", { q: "bag & scarf", category: "Bags & Accessories", sort: "recommended" }),
+    "/marketplace?market=NG&q=bag+%26+scarf&category=Bags+%26+Accessories");
 });
