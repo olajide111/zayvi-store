@@ -2,28 +2,28 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ExternalLink, Menu, X } from "lucide-react";
+import { ArrowRight, Boxes, ClipboardList, CreditCard, Eye, Images, LayoutDashboard, Menu, PackageSearch, PanelsTopLeft, Truck, X, type LucideIcon } from "lucide-react";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { usePathname } from "next/navigation";
 import styles from "./workspace.module.css";
 
 const workspace = "/platform/app/workspace";
-const overview = ["", "Overview"] as const;
+const overview = ["", "Overview", LayoutDashboard] as const;
 const groups = [
   {
     id: "products",
     title: "Products",
-    pages: [["/catalogue", "Catalogue"], ["/sourcing", "Sourcing"]],
+    pages: [["/catalogue", "Catalogue", Boxes], ["/sourcing", "Sourcing", PackageSearch]],
   },
   {
     id: "store-design",
     title: "Store design",
-    pages: [["/content", "Storefront editor"], ["/themes", "Theme gallery"]],
+    pages: [["/content", "Storefront editor", PanelsTopLeft], ["/themes", "Theme gallery", Images]],
   },
   {
     id: "selling",
     title: "Selling",
-    pages: [["/delivery", "Delivery"], ["/payments", "Payments"], ["/orders", "Orders"]],
+    pages: [["/delivery", "Delivery", Truck], ["/payments", "Payments", CreditCard], ["/orders", "Orders", ClipboardList]],
   },
 ] as const;
 
@@ -51,9 +51,9 @@ export default function WorkspaceNavigation() {
   const menuOpen = menuPath === pathname;
   const closeMenu = () => setMenuPath(null);
 
-  const pageLink = ([path, label]: readonly [string, string]) => (
+  const pageLink = ([path, label, Icon]: readonly [string, string, LucideIcon]) => (
     <Link key={path} href={workspace + path} aria-current={path === sectionPath ? "page" : undefined} onClick={closeMenu}>
-      {label}
+      <Icon size={17} strokeWidth={1.8} aria-hidden="true" />{label}
     </Link>
   );
 
@@ -87,7 +87,7 @@ export default function WorkspaceNavigation() {
           ))}
         </nav>
         <Link className={styles.previewLink} href={workspace + "/preview"} onClick={closeMenu}>
-          Buyer preview <ExternalLink size={15} aria-hidden="true" />
+          <Eye size={17} aria-hidden="true" />Buyer preview
         </Link>
         {next && (
           <div className={styles.journey}>

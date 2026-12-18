@@ -10,6 +10,7 @@ import ConnectionForm from "./ConnectionForm";
 import TestCheckoutForm from "./TestCheckoutForm";
 import CheckoutFrame, { CheckoutIssue, CheckoutTotals, CheckoutVerified } from "../checkout/CheckoutFrame";
 import styles from "../../../platform.module.css";
+import workspace from "../workspace.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 const formatAmount = (minor: number) => naira.format(minor / 100);
@@ -146,7 +147,9 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             </>
           ) : connection ? (
             <>
-              <p role="status"><strong>{canReplace || binding === "unconfirmed" ? "Payee verification required" : status[connection.status]}</strong></p>
+              <p role="status"><strong className={workspace.statusBadge} data-status={binding === "active" && connection.status === "active" ? "ready" : "attention"}>
+                {canReplace || binding === "unconfirmed" ? "Payee verification required" : status[connection.status]}
+              </strong></p>
               {connection.status === "pending" && !canReplace && connection.approvalUrl && (
                 <a href={connection.approvalUrl} target="_blank" rel="noreferrer" className={styles.textLink}>Approve in Kredal Pay (opens in a new tab)</a>
               )}

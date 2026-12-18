@@ -1,9 +1,10 @@
 .page { width: min(calc(100% - 32px), 1120px); margin-inline: auto; padding-block: 32px 60px; }
 .heading, .orderHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.heading h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.08; }
+.heading h1 { font-size: clamp(2rem, 4vw, 3.15rem); line-height: 1.1; letter-spacing: -.045em; font-weight: 680; }
 .heading p, .orderHeading p, .empty p { color: var(--muted); margin-top: 6px; }
 .filters { margin-block: 20px 16px; }
-.empty, .order { border: 1px solid var(--line); border-radius: 13px; padding: clamp(16px, 4vw, 25px); background: white; }
+.empty, .order { border: 1px solid var(--workspace-line); border-radius: 12px; padding: clamp(16px, 4vw, 25px); background: var(--workspace-surface); }
+.empty { border-inline-start: 3px solid var(--workspace-focus); }
 .empty, .list { margin-top: 16px; }
 .empty h2, .list h2 { font-size: 1.25rem; font-weight: 700; }
 .empty a { margin-top: 12px; }

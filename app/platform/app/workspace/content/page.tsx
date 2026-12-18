@@ -7,6 +7,16 @@ import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import ContentEditor from "./ContentEditor";
 import styles from "../../../platform.module.css";
+import editor from "./content-editor.module.css";
+
+const editorSections = [
+  ["storefront-design", "Theme"],
+  ["storefront-homepage", "Homepage"],
+  ["storefront-information", "Store information"],
+  ["storefront-navigation", "Menu links"],
+  ["storefront-custom-tabs", "Custom tabs"],
+  ["storefront-actions", "Save and publish"],
+] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ theme?: string; palette?: string; font?: string; options?: string }> }) {
   const session = await getMerchantPreviewSession();
@@ -30,6 +40,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Design your storefront<span>.</span></h1>
       <p className={styles.lead}>Choose a theme, edit your store content, then publish to your private buyer preview.</p>
+      {content && <nav className={editor.sectionNavigation} aria-label="Storefront editor sections">
+        {editorSections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+      </nav>}
       {content ? <ContentEditor content={content} key={JSON.stringify(selectedDesign)} selectedDesign={selectedDesign} olaArtwork={ola} layoutProducts={layoutProducts} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
       <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
     </div>

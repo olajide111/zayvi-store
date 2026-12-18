@@ -48,7 +48,7 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
         <section id="storefront-design" className={editor.section} aria-labelledby="theme-heading">
           <h2 id="theme-heading">Theme and appearance</h2>
           <p>Try a theme with your catalogue before you save it. Changes here publish only to your private Preview.</p>
-          <div className={styles.actions}>
+          <div className={editor.previewActions}>
             <Link className={styles.onboardingSecondary} href="/platform/app/workspace/themes" target="_blank" rel="noopener">Browse themes</Link>
           </div>
           <label htmlFor="merchant-theme">Storefront theme</label>
@@ -95,25 +95,25 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
           )}
           {paletteError && <p role="alert">Choose background and text colours with at least 4.5:1 contrast to preview or save.</p>}
           {flexible && <input type="hidden" name="designOptions" value={merchantDesignOptions(design)} />}
-          <div className={styles.actions}>
-            {!paletteError && <Link className={styles.textLink}
+          <div className={editor.previewActions}>
+            {!paletteError && <Link className={styles.primary}
               href={`/platform/app/workspace/themes/${design.themeId}?${lookQuery}`}
               target="_blank" rel="noopener">Preview with my catalogue</Link>}
-            <Link className={styles.textLink} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
-            <Link className={styles.textLink} href={preview} target="_blank" rel="noopener">View published Preview</Link>
+            <Link className={styles.onboardingSecondary} href={`${preview}?view=draft`} target="_blank" rel="noopener">View saved draft</Link>
+            <Link className={styles.onboardingSecondary} href={preview} target="_blank" rel="noopener">View published Preview</Link>
           </div>
           <p>Saved draft: {savedTheme ?? "No theme saved"} · Published Preview: {publishedTheme ?? "No theme published"}</p>
         </section>
         {flexible && <StorefrontLayoutEditor layout={composition} products={layoutProducts}
           onChange={next => setDesign(current => ({ ...current, composition: next }))} />}
-        <section className={editor.section} aria-labelledby="homepage-heading">
+        <section id="storefront-homepage" className={editor.section} aria-labelledby="homepage-heading">
           <h2 id="homepage-heading">Homepage</h2>
           <label htmlFor="preview-headline">Homepage headline</label>
           <input id="preview-headline" name="headline" required maxLength={100} value={headline} onChange={event => setHeadline(event.target.value)} />
           <label htmlFor="preview-intro">Homepage introduction</label>
           <textarea id="preview-intro" name="intro" required maxLength={600} rows={4} value={intro} onChange={event => setIntro(event.target.value)} />
         </section>
-        <section className={editor.section} aria-labelledby="store-info-heading">
+        <section id="storefront-information" className={editor.section} aria-labelledby="store-info-heading">
           <h2 id="store-info-heading">Store information</h2>
           <label htmlFor="preview-about">About Us (optional)</label>
           <textarea id="preview-about" name="about" maxLength={merchantContentLimit} rows={4} value={about} onChange={event => setAbout(event.target.value)} />
@@ -123,7 +123,7 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
           <textarea id="preview-policies" name="deliveryAndReturns" maxLength={merchantContentLimit} rows={4}
             value={deliveryAndReturns} onChange={event => setDeliveryAndReturns(event.target.value)} />
         </section>
-        <section className={editor.section} aria-labelledby="store-menu-heading">
+        <section id="storefront-navigation" className={editor.section} aria-labelledby="store-menu-heading">
           <h2 id="store-menu-heading">Standard storefront links</h2>
           <label htmlFor="preview-menu-mode">Menu links</label>
           <select id="preview-menu-mode" name="customMenu" value={customMenu ? "on" : "off"}
@@ -148,7 +148,7 @@ export default function ContentEditor({ content, selectedDesign, olaArtwork = fa
           </>}
         </section>
         <StorefrontTabsEditor initialTabs={initialCopy?.tabs ?? []} olaArtwork={olaArtwork} />
-        <div className={styles.actions}>
+        <div id="storefront-actions" className={editor.saveActions}>
           <button className={styles.onboardingSecondary} type="submit" disabled={Boolean(paletteError)} name="intent" value="save">Save storefront draft</button>
           <button className={styles.primary} type="submit" disabled={Boolean(paletteError)} name="intent" value="publish">Publish to private Preview</button>
         </div>

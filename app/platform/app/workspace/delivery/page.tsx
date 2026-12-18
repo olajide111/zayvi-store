@@ -43,9 +43,9 @@ export default async function MerchantDeliveryPage({ searchParams }: { searchPar
           <h2 id="delivery-next">Before checkout</h2>
           <ul>
             <li><strong>Save your delivery terms</strong><p>Set the area, fee and estimated business days for the selected market.</p></li>
-            <li>{delivery?.market === "NG" ? (
-              <Link className={styles.textLink} href="/platform/app/workspace/payments">Connect payments</Link>
-            ) : <Link className={styles.textLink} href="/platform/app/workspace/checkout?market=GB">Test UK checkout</Link>}</li>
+            <li>{market === "NG" ? (
+              <Link className={styles.onboardingSecondary} href="/platform/app/workspace/payments">Open payment setup</Link>
+            ) : <Link className={styles.onboardingSecondary} href="/platform/app/workspace/checkout?market=GB">Test UK checkout</Link>}</li>
           </ul>
         </aside>
       </div>

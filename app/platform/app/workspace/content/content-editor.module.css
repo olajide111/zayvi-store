@@ -2,8 +2,38 @@
   min-width: 0;
   padding-block: 18px;
   border-bottom: 1px solid var(--line);
+  scroll-margin-top: 1rem;
 }
 
+.sectionNavigation, .previewActions, .saveActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sectionNavigation { margin-block: 16px; }
+.sectionNavigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+  color: var(--workspace-accent);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.sectionNavigation a:hover { background: var(--workspace-tint); }
+.sectionNavigation a:focus-visible { outline: 2px solid var(--workspace-focus); outline-offset: 2px; }
+.previewActions { margin-block: 12px; }
+.saveActions {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--workspace-tint);
+  scroll-margin-top: 1rem;
+}
 .section h2 { font-size: clamp(1.35rem, 2.5vw, 1.85rem); margin-bottom: 8px; }
 .section p { margin-block: 4px 12px; color: var(--muted); }
 .section label { display: block; margin-top: 12px; }
@@ -15,20 +45,22 @@
   gap: 16px;
 }
 
-.tab { min-width: 0; padding: 14px; border: 1px solid var(--line); }
+.tab { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; }
 .tab legend { max-width: 100%; padding-inline: 6px; font-weight: 650; overflow-wrap: anywhere; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .controls button, .addTab {
   min-height: 44px;
-  border: 1px solid #aab49d;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
   padding-inline: 10px;
-  background: #fff;
+  background: var(--workspace-surface);
+  color: var(--workspace-accent);
   font-weight: 600;
 }
 
 .controls button:disabled, .addTab:disabled { opacity: .55; cursor: default; }
-.controls button:enabled:hover, .addTab:enabled:hover { background: #edf2e5; }
+.controls button:enabled:hover, .addTab:enabled:hover { background: var(--workspace-hover); }
 .addTab { margin-top: 12px; }
 
 .designOptions {

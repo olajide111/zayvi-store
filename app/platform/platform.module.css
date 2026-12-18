@@ -273,6 +273,10 @@
   font-weight: 680;
 }
 
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .innerPage h1 span {
+  color: var(--workspace-focus);
+}
+
 :where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .innerPage h2 {
   font-size: clamp(1.2rem, 2.2vw, 1.55rem);
   line-height: 1.25;
@@ -297,16 +301,60 @@
   text-align: center;
 }
 
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .primary {
+  background: var(--workspace-accent);
+  color: #fff;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .primary:hover {
+  background: var(--workspace-accent-hover);
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingSecondary {
+  border-color: var(--workspace-border);
+  color: var(--workspace-accent);
+  background: var(--workspace-surface);
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingSecondary:hover {
+  background: var(--workspace-hover);
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) :is(.onboardingForm, .onboardingChecklist) {
+  min-width: 0;
+  border-color: var(--workspace-line);
+  border-radius: 12px;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingChecklist {
+  background: var(--workspace-tint);
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingChecklist li {
+  border-color: var(--workspace-border);
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingForm :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), textarea, select) {
+  min-width: 0;
+  border-color: var(--workspace-border);
+  border-radius: 8px;
+}
+
+:where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .onboardingForm :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+
 :where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .textLink {
-  color: #33482a;
+  color: var(--workspace-accent);
   font-size: .875rem;
   text-decoration: underline;
-  text-decoration-color: #8c9a82;
+  text-decoration-color: var(--workspace-border);
   text-underline-offset: .19em;
 }
 
 :where([data-merchant-workspace]:not(:has([data-merchant-buyer-preview], [data-merchant-checkout]))) .textLink:hover {
-  color: #1c2c16;
+  color: var(--workspace-accent-hover);
   text-decoration-color: currentColor;
 }
 
