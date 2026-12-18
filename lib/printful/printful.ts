@@ -251,7 +251,7 @@ export type PrintfulCheckRecipient = { address1: string; city: string; country_c
 export type PrintfulCheckItem = { variantId: number; quantity: number; fileUrl?: string; placement?: PrintfulPlacement };
 
 const money = (value: unknown): number | null => {
-  const n = typeof value === "string" ? Number(value) : typeof value === "number" ? value : NaN;
+  const n = typeof value === "string" && value.trim() ? Number(value) : typeof value === "number" ? value : NaN;
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
 };
 
@@ -319,6 +319,53 @@ export async function estimatePrintfulCosts(token: string, recipient: PrintfulCh
   const estimate = parsePrintfulCostEstimate(body);
   if (!estimate) throw new PrintfulError("Printful did not return a cost estimate.", 502);
   return estimate;
+}
+
+export type PrintfulDraftReview = {
+  id: number;
+  items: PrintfulOrderView["items"];
+  recipient: {
+    name: string; line1: string; line2: string; city: string; postcode: string; countryCode: string;
+  } | null;
+  costs: PrintfulCostEstimate | null;
+};
+
+/** Reviews only a draft whose Printful reference matches the linked allocation. */
+export async function getPrintfulDraftReview(
+  token: string,
+  orderId: number,
+  references: string[],
+  fetchImpl: PrintfulFetch,
+): Promise<PrintfulDraftReview> {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) throw new PrintfulError("Enter a valid Printful order number.", 400);
+  const body = await call(token, `/orders/${orderId}`, fetchImpl);
+  const order = parsePrintfulOrderView(body);
+  if (order?.id !== orderId || !order.externalId || !references.includes(order.externalId)) {
+    throw new PrintfulError("The Printful reference does not match this allocation.", 409);
+  }
+  if (order.status !== "draft") throw new PrintfulError("Printful no longer shows this order as a draft. Refresh its status.", 409);
+
+  const result = record(record(body).result);
+  const savedRecipient = record(result.recipient);
+  const recipient = savedRecipient.address1 ? {
+    name: safeText(savedRecipient.name).trim(),
+    line1: safeText(savedRecipient.address1, 200).trim(),
+    line2: safeText(savedRecipient.address2, 200).trim(),
+    city: safeText(savedRecipient.city).trim(),
+    postcode: safeText(savedRecipient.zip, 20).trim(),
+    countryCode: safeText(savedRecipient.country_code, 2).toUpperCase(),
+  } : null;
+  const savedItems = Array.isArray(result.items) ? result.items : [];
+  const items = order.items.map((item, itemIndex) => ({
+    ...item,
+    name: safeText(record(record(savedItems[itemIndex]).product).name, 180) || item.name,
+    files: item.files.map(file => ({ ...file, previewUrl: httpsUrl(file.previewUrl) })),
+  }));
+  const costs = parsePrintfulCostEstimate(body);
+  return {
+    id: order.id, recipient, items,
+    costs: costs && costs.total !== null && /^[A-Z]{3}$/.test(costs.currency) ? costs : null,
+  };
 }
 
 // ---- One Printful order per Zayvi supplier allocation (draft only; nothing here confirms or pays) ----

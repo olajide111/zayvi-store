@@ -1,13 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildPrintfulDraftBody, checkPrintfulConnection, cleanPrintfulDraft, createPrintfulDraft, getPrintfulOrder, parsePrintfulOrder, parsePrintfulOrderView} from '../lib/printful/printful';
+import {buildPrintfulDraftBody, checkPrintfulConnection, cleanPrintfulDraft, createPrintfulDraft, getPrintfulDraftReview, getPrintfulOrder, parsePrintfulOrder, parsePrintfulOrderView, type PrintfulFetch} from '../lib/printful/printful';
 
 const good = {
   externalId: 'ZV-2001',
   recipient: {name: 'Ada Obi', address1: '1 High Street', city: 'London', countryCode: 'gb', zip: 'N1 1AA', email: 'ada@example.com'},
   items: [{variantId: 4012, quantity: 1, fileUrl: 'https://example.com/design.png'}],
 };
+
+const linkedDraft = {
+  id: 42,
+  external_id: "ZV-2001",
+  status: "draft",
+  recipient: { name: "QA Recipient", address1: "1 Test Street", city: "London", zip: "N1 1AA", country_code: "GB", email: "private@example.com", phone: "private" },
+  items: [{
+    name: "Dad cap", variant_id: 7856, quantity: 1,
+    product: { name: "Dad cap (Light Blue / One size)" },
+    files: [
+      { type: "front_dtf_hat", status: "ok", filename: "mark.png", preview_url: "https://files.cdn.printful.com/mark.png", url: "https://storage.example.com/source.png" },
+      { type: "preview", status: "ok", preview_url: "https://user:pass@files.cdn.printful.com/mockup.png" },
+    ],
+  }],
+  costs: { currency: "GBP", subtotal: "10.00", shipping: "3.00", vat: "2.60", tax: "", total: "15.60" },
+  retail_costs: { currency: "GBP", total: "35.95" },
+};
+
+test("linked draft review issues one GET and shows the Printful item, address and supplier cost", async () => {
+  const calls: Parameters<PrintfulFetch>[] = [];
+  const fetchImpl: PrintfulFetch = async (...args) => {
+    calls.push(args);
+    return { ok: true, status: 200, json: async () => ({ result: linkedDraft }) };
+  };
+  const review = await getPrintfulDraftReview("server-token", 42, ["ZV-2001", "zv-stable-key"], fetchImpl);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "https://api.printful.com/orders/42");
+  assert.equal(calls[0][1]?.method, "GET");
+  assert.equal(calls[0][1]?.body, undefined);
+  assert.equal(review.items[0].name, "Dad cap (Light Blue / One size)");
+  assert.equal(review.items[0].variantId, 7856);
+  assert.equal(review.items[0].files[1].previewUrl, null);
+  assert.deepEqual(review.recipient, { name: "QA Recipient", line1: "1 Test Street", line2: "", city: "London", postcode: "N1 1AA", countryCode: "GB" });
+  assert.equal(review.costs?.total, 15.6);
+  assert.equal(review.costs?.tax, null);
+  assert.doesNotMatch(JSON.stringify(review), /private|server-token|source\.png|35\.95/);
+});
+
+test("review requires the linked ID, an expected reference and draft status, and leaves missing costs unknown", async () => {
+  const read = (overrides: Partial<typeof linkedDraft>): PrintfulFetch => async () =>
+    ({ ok: true, status: 200, json: async () => ({ result: { ...linkedDraft, ...overrides } }) });
+
+  for (const draft of [{ id: 41 }, { external_id: "different" }, { status: "pending" }]) {
+    await assert.rejects(getPrintfulDraftReview("token", 42, ["ZV-2001"], read(draft)), { name: "PrintfulError", statusCode: 409 });
+  }
+  const review = await getPrintfulDraftReview("token", 42, ["zv-stable-key"], read({
+    external_id: "zv-stable-key",
+    costs: { ...linkedDraft.costs, total: "" },
+  }));
+  assert.equal(review.costs, null);
+});
 
 test('a complete order is accepted and the country is upper-cased', () => {
   const r = cleanPrintfulDraft(good);

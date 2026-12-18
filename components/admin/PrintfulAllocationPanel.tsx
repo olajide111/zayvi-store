@@ -2,6 +2,7 @@
 
 import { guidanceForState } from "@/lib/printful/status-policy";
 import { useState, type FormEvent } from "react";
+import PrintfulDraftReviewPanel, { type ReviewAddress } from "./PrintfulDraftReviewPanel";
 
 export type PrintfulAllocationView = {
   orderId: number | null;
@@ -20,19 +21,21 @@ const stateLabels: Record<string, string> = {
  * Staff panel for one Printful supplier allocation on a PAID order. Create, link or refresh a draft.
  * Confirming and paying Printful is a separate staff approval and is deliberately not offered here.
  */
-export default function PrintfulAllocationPanel({ orderId, allocationId, paid, printful, allowExistingDraft, onChanged }: {
-  orderId: string; allocationId: string; paid: boolean; printful: PrintfulAllocationView; allowExistingDraft?: boolean; onChanged: () => void;
+export default function PrintfulAllocationPanel({ orderId, allocationId, paid, printful, ukPreview, deliveryAddress, onChanged }: {
+  orderId: string; allocationId: string; paid: boolean; printful: PrintfulAllocationView; ukPreview?: boolean;
+  deliveryAddress?: ReviewAddress | null; onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [draftId, setDraftId] = useState("");
+  const endpoint = `/api/admin/orders/${orderId}/fulfilment-plan/allocations/${allocationId}/printful`;
 
   async function run(action: "create" | "refresh" | "attach") {
     if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/admin/orders/${orderId}/fulfilment-plan/allocations/${allocationId}/printful`, {
+      const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...(action === "attach" ? { printfulOrderId: Number(draftId) } : {}) }),
       });
       const data = await response.json().catch(() => null);
@@ -75,7 +78,7 @@ export default function PrintfulAllocationPanel({ orderId, allocationId, paid, p
           )}
         </div>
       </div>
-      {paid && allowExistingDraft && printful.orderId === null && (
+      {paid && ukPreview && printful.orderId === null && (
         <details className="mt-3">
           <summary className="cursor-pointer font-semibold">Link an existing Printful draft</summary>
           <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={submitDraftLink}>
@@ -95,6 +98,9 @@ export default function PrintfulAllocationPanel({ orderId, allocationId, paid, p
         <p role={g.category === "needs_staff" ? "alert" : undefined} className={"mt-2 " + (g.category === "needs_staff" ? "font-semibold text-amber-900" : "text-[#52635b]")}>{g.message}</p>
       ); })()}
       {printful.lastError && <p role="alert" className="mt-2 text-red-800">{printful.lastError}</p>}
+      {ukPreview && printful.orderId !== null && printful.state === "draft" && (
+        <PrintfulDraftReviewPanel key={printful.orderId} endpoint={endpoint} expectedAddress={deliveryAddress} />
+      )}
       {printful.shipments.length > 0 && (
         <ul className="mt-2 space-y-1" aria-label="Shipments">
           {printful.shipments.map(item => (

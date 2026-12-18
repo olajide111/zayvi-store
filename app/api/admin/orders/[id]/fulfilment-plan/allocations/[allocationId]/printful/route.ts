@@ -5,7 +5,7 @@ import { callZayviAwsApi } from "@/lib/aws-api";
 import { isMerchantPreviewRequest } from "@/lib/merchant-preview-connection";
 import { AllocationDraftError, assertPrintfulDraftItem, assertPrintfulDraftReference, ensurePrintfulDraft, type ReservedAllocation } from "@/lib/printful/allocation-draft";
 import {
-  PrintfulError, createPrintfulDraft, getPrintfulOrder, getPrintfulOrderByExternalId, getPrintfulOrderStatus, type PrintfulFetch,
+  PrintfulError, createPrintfulDraft, getPrintfulDraftReview, getPrintfulOrder, getPrintfulOrderByExternalId, getPrintfulOrderStatus, type PrintfulFetch,
 } from "@/lib/printful/printful";
 
 export const runtime = "nodejs";
@@ -14,6 +14,39 @@ export const maxDuration = 30;
 
 const noStore = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+type RouteContext = { params: Promise<{ id: string; allocationId: string }> };
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  if (!hasAdminSession(request)) return noStore({ error: "Unauthorised" }, 401);
+  if (!isMerchantPreviewRequest(request)) return noStore({ error: "Draft review is available in Preview." }, 404);
+  const { id, allocationId } = await context.params;
+  if (!uuid.test(id) || !uuid.test(allocationId)) return noStore({ error: "That order or allocation was not found." }, 404);
+  const token = process.env.PRINTFUL_API_TOKEN;
+  if (!token) return noStore({ error: "Printful is not connected." }, 503);
+
+  const [details, linked] = await Promise.all([
+    callZayviAwsApi(`/orders/${id}`),
+    callZayviAwsApi(`/orders/${id}/fulfilment-plan/allocations/${allocationId}/printful/read`, { method: "POST", body: {} }),
+  ]);
+  if (!details.ok || !linked.ok) {
+    const missing = details.status === 404 || linked.status === 404;
+    return noStore({ error: missing ? "That order or allocation was not found." : "Could not verify the linked allocation. Try again." }, missing ? 404 : 502);
+  }
+  const order = (details.data as { order?: { id: string; orderNumber: string; source: string; marketCode: string } } | null)?.order;
+  if (order?.id !== id || order.source !== "preview" || order.marketCode !== "GB" || !order.orderNumber) {
+    return noStore({ error: "A UK Preview order is required." }, 404);
+  }
+  const allocation = (linked.data as { printful?: Pick<ReservedAllocation, "printfulOrderId" | "externalKey"> } | null)?.printful;
+  if (!allocation?.printfulOrderId || !allocation.externalKey) return noStore({ error: "There is no linked Printful draft to review." }, 404);
+
+  try {
+    const review = await getPrintfulDraftReview(token, allocation.printfulOrderId, [order.orderNumber, allocation.externalKey], fetch);
+    return noStore({ review });
+  } catch (error) {
+    if (error instanceof PrintfulError && error.statusCode === 409) return noStore({ error: error.message }, 409);
+    return noStore({ error: "Could not read the linked draft from Printful. Try again." }, 502);
+  }
+}
 
 /**
  * Staff action on a PAID Zayvi order, for one Printful supplier allocation.
@@ -22,7 +55,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  *  - {"action":"refresh"} reads Printful's state and tracking, and records it. A failed refresh keeps the last known state.
  * Confirming and charging Printful is a separate staff approval and is not part of this route.
  */
-export async function POST(request: NextRequest, context: { params: Promise<{ id: string; allocationId: string }> }) {
+export async function POST(request: NextRequest, context: RouteContext) {
   if (!hasAdminSession(request)) return noStore({ error: "Unauthorised" }, 401);
   const { id, allocationId } = await context.params;
   if (!uuid.test(id) || !uuid.test(allocationId)) return noStore({ error: "That order or allocation was not found." }, 404);

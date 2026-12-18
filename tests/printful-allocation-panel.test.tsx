@@ -34,3 +34,10 @@ test("a linked draft shows status, last-checked time, split shipments and a fail
   assert.match(html, /Refresh from Printful/);
   assert.doesNotMatch(html, /Create Printful draft/);
 });
+
+test("only a linked UK Preview draft has the read-only review action", () => {
+  const draft = { ...none, orderId: 901, state: "draft" };
+  assert.match(renderToStaticMarkup(<PrintfulAllocationPanel {...base} paid ukPreview printful={draft} />), /Review Printful draft/);
+  assert.doesNotMatch(renderToStaticMarkup(<PrintfulAllocationPanel {...base} paid printful={draft} />), /Review Printful draft/);
+  assert.doesNotMatch(renderToStaticMarkup(<PrintfulAllocationPanel {...base} paid ukPreview printful={{ ...draft, state: "pending" }} />), /Review Printful draft/);
+});
