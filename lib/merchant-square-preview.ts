@@ -4,6 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
 import { buildHammySquareQuote, buildMerchantSquareQuote, parseHammySquareVariant, parseMerchantCheckoutProduct } from "./merchant-square-quote";
 import { isHammyMerchantStore } from "./hammy-merchant-catalogue";
+import { storeMayUseConnection } from "./store-payment-scope";
 import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
 
 export { squareSandboxConfigured } from "./merchant-preview-connection";
@@ -58,7 +59,9 @@ export function squareQuoteFingerprint(quote: SquareQuote) {
 }
 
 export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean, buyerOrderNumber?: string) {
-  if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
+  if (!squareSandboxConfigured() || (quote.variantSku && !storeMayUseConnection("hammy", "square"))) {
+    throw new Error("Square sandbox unavailable.");
+  }
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
   if (sample || quote.productId) callback.searchParams.set("market", "GB");

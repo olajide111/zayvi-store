@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { readHammySquareListing, readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
 import { buildHammySquareQuote, hammySquareTestAddress, parseHammySquareVariant } from "@/lib/merchant-square-quote";
+import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
@@ -106,7 +107,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Open delivery settings</Link>
               </div>
             </CheckoutIssue>
-          ) : !squareSandboxConfigured() ? <CheckoutIssue title="Card testing is unavailable"><p>Return to checkout tests to review your UK setup.</p></CheckoutIssue> : (
+          ) : !squareSandboxConfigured() || (hammyCheckout && !storeMayUseConnection("hammy", "square")) ? <CheckoutIssue title="Card testing is unavailable"><p>Return to checkout tests to review your UK setup.</p></CheckoutIssue> : (
             <>
               {hammyCheckout && <p>UK test delivery address<br />{hammySquareTestAddress.line1}, {hammySquareTestAddress.city}, {hammySquareTestAddress.postcode}, United Kingdom</p>}
               <p>Continue to Square to enter your sandbox card details.</p>
