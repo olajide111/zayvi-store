@@ -1,13 +1,13 @@
-import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, ImageIcon, Search } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe2, Search } from "lucide-react";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import { isMarketplaceProduct, marketplaceProductHref, olaMarketplaceCheckoutHref } from "@/lib/marketplace";
-import { marketDetails, marketPath } from "@/lib/storefront-market";
+import { marketplaceBrowse, marketplaceBrowseHref, marketplaceSellers, type MarketplaceQuery } from "@/lib/marketplace";
+import { getMerchantPreviewRuntime } from "@/lib/merchant-preview-runtime-config";
+import { marketCode, marketDetails, marketPath } from "@/lib/storefront-market";
 import { resolveStorefrontMarket } from "@/lib/storefront-market-server";
 import type { StorefrontProduct } from "@/lib/storefront-products";
 import styles from "./marketplace.module.css";
@@ -17,133 +17,179 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type SearchParams = { market?: string; q?: string; category?: string };
-
-export default async function Marketplace({ searchParams }: { searchParams: Promise<SearchParams> }) {
+export default async function Marketplace({ searchParams }: { searchParams: Promise<MarketplaceQuery> }) {
   if (process.env.VERCEL_ENV === "production") notFound();
   const query = await searchParams;
   const selection = await resolveStorefrontMarket(query.market).catch(() => null);
   const market = selection?.market ?? "GB";
+  const unavailable = Boolean(selection?.unavailable || (query.market !== undefined && !marketCode(query.market)));
   const { currency, name: marketName } = marketDetails[market];
-  const search = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
+  const baseHref = marketplaceBrowseHref(market);
+  const [response, olaListings] = selection && !unavailable ? await Promise.all([
+    callZayviAwsApi(`/products?market=${market}`).catch(() => null),
+    getMerchantPreviewRuntime()?.marketplace.listings(market).catch(() => null) ?? null,
+  ]) : [null, null];
 
-  // The existing products endpoint serves Zayvi Store only. Private merchant
-  // storefront previews and Hammy's review catalogue use separate sources.
-  const [response, olaListings] = selection ? await Promise.all([
-    callZayviAwsApi(`/products?market=${market}`),
-    getMerchantPreviewRuntime()?.marketplace.listings(market).catch(() => []) ?? [],
-  ]) : [null, []];
   const data = response?.data as { products?: StorefrontProduct[] } | null;
-  const products = (Array.isArray(data?.products) ? data.products : [])
-    .filter(product => isMarketplaceProduct(product, market));
-  const categories = [...new Set([...products, ...olaListings].map(product => product.category).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b));
-  const category = typeof query.category === "string" && categories.includes(query.category) ? query.category : "";
-  const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const displayed = products.filter(product =>
-    (!category || product.category === category) &&
-    terms.every(term => `${product.name} ${product.category} ${product.desc} Zayvi Store`.toLowerCase().includes(term))
-  );
-  const olaDisplayed = olaListings.filter(product =>
-    (!category || product.category === category) &&
-    terms.every(term => `${product.name} ${product.category} ${product.description} Ola`.toLowerCase().includes(term))
-  );
-  const count = displayed.length + olaDisplayed.length;
-  const hasHouseCatalogue = response?.ok && Array.isArray(data?.products);
+  const houseProducts = response?.ok && Array.isArray(data?.products) ? data.products : null;
+  const { categories, sellers, results, filters } = marketplaceBrowse(market, query, houseProducts ?? [], olaListings ?? []);
+  const hasCatalogue = houseProducts !== null || olaListings !== null;
+  const partialCatalogue = hasCatalogue && (houseProducts === null || olaListings === null);
+  const filtered = Boolean(filters.q || filters.seller || filters.category);
   const price = new Intl.NumberFormat(market === "NG" ? "en-NG" : "en-GB", { style: "currency", currency });
 
   return (
     <div className={styles.shell}>
-      <a className={styles.skip} href="#marketplace-products">Skip to products</a>
+      <a className={styles.skip} href="#marketplace-content">Skip to Marketplace</a>
       <header className={styles.header}>
-        <Link href={marketPath("/marketplace", market)} aria-label="Zayvi Marketplace">
-          <ZayviWordmark className={styles.logo} />
-        </Link>
-        <nav aria-label="Zayvi navigation">
-          <Link href={marketPath("/", market)}>Zayvi Store</Link>
-          <Link href="/platform">Sell on Zayvi <ArrowUpRight size={15} aria-hidden /></Link>
-        </nav>
-      </header>
-      <main id="marketplace-products" className={styles.main}>
-        <section className={styles.masthead} aria-labelledby="marketplace-title">
-          <div>
-            <h1 id="marketplace-title">Zayvi Marketplace</h1>
-            <p>Browse products and visit the store that sells them.</p>
-          </div>
-          <nav className={styles.markets} aria-label="Shopping market">
-            {(selection?.settings.enabledMarkets ?? []).map(code => (
-              <Link key={code} href={marketPath("/marketplace", code)} aria-current={market === code ? "page" : undefined}>
-                {marketDetails[code].name} <span>{marketDetails[code].currency}</span>
-              </Link>
-            ))}
+        <div className={styles.headerInner}>
+          <Link className={styles.brand} href={baseHref} aria-label="Zayvi Marketplace home">
+            <ZayviWordmark className={styles.logo} alt="" />
+            <span>Marketplace</span>
+          </Link>
+          <nav aria-label="Zayvi navigation">
+            <Link href={marketPath("/", market)}>Zayvi Store</Link>
+            <Link className={styles.sell} href="/platform">Sell on Zayvi <ArrowUpRight size={15} aria-hidden /></Link>
           </nav>
-        </section>
-        <form className={styles.filters} action="/marketplace" role="search" aria-label="Search marketplace products">
-          <input type="hidden" name="market" value={market} />
-          <label className={styles.search}>
-            <span>Search products</span>
-            <input name="q" type="search" placeholder="Product, category or store" defaultValue={search} maxLength={100} />
-          </label>
-          <label>
-            <span>Category</span>
-            <select name="category" defaultValue={category}>
-              <option value="">All categories</option>
-              {categories.map(item => <option key={item}>{item}</option>)}
-            </select>
-          </label>
-          <button type="submit"><Search size={17} aria-hidden /> Search</button>
-        </form>
-        {!hasHouseCatalogue && !olaListings.length ? (
-          <div className={styles.empty} role="status">
-            <h2>The catalogue is temporarily unavailable</h2>
-            <Link href={marketPath("/marketplace", market)}>Try again</Link>
-          </div>
-        ) : <>
-          <div className={styles.results}>
-            <h2>{count} {count === 1 ? "product" : "products"} <span>in {marketName}</span></h2>
-            {(search || category) && <Link href={marketPath("/marketplace", market)}>Clear filters</Link>}
-          </div>
-          {count === 0 ? (
-            <div className={styles.empty}>
-              <h2>{products.length || olaListings.length ? "No products match your search" : "No marketplace listings in this market yet"}</h2>
-              {products.length + olaListings.length > 0 && <Link href={marketPath("/marketplace", market)}>Browse all products</Link>}
-            </div>
-          ) : (
-            <ul className={styles.grid}>
-              {olaDisplayed.map(product => (
-                <li key={`ola-${product.id}`} className={styles.card}>
-                  <div className={styles.cardCopy}>
-                    <p>{product.category}</p>
-                    <h3>{product.name}</h3>
-                    <strong>{price.format(Number(product.price))}</strong>
-                    <p className={styles.seller}>Sold by Ola</p>
-                    <details>
-                      <summary>Product details</summary>
-                      <p>{product.description}</p>
-                    </details>
-                    <Link className={styles.seller} href={olaMarketplaceCheckoutHref(market, product.id)}>Open Ola’s test checkout <ArrowUpRight size={14} aria-hidden /></Link>
-                  </div>
-                </li>
-              ))}
-              {displayed.map(product => (
-                <li key={product.id} className={styles.card}>
-                  <Link href={marketplaceProductHref(product, market)} className={styles.photo} aria-label={`View ${product.name} at Zayvi Store`}>
-                    {/^https:\/\//.test(product.image) || /^\/(?!\/)/.test(product.image)
-                      ? <Image src={product.image} alt="" fill unoptimized sizes="(max-width: 650px) 46vw, (max-width: 920px) 32vw, 24vw" />
-                      : <ImageIcon size={26} aria-hidden />}
+        </div>
+      </header>
+
+      <main className={styles.main} id="marketplace-content" tabIndex={-1}>
+        <div className={styles.intro}>
+          <h1>Zayvi Marketplace</h1>
+          {selection && (
+            <nav className={styles.marketPicker} aria-label="Shopping market">
+              <span><Globe2 size={16} aria-hidden /> Deliver to</span>
+              <div>
+                {selection.settings.enabledMarkets.map(code => (
+                  <Link key={code}
+                    href={marketplaceBrowseHref(code, { q: filters.q, sort: filters.sort })}
+                    aria-current={!unavailable && market === code ? "page" : undefined}>
+                    {marketDetails[code].name} <small>{marketDetails[code].currency}</small>
                   </Link>
-                  <div className={styles.cardCopy}>
-                    <p>{product.category}</p>
-                    <h3><Link href={marketplaceProductHref(product, market)}>{product.name}</Link></h3>
-                    <strong>{price.format(product.price)}</strong>
-                    <Link className={styles.seller} href={marketPath("/", market)}>Sold by Zayvi Store <ArrowUpRight size={14} aria-hidden /></Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                ))}
+              </div>
+            </nav>
           )}
+        </div>
+
+        {unavailable ? (
+          <section className={styles.empty} aria-labelledby="market-unavailable">
+            <h2 id="market-unavailable">Marketplace is unavailable in this market</h2>
+            <p>Choose an available delivery market to see its products.</p>
+          </section>
+        ) : <>
+          <form className={styles.filters} action="/marketplace" role="search" aria-label="Search marketplace products">
+            <input type="hidden" name="market" value={market} />
+            <label className={styles.search}>
+              <span>Search products</span>
+              <input name="q" type="search" placeholder="Product, category or seller" defaultValue={filters.q} maxLength={100} />
+            </label>
+            {categories.length > 0 && (
+              <label>
+                <span>Category</span>
+                <select name="category" defaultValue={filters.category}>
+                  <option value="">All categories</option>
+                  {categories.map(category => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+            )}
+            {sellers.length > 0 && (
+              <label>
+                <span>Seller</span>
+                <select name="seller" defaultValue={filters.seller}>
+                  <option value="">All sellers</option>
+                  {sellers.map(seller => <option key={seller} value={seller}>{marketplaceSellers[seller]}</option>)}
+                </select>
+              </label>
+            )}
+            {hasCatalogue && (
+              <label>
+                <span>Sort</span>
+                <select name="sort" defaultValue={filters.sort}>
+                  <option value="recommended">Recommended</option>
+                  <option value="price-low">Price: low to high</option>
+                  <option value="price-high">Price: high to low</option>
+                </select>
+              </label>
+            )}
+            <button type="submit"><Search size={17} aria-hidden /> Search</button>
+          </form>
+
+          {categories.length > 0 && (
+            <nav className={styles.categories} aria-label="Shop by category">
+              {["", ...categories].map(category => (
+                <Link key={category} href={marketplaceBrowseHref(market, { ...filters, category })}
+                  aria-current={filters.category === category ? "page" : undefined}>
+                  {category || "All products"}
+                </Link>
+              ))}
+            </nav>
+          )}
+
+          <section className={styles.products} aria-labelledby="marketplace-results">
+            <div className={styles.results}>
+              <div>
+                <h2 id="marketplace-results">{filters.category || "Shop products"}</h2>
+                {hasCatalogue && <p>{results.length} {results.length === 1 ? "product" : "products"} in {marketName}</p>}
+              </div>
+              {(filtered || filters.sort !== "recommended") && <Link href={baseHref}>Clear filters</Link>}
+            </div>
+            {partialCatalogue && (
+              <p className={styles.notice} role="status">Some listings are temporarily unavailable. You can still browse the products shown here.</p>
+            )}
+            {!hasCatalogue ? (
+              <div className={styles.empty} role="status">
+                <h3>The catalogue is temporarily unavailable</h3>
+                <a href={marketplaceBrowseHref(market, filters)}>Try again <ArrowRight size={16} aria-hidden /></a>
+              </div>
+            ) : results.length === 0 ? (
+              <div className={styles.empty}>
+                <h3>{filtered ? "No products match your filters" : "No products available in this market yet"}</h3>
+                {filtered
+                  ? <Link href={baseHref}>Browse all products <ArrowRight size={16} aria-hidden /></Link>
+                  : <Link href={marketPath("/", market)}>Browse Zayvi Store <ArrowRight size={16} aria-hidden /></Link>}
+              </div>
+            ) : (
+              <ul className={styles.grid}>
+                {results.map(product => {
+                  const safeImage = product.image && (/^https:\/\//.test(product.image) || /^\/(?!\/)/.test(product.image))
+                    ? product.image : undefined;
+                  const fromOla = product.seller === "ola";
+                  return (
+                    <li key={`${product.seller}-${product.id}`} className={styles.card}>
+                      {safeImage && (
+                        <Link href={product.href} className={styles.photo} tabIndex={-1} aria-hidden="true">
+                          <Image src={safeImage} alt="" fill unoptimized sizes="(max-width: 650px) 44vw, (max-width: 990px) 30vw, 24vw" />
+                        </Link>
+                      )}
+                      <div className={styles.cardCopy}>
+                        <Link className={styles.seller} href={marketplaceBrowseHref(market, { seller: product.seller })}>
+                          Sold by {marketplaceSellers[product.seller]}
+                        </Link>
+                        <h3>{fromOla ? product.name : <Link href={product.href}>{product.name}</Link>}</h3>
+                        <strong>{price.format(product.price)}</strong>
+                        {fromOla && (
+                          <>
+                            <details>
+                              <summary>Product details</summary>
+                              <p>{product.description}</p>
+                            </details>
+                            <Link className={styles.checkout} href={product.href}>
+                              Open Ola’s test checkout <ArrowUpRight size={16} aria-hidden />
+                            </Link>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </>}
       </main>
+
       <footer className={styles.footer}>
         <span>Zayvi Marketplace</span>
         <Link href="/platform">Merchant platform</Link>
