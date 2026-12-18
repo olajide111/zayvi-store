@@ -158,14 +158,14 @@
 .details p { margin-bottom: .8rem; color: var(--entry-muted); line-height: 1.5; }
 .details form button { justify-self: start; padding-inline: .9rem; }
 
-.textLink, .details summary, .brief summary {
+.textLink, .details summary {
   color: #245340;
   font-weight: 640;
   text-decoration: underline;
   text-underline-offset: .25em;
 }
 
-.details summary, .brief summary {
+.details summary {
   width: fit-content;
   min-height: 44px;
   padding-block: .78rem;
@@ -182,8 +182,65 @@
 
 .photo img { object-fit: cover; object-position: 54% 39%; }
 
-.brief { margin-top: 1.25rem; }
-.brief > section { margin-top: .85rem; }
+.briefDisclosure, .briefStandalone { width: min(100%, 46rem); margin-top: 1.25rem; }
+.briefDisclosure {
+  border: 1px solid var(--entry-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.briefDisclosure summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: 52px;
+  padding: .75rem 1rem;
+  border-radius: 11px;
+  cursor: pointer;
+  list-style: none;
+  font-size: .95rem;
+  font-weight: 650;
+}
+.briefDisclosure summary::-webkit-details-marker { display: none; }
+.briefDisclosure summary:hover { background: #f4f7f4; }
+.briefDisclosure summary > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .65rem; }
+.briefDisclosure summary small { color: var(--entry-muted); font-size: .8rem; font-weight: 500; }
+.briefDisclosure summary svg { flex: none; color: #245340; }
+.briefDisclosure[open] summary { border-bottom: 1px solid var(--entry-line); border-radius: 11px 11px 0 0; }
+.briefDisclosure[open] summary svg { transform: rotate(180deg); }
+.briefCard {
+  padding: clamp(1rem, 3vw, 1.65rem);
+  border: 1px solid var(--entry-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.briefDisclosure > .briefCard { border: 0; border-radius: 0 0 11px 11px; }
+.briefCard h2 { font-size: clamp(1.2rem, 3vw, 1.5rem); font-weight: 670; letter-spacing: -.025em; }
+.briefCard p { color: var(--entry-muted); font-size: .9rem; line-height: 1.5; }
+.briefCard h2 + p { margin-top: .35rem; }
+.briefFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-inline-size: 0;
+  margin-top: 1rem;
+}
+.briefField { display: grid; gap: .4rem; min-width: 0; }
+.briefField label { font-size: .875rem; font-weight: 650; }
+.briefField :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: .55rem .7rem;
+  border: 1px solid #c8d2ca;
+  border-radius: 8px;
+  background: #fff;
+  font-size: .95rem;
+}
+.briefField input[readonly] { background: #f4f7f4; }
+.briefFields button { grid-column: 1 / -1; min-height: 44px; cursor: pointer; }
+.briefFields button:disabled { opacity: .65; cursor: wait; }
+.briefFeedback:not(:empty) { margin-top: .65rem; }
 .briefIntro { max-width: 36rem; }
 
 .actions {
@@ -219,7 +276,7 @@
 .pilot h1, .briefIntro h1 { margin-top: 1rem; }
 .pilot > p { margin-bottom: 1.25rem; }
 
-.entry :is(a, button, input, summary):focus-visible, .pilot a:focus-visible {
+.entry :is(a, button, input, select, summary):focus-visible, .pilot a:focus-visible {
   outline: 2px solid #286452;
   outline-offset: 3px;
 }
@@ -230,4 +287,8 @@
   .card { padding: clamp(1.1rem, 5vw, 2.5rem); }
   .photo { min-height: auto; aspect-ratio: 1; }
   .photo img { object-position: 54% 45%; }
+}
+
+@media (max-width: 36rem) {
+  .briefFields { grid-template-columns: minmax(0, 1fr); }
 }

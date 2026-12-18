@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
 import { merchantFulfilmentOptions as fulfilmentOptions } from "@/lib/merchant-first-product";
-import styles from "../../platform.module.css";
+import styles from "./merchant-entry.module.css";
 
 const draftStorageKey = "zayvi-merchant-setup-brief-v1";
 const draftEvent = "zayvi-merchant-setup-brief";
@@ -71,32 +71,40 @@ export default function StoreSetupGuide({ linkedStoreName }: { linkedStoreName?:
   }
 
   return (
-    <section className={styles.onboardingForm} aria-labelledby="store-brief-heading">
+    <section className={styles.briefCard} aria-labelledby="store-brief-heading">
       <h2 id="store-brief-heading">Your store brief</h2>
-      <p>This brief saves on this browser. Your selections are for planning until store settings are available in Merchant Preview.</p>
+      <p>This brief saves on this browser.</p>
       <form key={persisted ?? "empty"} onSubmit={save} onChange={() => setMessage("")}>
-        <fieldset disabled={persisted === undefined}>
-          <label htmlFor="brief-name">Store name</label>
-          <input id="brief-name" name="storeName" defaultValue={linkedStoreName ?? draft?.storeName} readOnly={Boolean(linkedStoreName)} maxLength={80} required autoComplete="organization" />
-          <label htmlFor="brief-industry">Business category</label>
-          <select id="brief-industry" name="industry" defaultValue={draft?.industry ?? ""} required>
-            <option value="" disabled>Select a category</option>
-            {BUSINESS_TYPES.map(type => <option key={type}>{type}</option>)}
-          </select>
-          <label htmlFor="brief-market">First selling market</label>
-          <select id="brief-market" name="market" defaultValue={draft?.market ?? ""} required>
-            <option value="" disabled>Select a market</option>
-            {Object.values(INITIAL_MARKETS).map(market => <option key={market.countryCode} value={market.countryCode}>{market.name} ({market.currency})</option>)}
-          </select>
-          <label htmlFor="brief-fulfilment">How will you fulfil orders?</label>
-          <select id="brief-fulfilment" name="fulfilment" defaultValue={draft?.fulfilment ?? ""} required>
-            <option value="" disabled>Select a fulfilment method</option>
-            {Object.entries(fulfilmentOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+        <fieldset className={styles.briefFields} disabled={persisted === undefined}>
+          <div className={styles.briefField}>
+            <label htmlFor="brief-name">Store name</label>
+            <input id="brief-name" name="storeName" defaultValue={linkedStoreName ?? draft?.storeName} readOnly={Boolean(linkedStoreName)} maxLength={80} required autoComplete="organization" />
+          </div>
+          <div className={styles.briefField}>
+            <label htmlFor="brief-industry">Business category</label>
+            <select id="brief-industry" name="industry" defaultValue={draft?.industry ?? ""} required>
+              <option value="" disabled>Select a category</option>
+              {BUSINESS_TYPES.map(type => <option key={type}>{type}</option>)}
+            </select>
+          </div>
+          <div className={styles.briefField}>
+            <label htmlFor="brief-market">First selling market</label>
+            <select id="brief-market" name="market" defaultValue={draft?.market ?? ""} required>
+              <option value="" disabled>Select a market</option>
+              {Object.values(INITIAL_MARKETS).map(market => <option key={market.countryCode} value={market.countryCode}>{market.name} ({market.currency})</option>)}
+            </select>
+          </div>
+          <div className={styles.briefField}>
+            <label htmlFor="brief-fulfilment">How will you fulfil orders?</label>
+            <select id="brief-fulfilment" name="fulfilment" defaultValue={draft?.fulfilment ?? ""} required>
+              <option value="" disabled>Select a fulfilment method</option>
+              {Object.entries(fulfilmentOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
           <button className={styles.primary} type="submit">Save store brief</button>
         </fieldset>
       </form>
-      <p className={styles.onboardingFeedback} role="status">{message}</p>
+      <p className={styles.briefFeedback} role="status">{message}</p>
     </section>
   );
 }
