@@ -79,7 +79,8 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
             <p>Choose an available delivery market to see its products.</p>
           </section>
         ) : <>
-          <form className={styles.filters} action="/marketplace" role="search" aria-label="Search marketplace products">
+          <form key={marketplaceBrowseHref(market, filters)} className={styles.filters} action="/marketplace"
+            role="search" aria-label="Search marketplace products">
             <input type="hidden" name="market" value={market} />
             <label className={styles.search}>
               <span>Search products</span>
