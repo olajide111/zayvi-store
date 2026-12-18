@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAdminDialog } from "@/components/admin/useAdminDialog";
 
+import { parseSupplierXml } from "@/lib/supplier-feed-xml";
 import { parseSupplierCsv } from "@/lib/supplier-feed-csv";
 
 type VendorOffer = {
@@ -258,15 +259,19 @@ export default function VendorPortalPage() {
     }
   }
 
-  async function loadCsvFile(file: File) {
+  async function loadFeedFile(file: File) {
     if (!portal) return;
 
     setError("");
     setNotice("");
 
     try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("Supplier feeds must be 2 MB or smaller.");
       const text = await file.text();
-      const parsed = parseSupplierCsv(text);
+      const xml = file.name.toLowerCase().endsWith(".xml");
+      if (xml && portal.account.marketCode !== "GB") throw new Error("XML import is available for UK suppliers.");
+      const parsed = xml ? parseSupplierXml(text) : parseSupplierCsv(text);
+      if (parsed.length > 100) throw new Error("Split the feed into files of up to 100 products.");
       const currency = portal.account.marketCode === "NG" ? "NGN" : "GBP";
       const normalized = parsed.map((item) => ({
         ...item,
@@ -275,11 +280,11 @@ export default function VendorPortalPage() {
 
       setFeedText(JSON.stringify(normalized, null, 2));
       setNotice(
-        `${normalized.length} CSV row(s) loaded. Review the data, then submit it to Zayvi for review.`
+        `${normalized.length} feed item(s) loaded. Review the data, then submit it to Zayvi for review.`
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to parse supplier CSV."
+        err instanceof Error ? err.message : "Unable to parse supplier feed."
       );
     }
   }
@@ -719,21 +724,22 @@ export default function VendorPortalPage() {
               <>
                 <div className="mt-4">
                   <label className="block text-xs font-medium text-gray-500">
-                    Supplier CSV
+                    {portal.account.marketCode === "GB" ? "Supplier CSV or XML" : "Supplier CSV"}
                   </label>
                   <input
                     type="file"
-                    accept=".csv,text/csv"
+                    accept={portal.account.marketCode === "GB" ? ".csv,.xml,text/csv,text/xml,application/xml" : ".csv,text/csv"}
                     onChange={(event) => {
                       const file = event.target.files?.[0];
-                      if (file) void loadCsvFile(file);
+                      if (file) void loadFeedFile(file);
                       event.currentTarget.value = "";
                     }}
                     className="mt-1 block w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#edf4ed] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#31543b]"
                   />
                   <p className="mt-1 text-[11px] leading-4 text-gray-400">
-                    Required columns: externalProductId, name and category. SKU,
+                    Required fields: externalProductId, name and category. SKU,
                     cost, MOQ, lead time, stock state and stock quantity are optional.
+                    {portal.account.marketCode === "GB" && " For XML, use a products root with one product element per item and one element per field."}
                   </p>
                 </div>
 
