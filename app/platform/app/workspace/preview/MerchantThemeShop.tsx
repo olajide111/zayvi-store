@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import ThemedShop from "@/components/themes/ThemedShop";
 import type { AdireHomepageCampaign } from "@/components/themes/AfricanShopExperience";
 import type { StudioTheme } from "@/lib/theme-registry";
@@ -8,16 +8,10 @@ import type { StorefrontComposition } from "@/lib/storefront-composition";
 import type { StudioProduct } from "@/lib/theme-studio";
 import { themeProductPrice } from "@/lib/theme-catalogue";
 import { PreviewBagDialog } from "./PreviewBag";
+import { usePreviewBag } from "./usePreviewBag";
 
 type PreviewProduct = StudioProduct & { checkoutHref: string };
 type BagProduct = Pick<PreviewProduct, "id" | "name" | "price" | "currency" | "checkoutHref">;
-const bagChange = "zayvi-preview-bag-change";
-const subscribeToBag = (notify: () => void) => {
-  window.addEventListener(bagChange, notify);
-  return () => window.removeEventListener(bagChange, notify);
-};
-const serverBag = () => null;
-
 export default function MerchantThemeShop({ theme, storeId, storeName, headline, intro, font, market, products, bagProducts, collection, browseCollections, homeHref, browseHref, menu, marketSelector, collections, content, collectionContent, campaign, composition }: {
   theme: StudioTheme;
   storeId: string;
@@ -40,23 +34,9 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
   campaign?: AdireHomepageCampaign;
   composition?: StorefrontComposition;
 }) {
-  const bagKey = `zayvi:merchant-preview-bag:${storeId}:${market}`;
-  const [transientId, setTransientId] = useState<string>();
-  const storedId = useSyncExternalStore(subscribeToBag, () => {
-    try { return sessionStorage.getItem(bagKey); } catch { return null; }
-  }, serverBag);
+  const [selectedId, selectProduct] = usePreviewBag(storeId, market);
   const dialog = useRef<HTMLDialogElement>(null);
-  const selected = bagProducts.find(product => product.id === (storedId ?? transientId));
-  function selectProduct(id?: string) {
-    if (id && !bagProducts.some(product => product.id === id)) return;
-    try {
-      if (id) sessionStorage.setItem(bagKey, id);
-      else sessionStorage.removeItem(bagKey);
-      window.dispatchEvent(new Event(bagChange));
-    } catch {
-      setTransientId(id);
-    }
-  }
+  const selected = bagProducts.find(product => product.id === selectedId);
 
   return (
     <>
@@ -72,7 +52,9 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
           retry: () => window.location.reload(),
           cartCount: selected ? 1 : 0,
           openCart: () => dialog.current?.showModal(),
-          selectProduct,
+          selectProduct: id => {
+            if (bagProducts.some(product => product.id === id)) selectProduct(id);
+          },
         }}
       />
       <PreviewBagDialog

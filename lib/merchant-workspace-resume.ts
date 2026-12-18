@@ -1,23 +1,53 @@
+import { hammyMerchantCataloguePath } from "./hammy-merchant-catalogue";
+import { parseMerchantCheckoutProduct, parseHammySquareVariant } from "./merchant-square-quote";
+
 const workspace = "/platform/app/workspace";
 const orders = workspace + "/orders";
 const preview = workspace + "/preview";
+const checkout = workspace + "/checkout";
 const collection = /^\/platform\/app\/workspace\/preview\/collections\/[a-z0-9-]{1,160}(?:\?market=(?:GB|NG))?$/;
 const marketplaceCheckout = /^\/platform\/app\/workspace\/checkout\?market=(?:GB|NG)&product=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}&channel=marketplace$/i;
+const storefrontCheckout = /^\/platform\/app\/workspace\/checkout\?market=(GB|NG)(?:&product=([a-zA-Z0-9-]+)(?:&hammy=1(?:&variant=([A-Z0-9-]+))?)?)?$/;
 
 export function merchantWorkspaceResume(value: unknown): string | undefined {
-  if (typeof value !== "string" || /\s/.test(value)) return;
-  if (value === orders || value === orders + "?view=test" || value === hammyMerchantCataloguePath ||
+  if (typeof value !== "string" || value.length > 256 || /\s/.test(value)) return;
+  if (value === orders || value === orders + "?view=test" || value === hammyMerchantCataloguePath || value === checkout ||
       value === preview || value === preview + "?market=GB" || value === preview + "?market=NG" ||
-      collection.test(value) || marketplaceCheckout.test(value)) return value;
+      value === preview + "?shop=collections" || value === preview + "?market=GB&shop=collections" ||
+      value === preview + "?market=NG&shop=collections" || collection.test(value) || marketplaceCheckout.test(value)) return value;
+
+  const selected = storefrontCheckout.exec(value);
+  if (!selected) return;
+  const [, market, product, variant] = selected;
+  if (product && !parseMerchantCheckoutProduct(product)) return;
+  if (value.includes("&hammy=1") && market !== "GB") return;
+  if (variant && !parseHammySquareVariant(variant)) return;
+  return value;
 }
 
-export function merchantPreviewDestination(slug: string | undefined, market: unknown) {
+export function merchantPreviewDestination(slug: string | undefined, market: unknown, shop?: unknown) {
   const path = slug ? preview + "/collections/" + slug : preview;
-  return merchantWorkspaceResume(path + (market === "GB" || market === "NG" ? "?market=" + market : "")) ?? preview;
+  const params = new URLSearchParams();
+  if (market === "GB" || market === "NG") params.set("market", market);
+  if (!slug && shop === "collections") params.set("shop", shop);
+  return merchantWorkspaceResume(params.size ? path + "?" + params : path) ?? preview;
+}
+
+export function merchantCheckoutDestination(market: unknown, product: unknown, hammy?: unknown, variant?: unknown) {
+  const params = new URLSearchParams();
+  if (market === "GB" || market === "NG") params.set("market", market);
+  const productId = parseMerchantCheckoutProduct(product);
+  if (productId && params.has("market")) {
+    params.set("product", productId);
+    if (market === "GB" && hammy === "1") {
+      params.set("hammy", "1");
+      const validVariant = parseHammySquareVariant(variant);
+      if (validVariant) params.set("variant", validVariant);
+    }
+  }
+  return params.size ? checkout + "?" + params : checkout;
 }
 
 export function merchantWorkspaceSignIn(destination: string) {
   return "/platform/app/onboarding?" + new URLSearchParams({ resume: destination });
 }
-import { hammyMerchantCataloguePath } from "./hammy-merchant-catalogue";
-

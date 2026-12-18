@@ -411,6 +411,13 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
   for (const [resume, expected] of [
     [orders, orders],
     [collection, collection],
+    ["/platform/app/workspace/preview?market=NG&shop=collections", "/platform/app/workspace/preview?market=NG&shop=collections"],
+    ["/platform/app/workspace/checkout?market=NG&product=c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4",
+      "/platform/app/workspace/checkout?market=NG&product=c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4"],
+    ["/platform/app/workspace/checkout?market=GB&product=c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4&hammy=1&variant=HAM-TEST1",
+      "/platform/app/workspace/checkout?market=GB&product=c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4&hammy=1&variant=HAM-TEST1"],
+    ["/platform/app/workspace/checkout?market=GB&redirect=https://other.example", "/platform/app/workspace"],
+    ["/platform/app/workspace/checkout?market=GB&squareReturned=1", "/platform/app/workspace"],
     ["//other.example/orders", "/platform/app/workspace"],
     ["/platform/app/workspace/preview/collections/../orders", "/platform/app/workspace"],
   ]) {

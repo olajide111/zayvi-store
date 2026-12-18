@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { merchantCheckoutRoute } from "@/lib/merchant-checkout-route";
 import { olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
-import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
+import { merchantCheckoutDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { readHammySquareListing, readOlaMarketplaceSquareQuote, readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (!session?.token) {
     redirect(marketplace && selection.kind === "checkout" && selection.productId
       ? merchantWorkspaceSignIn(olaMarketplaceCheckoutHref(selection.market, selection.productId))
-      : "/platform/app/onboarding");
+      : merchantWorkspaceSignIn(merchantCheckoutDestination(market, selectedProduct, hammy, variant)));
   }
   const firstProduct = market === undefined && selectedProduct === undefined
     ? await session.runtime.firstProduct.read(session.token).catch(() => null)
@@ -68,6 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         : null
       : await (marketplace && productId ? readOlaMarketplaceSquareQuote(session, session.token, productId)
         : sample ? readSquareSampleQuote(session, session.token) : readSquareQuote(session, session.token, productId)).catch(() => null);
+    let confirmedQuote: typeof quote = null;
     const result = squareReturn
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
         // Square's hosted Sandbox panel can return without an order ID.
@@ -76,6 +77,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           if (!savedQuote || savedQuote.productId !== productId || savedQuote.total !== payment.amountMinor ||
               Boolean(savedQuote.marketplace) !== marketplace) return Promise.resolve(false);
           if (hammyCheckout && (!variantSku || savedQuote.variantSku !== variantSku)) return Promise.resolve(false);
+          confirmedQuote = savedQuote;
           return session.runtime.recordSquareOrder(session.token!, {
             ...payment, storeId: savedQuote.storeId, productId, productName: savedQuote.product,
             priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
@@ -85,10 +87,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       }).catch(() => "unavailable")
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+    const summaryQuote = squareReturn && productId ? confirmedQuote : quote;
     return (
-      <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} summary={quote && (
-        <CheckoutTotals product={quote.variantLabel ? `${quote.product} · ${quote.variantLabel}` : quote.product} delivery={quote.area} subtotal={money.format(quote.price / 100)}
-          shipping={money.format(quote.shipping / 100)} total={money.format(quote.total / 100)} />
+      <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} summary={summaryQuote && (
+        <CheckoutTotals product={summaryQuote.variantLabel ? `${summaryQuote.product} · ${summaryQuote.variantLabel}` : summaryQuote.product} delivery={summaryQuote.area}
+          subtotal={money.format(summaryQuote.price / 100)} shipping={money.format(summaryQuote.shipping / 100)} total={money.format(summaryQuote.total / 100)} />
       )}>
           {sample && <p>This sample order uses test products and delivery.</p>}
           {hammySelection && (
