@@ -18,5 +18,6 @@ export async function updateMarketplaceSubmission(form: FormData) {
   revalidatePath("/admin/staff/marketplace");
   const path = "/platform/app/workspace/catalogue";
   revalidatePath(path);
-  redirect(`${path}?listing=${saved ? "saved" : "failed"}${command ? "#draft-" + command.id : ""}`);
+  const query = new URLSearchParams({ listing: saved ? "saved" : "failed", ...(command && { draft: command.id }) });
+  redirect(`${path}?${query}`);
 }

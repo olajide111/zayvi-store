@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isDiscoveryMarket } from "@/lib/discovery/types";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
@@ -51,17 +52,18 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
   return (
     <>
       <h2 id="first-product-heading">{requestId ? "Add a product" : "Add your first product"}</h2>
+      {inCatalogue && <p>Enter the product details and pricing, then save a draft to review in Buyer Preview.</p>}
       <form action={submit} aria-busy={pending} className={workspace.productForm}>
         {state.error && <p className={styles.onboardingFeedback} role="alert">{state.error}</p>}
         <fieldset key={formKey} disabled={persisted === undefined || pending}>
           <section className={workspace.draftSection} aria-labelledby={`draft-section-0`}>
             <h3 id={`draft-section-0`}>Product details</h3>
             <div className={workspace.draftFields}>
-              <div className={workspace.draftWideField}>
+              <div className={workspace.draftField}>
                 <label htmlFor="first-product-name">Product name</label>
                 <input id="first-product-name" name="name" required maxLength={120} defaultValue={state.values?.name} />
               </div>
-              <div className={workspace.draftWideField}>
+              <div className={workspace.draftField}>
                 <label htmlFor="first-product-brand">Brand name (optional)</label>
                 <input id="first-product-brand" name="brand" maxLength={80} defaultValue={state.values?.brand} />
               </div>
@@ -141,9 +143,10 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
             </div>
           </section>
-          <section id="source-by-link" className={workspace.draftSection} aria-labelledby="draft-supplier-heading">
-            <h3 id="draft-supplier-heading">Source by Link</h3>
-            <p>Already know where to buy this product? Save the supplier link and costs in your selling currency. You can also use the link to restock.</p>
+          <details id="source-by-link" className={workspace.draftSupplier}
+            open={preferredFulfilment === "supplier_fulfilled" || Object.values(state.values?.supplier ?? {}).some(Boolean) || undefined}>
+            <summary><span>Source by Link <small>Optional</small></span><ChevronDown size={17} aria-hidden /></summary>
+            <p>Save a supplier link and costs in your selling currency. You can also use the link to restock.</p>
             <div className={workspace.draftFields}>
               <div className={workspace.draftWideField}>
                 <label htmlFor="draft-supplier-url">Supplier product link</label>
@@ -212,7 +215,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                   setPriceMessage(`Selling price set to ${price} in the selected market’s currency.`);
                 }} />
             )}
-          </section>
+          </details>
           <button type="submit" className={workspace.primaryButton}>{pending ? "Saving product…" : "Save product draft"}</button>
         </fieldset>
       </form>

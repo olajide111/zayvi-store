@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Boxes, Link2, Shirt, Truck } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { managedSourcingMethod, sourcingMethodLabels } from "@/lib/sourcing-methods";
@@ -35,6 +36,12 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
   const requestMarket = isHammy ? "GB" : productDraft?.market ?? marketCode(market) ?? "GB";
   const catalogueHref = `/platform/app/workspace/catalogue?market=${requestMarket}`;
   const sourcingHref = `?market=${requestMarket}`;
+  const methods = [
+    { key: "own", icon: Boxes, detail: "Sell stock you own or products you make under your brand.", href: `${catalogueHref}&source=own#first-product`, action: "Add your product" },
+    { key: "print", icon: Shirt, detail: "Request a product to print with your artwork through Printful.", href: requests !== null ? `${sourcingHref}&method=print#request-product` : undefined, action: "Request a print product" },
+    { key: "cj", icon: Truck, detail: "Review a CJ product’s price and delivery before accepting it.", href: requests !== null ? `${sourcingHref}&method=cj#request-product` : undefined, action: "Request a CJ product" },
+    { key: "link", icon: Link2, detail: "Save a supplier link, exact variant and costs on a draft.", href: `${catalogueHref}&source=link#source-by-link`, action: "Add a supplier link" },
+  ] as const;
 
   return (
     <main className={styles.innerPage}>
@@ -43,19 +50,15 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       {!draftId && (
         <section className={workspace.section} aria-labelledby="merchant-sourcing-methods">
           <h2 id="merchant-sourcing-methods">Choose how to source</h2>
-          <div className={workspace.cardGrid}>
-            <article className={workspace.card}><h3>{sourcingMethodLabels.own}</h3><p>Sell stock you own or products you make under your brand.</p>
-              <Link className={workspace.secondaryButton} href={`${catalogueHref}&source=own#first-product`}>Add your product</Link>
-            </article>
-            <article className={workspace.card}><h3>{sourcingMethodLabels.print}</h3><p>Request a product to print with your artwork through Printful.</p>
-              {requests !== null && <Link className={workspace.secondaryButton} href={`${sourcingHref}&method=print#request-product`}>Request a print product</Link>}
-            </article>
-            <article className={workspace.card}><h3>{sourcingMethodLabels.cj}</h3><p>Request a CJ product and review supplier price and delivery before accepting.</p>
-              {requests !== null && <Link className={workspace.secondaryButton} href={`${sourcingHref}&method=cj#request-product`}>Request a CJ product</Link>}
-            </article>
-            <article className={workspace.card}><h3>{sourcingMethodLabels.link}</h3><p>Save a known seller, exact variant, supplier link and costs.</p>
-              <Link className={workspace.secondaryButton} href={`${catalogueHref}&source=link#source-by-link`}>Add a supplier link</Link>
-            </article>
+          <div className={`${workspace.cardGrid} ${workspace.sourcingOptions}`}>
+            {methods.map(({ key, icon: Icon, detail, href, action }) => (
+              <article className={workspace.card} key={key} data-selected={requestedMethod === key || undefined}>
+                <span className={workspace.sourcingIcon} data-method={key}><Icon size={22} strokeWidth={1.7} aria-hidden /></span>
+                <h3>{sourcingMethodLabels[key]}</h3>
+                <p>{detail}</p>
+                {href && <Link className={workspace.secondaryButton} href={href}>{action}</Link>}
+              </article>
+            ))}
           </div>
         </section>
       )}
@@ -63,11 +66,11 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       {result === "unavailable" && <p role="alert">We couldn’t save that change. Check the fields and the current request status, then try again.</p>}
       {requests === null ? <p id="request-product" role="status">Product sourcing is temporarily unavailable.</p> : (
         <div className={styles.onboardingGrid}>
-          <form key={`${requestedMethod}-${requestMarket}-${draftId}`} id="request-product" className={styles.onboardingForm} action={updateSellerSourcing}>
+          <form key={`${requestedMethod}-${requestMarket}-${draftId}`} id="request-product" className={`${styles.onboardingForm} ${workspace.sourceRequestForm}`} action={updateSellerSourcing}>
             <h2>{requestedMethod === "print" ? "Request a print product" : "Request a product"}</h2>
             {productDraft ? (
               <p>Check the details below and add your maximum landed cost. An accepted offer creates its own catalogue draft.{" "}
-                <Link href={`/platform/app/workspace/catalogue#draft-${productDraft.id}`} className={styles.textLink}>Open original draft</Link>
+                <Link href={`/platform/app/workspace/catalogue?draft=${encodeURIComponent(productDraft.id)}`} className={styles.textLink}>Open original draft</Link>
               </p>
             ) : draft !== undefined && <p role="status">The draft is unavailable. You can still enter the request details here.</p>}
             <input type="hidden" name="intent" value="request" />
@@ -124,7 +127,7 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
                     <button className={styles.textLink}>{request.status === "offered" ? "Decline offer" : "Close request"}</button>
                   </form>
                 )}
-                {request.draftId && <Link className={styles.textLink} href={`/platform/app/workspace/catalogue#draft-${request.draftId}`}>Open draft</Link>}
+                {request.draftId && <Link className={workspace.secondaryButton} href={`/platform/app/workspace/catalogue?draft=${encodeURIComponent(request.draftId)}`}>Open draft</Link>}
               </article>
             ))}
           </section>
