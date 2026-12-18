@@ -10,13 +10,13 @@ import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
+import WorkspaceMarketPicker from "../WorkspaceMarketPicker";
 import DescriptionForm from "./DescriptionForm";
 import HammyListingEditor from "./HammyListingEditor";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
 const cataloguePath = "/platform/app/workspace/catalogue";
-const catalogueMarkets = [null, "GB", "NG"] as const;
 
 export default async function Catalogue({ searchParams }: { searchParams: Promise<{ saved?: string; market?: string; source?: string; listing?: string; hammyEdit?: string }> }) {
   const session = await getMerchantPreviewSession();
@@ -75,18 +75,11 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           <div className={workspace.catalogueStack}>
             {addProductForm}
             <section id="product-drafts" className={styles.onboardingAside} aria-label="Product drafts">
-              <h2>Product drafts</h2>
-              {!isHammy && <nav className={workspace.tabs} aria-label="Filter drafts by market">
-                {catalogueMarkets.map(filter => {
-                  const selected = filter === (preferredMarket ?? null);
-                  return (
-                    <Link key={filter ?? "all"} href={filter ? `${cataloguePath}?market=${filter}` : cataloguePath}
-                      aria-current={selected ? "page" : undefined}>
-                      {filter ? INITIAL_MARKETS[filter].name : "All markets"}
-                    </Link>
-                  );
-                })}
-              </nav>}
+              <div className={workspace.marketHeading}>
+                <h2>Product drafts</h2>
+                {!isHammy && <WorkspaceMarketPicker action={`${cataloguePath}#product-drafts`} market={preferredMarket}
+                  markets={["GB", "NG"]} label="Filter drafts by market" allowAll />}
+              </div>
               {visibleProducts.length === 0 && <p role="status">There are no drafts in this market among the products loaded.</p>}
               {visibleProducts.map(product => {
                 const market = INITIAL_MARKETS[product.market];

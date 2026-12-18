@@ -19,6 +19,7 @@ import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
+import WorkspaceMarketPicker from "../WorkspaceMarketPicker";
 import { hammyPreviewProducts } from "./hammy-preview-products";
 
 import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview-collections";
@@ -141,13 +142,10 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         <Link className={styles.textLink} href="/platform/app/workspace/catalogue">Back to Catalogue</Link>
         <h1>Marketplace listings preview</h1>
         <p className={styles.lead}>Private preview for {store.name}. Products here are drafts awaiting publication.</p>
-        <nav className={styles.actions} aria-label="Marketplace preview market">
-          {settings.enabledMarkets.map(code => (
-            <Link key={code} className={styles.textLink} aria-current={code === marketCode ? "page" : undefined}
-              href={`${previewPath}?market=${code}&channel=marketplace`}>{INITIAL_MARKETS[code].name}</Link>
-          ))}
+        <div className={styles.actions}>
+          <WorkspaceMarketPicker action={previewPath} market={marketCode} markets={settings.enabledMarkets} label="Preview market" channel="marketplace" />
           <Link className={styles.textLink} href={`${previewPath}?market=${marketCode}&shop=collections`}>Own storefront preview</Link>
-        </nav>
+        </div>
         {catalogue === null ? <p role="status">The product catalogue is unavailable.</p>
           : cards.length === 0 ? <p>No drafts are assigned to Marketplace in this market.</p>
           : <div className={shop.grid}>

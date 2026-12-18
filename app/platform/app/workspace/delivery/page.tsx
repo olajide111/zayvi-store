@@ -3,10 +3,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { parseDeliveryMarket } from "@/lib/merchant-delivery";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { getMerchantPreviewSession } from "../../merchant-session";
+import WorkspaceMarketPicker from "../WorkspaceMarketPicker";
 import DeliveryForm from "./DeliveryForm";
 import styles from "../../../platform.module.css";
-import workspace from "../workspace.module.css";
 
 export const metadata: Metadata = { title: "Delivery settings | Zayvi", robots: { index: false } };
 
@@ -15,7 +16,8 @@ export default async function MerchantDeliveryPage({ searchParams }: { searchPar
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
-  const requestedMarket = parseDeliveryMarket((await searchParams).market);
+  const isHammy = isHammyMerchantStore(store);
+  const requestedMarket = isHammy ? "GB" : parseDeliveryMarket((await searchParams).market);
   const firstProduct = requestedMarket ? null : await session.runtime.firstProduct.read(session.token).catch(() => null);
   const market = requestedMarket ?? firstProduct?.market ?? "GB";
   const delivery = await session.runtime.delivery.read(session.token, market).catch(() => undefined);
@@ -24,14 +26,7 @@ export default async function MerchantDeliveryPage({ searchParams }: { searchPar
     <div className={styles.innerPage}>
       <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
       <h1>Set up delivery<span>.</span></h1>
-      <nav className={workspace.tabs} aria-label="Delivery market">
-        {Object.values(INITIAL_MARKETS).map((country) => (
-          <Link key={country.countryCode} href={`/platform/app/workspace/delivery?market=${country.countryCode}`}
-            aria-current={country.countryCode === market ? "page" : undefined}>
-            {country.name} · {country.currency}
-          </Link>
-        ))}
-      </nav>
+      <WorkspaceMarketPicker action="/platform/app/workspace/delivery" market={market} markets={isHammy ? ["GB"] : ["GB", "NG"]} label="Delivery market" />
       <div className={styles.onboardingGrid}>
         <section className={styles.onboardingForm} aria-labelledby="standard-delivery">
           <h2 id="standard-delivery">Standard delivery</h2>
