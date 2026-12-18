@@ -5,7 +5,9 @@ import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { merchantCheckoutRoute } from "@/lib/merchant-checkout-route";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
+import { readHammySquareListing, readSquareQuote, readSquareSampleQuote, squareSandboxConfigured, squareCheckoutCookie, squareQuoteFingerprint, verifySquareCheckout } from "@/lib/merchant-square-preview";
+import { buildHammySquareQuote, hammySquareTestAddress, parseHammySquareVariant } from "@/lib/merchant-square-quote";
+import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { startSquareSandbox } from "./square-actions";
 import styles from "../../../platform.module.css";
@@ -15,8 +17,8 @@ import checkoutStyles from "./checkout.module.css";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ product?: string | string[]; testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[]; market?: string | string[] }> }) {
-  const { testOrder, squareReturned, squareError, orderId, market, product: selectedProduct } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ product?: string | string[]; testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[]; market?: string | string[]; hammy?: string; variant?: string | string[] }> }) {
+  const { testOrder, squareReturned, squareError, orderId, market, product: selectedProduct, hammy, variant } = await searchParams;
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const firstProduct = market === undefined && selectedProduct === undefined
@@ -27,25 +29,36 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (route.kind === "select-product") return <CheckoutMarketChoice invalidProduct market={route.market} />;
   const { sample } = route;
   const productId = "productId" in route ? route.productId : undefined;
-  if (productId && squareReturned !== "1") {
+  const hammyCheckout = hammy === "1" && route.market === "GB" && Boolean(productId);
+  const variantSku = hammyCheckout ? parseHammySquareVariant(variant) : null;
+  const hammySelection = hammyCheckout && productId && squareReturned !== "1"
+    ? await readHammySquareListing(session, session.token, productId).catch(() => null)
+    : null;
+  if (hammyCheckout && squareReturned !== "1" && !hammySelection) return <CheckoutMarketChoice invalidProduct market="GB" />;
+  if (!hammyCheckout && productId && squareReturned !== "1") {
     const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
     const product = products?.find(item => item.id === productId && item.market === route.market &&
       isOnMerchantSalesChannel(item.salesChannel, "storefront"));
     if (!product) return <CheckoutMarketChoice invalidProduct market={route.market} />;
   }
   if (route.market === "GB") {
-    const quote = await (sample
-      ? readSquareSampleQuote(session, session.token)
-      : readSquareQuote(session, session.token, productId)).catch(() => null);
+    const quote = hammyCheckout
+      ? hammySelection && variantSku
+        ? buildHammySquareQuote(hammySelection.store.id, hammySelection.listing,
+          await session.runtime.delivery.read(session.token, "GB").catch(() => null), variantSku)
+        : null
+      : await (sample ? readSquareSampleQuote(session, session.token) : readSquareQuote(session, session.token, productId)).catch(() => null);
     const result = squareReturned === "1"
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
         // Square's hosted Sandbox panel can return without an order ID.
         allowMissingOrderId: true,
         recordPayment: productId ? (payment, savedQuote) => {
           if (!savedQuote || savedQuote.productId !== productId || savedQuote.total !== payment.amountMinor) return Promise.resolve(false);
+          if (hammyCheckout && (!variantSku || savedQuote.variantSku !== variantSku)) return Promise.resolve(false);
           return session.runtime.recordSquareOrder(session.token!, {
             ...payment, storeId: savedQuote.storeId, productId, productName: savedQuote.product,
             priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
+            ...(savedQuote.variantSku ? { variantSku: savedQuote.variantSku } : {}),
           });
         } : undefined,
       }).catch(() => "unavailable")
@@ -53,10 +66,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
     return (
       <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} summary={quote && (
-        <CheckoutTotals product={quote.product} delivery={quote.area} subtotal={money.format(quote.price / 100)}
+        <CheckoutTotals product={quote.variantLabel ? `${quote.product} · ${quote.variantLabel}` : quote.product} delivery={quote.area} subtotal={money.format(quote.price / 100)}
           shipping={money.format(quote.shipping / 100)} total={money.format(quote.total / 100)} />
       )}>
           {sample && <p>This sample order uses test products and delivery.</p>}
+          {hammySelection && (
+            <form method="get" className={checkoutStyles.variantForm}>
+              <input type="hidden" name="market" value="GB" />
+              <input type="hidden" name="hammy" value="1" />
+              <input type="hidden" name="product" value={productId} />
+              <label>Colour and size
+                <select name="variant" defaultValue={variantSku ?? ""} required>
+                  <option value="" disabled>Choose a variant</option>
+                  {hammySelection.listing.details?.variants.filter(item => item.available).map(item => (
+                    <option key={item.sku} value={item.sku}>{item.colour} · {item.size}</option>
+                  ))}
+                </select>
+              </label>
+              <button className={checkoutStyles.secondaryAction}>Review UK delivery</button>
+            </form>
+          )}
           {squareReturned === "1" ? (
             <div>
               {result === "paid" ? <CheckoutVerified>{productId ? "Square test payment verified and recorded in Test orders." : "Square test payment verified."}</CheckoutVerified> : <p role="status">{
@@ -70,7 +99,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/preview?market=GB&shop=collections">Continue browsing</Link>
               </div>
             </div>
-          ) : !quote ? (
+          ) : hammyCheckout && !variantSku ? null : !quote ? (
             <CheckoutIssue title="The order total is unavailable">
               <p>Choose a UK product and confirm UK delivery settings before continuing.</p>
               <div className={checkoutStyles.resultLinks}>
@@ -78,10 +107,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Open delivery settings</Link>
               </div>
             </CheckoutIssue>
-          ) : !squareSandboxConfigured() ? <CheckoutIssue title="Card testing is unavailable"><p>Return to checkout tests to review your UK setup.</p></CheckoutIssue> : (
+          ) : !squareSandboxConfigured() || (hammyCheckout && !storeMayUseConnection("hammy", "square")) ? <CheckoutIssue title="Card testing is unavailable"><p>Return to checkout tests to review your UK setup.</p></CheckoutIssue> : (
             <>
+              {hammyCheckout && <p>UK test delivery address<br />{hammySquareTestAddress.line1}, {hammySquareTestAddress.city}, {hammySquareTestAddress.postcode}, United Kingdom</p>}
               <p>Continue to Square to enter your sandbox card details.</p>
-              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined)}>
+              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.variantSku)}>
                 <button className={checkoutStyles.primaryAction}>Continue to Square</button>
               </form>
             </>

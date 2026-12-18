@@ -63,6 +63,9 @@
 .primaryAction:hover { background: #2d5b4c; }
 .marketOptions { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .marketOptions a:hover { background: #f0f6f0; }
+.variantForm { display: grid; gap: 8px; justify-items: start; }
+.variantForm label { display: grid; width: 100%; gap: 5px; font-weight: 650; }
+.variantForm select { min-height: 44px; padding: 8px; border: 1px solid var(--checkout-border); border-radius: 8px; background: white; }
 @media (max-width: 680px) {
   .grid { grid-template-columns: minmax(0,1fr); grid-template-areas: "summary" "payment"; }
   .grid .card:last-child { grid-row: auto; }

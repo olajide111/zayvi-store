@@ -2,12 +2,18 @@ import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
-import { buildMerchantSquareQuote, parseMerchantCheckoutProduct } from "./merchant-square-quote";
+import { buildHammySquareQuote, buildMerchantSquareQuote, parseHammySquareVariant, parseMerchantCheckoutProduct } from "./merchant-square-quote";
+import { isHammyMerchantStore } from "./hammy-merchant-catalogue";
+import { storeMayUseConnection } from "./store-payment-scope";
 import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
 
 export { squareSandboxConfigured } from "./merchant-preview-connection";
 
-type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>, "productId"> & { productId?: string };
+type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>, "productId"> & {
+  productId?: string;
+  variantSku?: string;
+  variantLabel?: string;
+};
 type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
 
 export async function readSquareQuote(session: MerchantSession, token: string, productId?: string): Promise<SquareQuote | null> {
@@ -29,16 +35,41 @@ export async function readSquareSampleQuote(session: MerchantSession, token: str
     shipping: 395, total: 1395, revision: "square-sandbox-sample-v1" };
 }
 
+export async function readHammySquareListing(session: MerchantSession, token: string, productId: string) {
+  if (!parseMerchantCheckoutProduct(productId)) return null;
+  const store = await session.runtime.readStore(token);
+  if (!store || !isHammyMerchantStore(store)) return null;
+  const catalogue = await session.runtime.firstProduct.readHammy(token);
+  const listing = catalogue.listings.find(item => item.id === productId && item.status === "active" && item.ukPrice !== null);
+  return listing?.details?.variants.some(variant => variant.available) ? { store, listing } : null;
+}
+
+export async function readHammySquareQuote(session: MerchantSession, token: string, productId: string, variantInput: unknown): Promise<SquareQuote | null> {
+  const variantSku = parseHammySquareVariant(variantInput);
+  if (!variantSku) return null;
+  const [selection, delivery] = await Promise.all([
+    readHammySquareListing(session, token, productId),
+    session.runtime.delivery.read(token, "GB"),
+  ]);
+  return selection ? buildHammySquareQuote(selection.store.id, selection.listing, delivery, variantSku) : null;
+}
+
 export function squareQuoteFingerprint(quote: SquareQuote) {
   return createHash("sha256").update(JSON.stringify(quote)).digest("hex");
 }
 
 export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean, buyerOrderNumber?: string) {
-  if (!squareSandboxConfigured()) throw new Error("Square sandbox unavailable.");
+  if (!squareSandboxConfigured() || (quote.variantSku && !storeMayUseConnection("hammy", "square"))) {
+    throw new Error("Square sandbox unavailable.");
+  }
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
   if (sample || quote.productId) callback.searchParams.set("market", "GB");
   if (quote.productId) callback.searchParams.set("product", quote.productId);
+  if (quote.variantSku) {
+    callback.searchParams.set("hammy", "1");
+    callback.searchParams.set("variant", quote.variantSku);
+  }
   if (buyerOrderNumber) {
     callback.pathname = "/checkout/square";
     callback.search = new URLSearchParams({ order: buyerOrderNumber }).toString();
