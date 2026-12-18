@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { managedSourcingMethod, sourcingMethodLabels } from "@/lib/sourcing-methods";
+import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
+import { marketCode } from "@/lib/storefront-market";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { sourceCurrency, sourcingPage, sourcingPageSize } from "@/lib/merchant-sourcing";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -14,18 +17,24 @@ const status = {
   accepted: "Catalogue draft created", closed: "Closed by you",
 };
 
-export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string; draft?: string | string[]; method?: string | string[] }> }) {
+export default async function SourcingPage({ searchParams }: { searchParams: Promise<{ result?: string; page?: string; draft?: string | string[]; method?: string | string[]; market?: string }> }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
-  const { result, page, draft, method } = await searchParams;
+  const { result, page, draft, method, market } = await searchParams;
   const current = sourcingPage(page);
   const requestedMethod = managedSourcingMethod(method);
   const draftId = parseMerchantCheckoutProduct(draft);
-  const [requests, products] = await Promise.all([
+  const [store, requests, products] = await Promise.all([
+    session.runtime.readStore(session.token).catch(() => null),
     session.runtime.sourcing.read(session.token, current).catch(() => null),
     draftId ? session.runtime.firstProduct.list(session.token).catch(() => null) : null,
   ]);
+  if (!store) redirect("/platform/app/onboarding");
+  const isHammy = isHammyMerchantStore(store);
   const productDraft = products?.find(product => product.id === draftId);
+  const requestMarket = isHammy ? "GB" : productDraft?.market ?? marketCode(market) ?? "GB";
+  const catalogueHref = `/platform/app/workspace/catalogue?market=${requestMarket}`;
+  const sourcingHref = `?market=${requestMarket}`;
 
   return (
     <main className={styles.innerPage}>
@@ -36,26 +45,26 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
           <h2 id="merchant-sourcing-methods">Choose how to source</h2>
           <div className={workspace.cardGrid}>
             <article className={workspace.card}><h3>{sourcingMethodLabels.own}</h3><p>Sell stock you own or products you make under your brand.</p>
-              <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue?source=own#first-product">Add your product</Link>
+              <Link className={workspace.secondaryButton} href={`${catalogueHref}&source=own#first-product`}>Add your product</Link>
             </article>
             <article className={workspace.card}><h3>{sourcingMethodLabels.print}</h3><p>Request a product to print with your artwork through Printful.</p>
-              {requests !== null && <Link className={workspace.secondaryButton} href="?method=print#request-product">Request a print product</Link>}
+              {requests !== null && <Link className={workspace.secondaryButton} href={`${sourcingHref}&method=print#request-product`}>Request a print product</Link>}
             </article>
             <article className={workspace.card}><h3>{sourcingMethodLabels.cj}</h3><p>Request a CJ product and review supplier price and delivery before accepting.</p>
-              {requests !== null && <Link className={workspace.secondaryButton} href="?method=cj#request-product">Request a CJ product</Link>}
+              {requests !== null && <Link className={workspace.secondaryButton} href={`${sourcingHref}&method=cj#request-product`}>Request a CJ product</Link>}
             </article>
             <article className={workspace.card}><h3>{sourcingMethodLabels.link}</h3><p>Save a known seller, exact variant, supplier link and costs.</p>
-              <Link className={workspace.secondaryButton} href="/platform/app/workspace/catalogue#source-by-link">Add a supplier link</Link>
+              <Link className={workspace.secondaryButton} href={`${catalogueHref}&source=link#source-by-link`}>Add a supplier link</Link>
             </article>
           </div>
         </section>
       )}
       {result === "saved" && <p role="status">Request updated.</p>}
       {result === "unavailable" && <p role="alert">We couldn’t save that change. Check the fields and the current request status, then try again.</p>}
-      {requests === null ? <p role="status">Product sourcing is temporarily unavailable.</p> : (
+      {requests === null ? <p id="request-product" role="status">Product sourcing is temporarily unavailable.</p> : (
         <div className={styles.onboardingGrid}>
-          <form id="request-product" className={styles.onboardingForm} action={updateSellerSourcing}>
-            <h2>Request a product</h2>
+          <form key={`${requestedMethod}-${requestMarket}-${draftId}`} id="request-product" className={styles.onboardingForm} action={updateSellerSourcing}>
+            <h2>{requestedMethod === "print" ? "Request a print product" : "Request a product"}</h2>
             {productDraft ? (
               <p>Check the details below and add your maximum landed cost. An accepted offer creates its own catalogue draft.{" "}
                 <Link href={`/platform/app/workspace/catalogue#draft-${productDraft.id}`} className={styles.textLink}>Open original draft</Link>
@@ -64,7 +73,13 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
             <input type="hidden" name="intent" value="request" />
             <input type="hidden" name="request" value={randomUUID()} />
             <label>Product<input name="product" required maxLength={120} defaultValue={productDraft?.name} /></label>
-            <label>Market<select name="market" required defaultValue={productDraft?.market ?? "GB"}><option value="GB">United Kingdom · GBP</option><option value="NG">Nigeria · NGN</option></select></label>
+            <label>Market
+              <select name="market" required defaultValue={requestMarket}>
+                {Object.values(INITIAL_MARKETS).filter(item => !isHammy || item.countryCode === "GB").map(item => (
+                  <option key={item.countryCode} value={item.countryCode}>{item.name} · {item.currency}</option>
+                ))}
+              </select>
+            </label>
             <label>Preferred sourcing method
               <select name="method" defaultValue={requestedMethod ?? ""}>
                 <option value="">Any Zayvi-reviewed supplier</option>
@@ -73,7 +88,9 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
               </select>
             </label>
             <label>Maximum landed cost per unit in market currency<input name="budget" type="number" inputMode="decimal" min="0.01" step="0.01" max="99999999.99" required /></label>
-            <label>Requirements<textarea name="details" maxLength={960} placeholder="Include quantities, variants and delivery requirements." /></label>
+            <label>Requirements<textarea name="details" maxLength={960} placeholder={requestedMethod === "print"
+              ? "Include the product style, colours and where your artwork should go."
+              : "Include quantities, variants and delivery requirements."} /></label>
             <button className={styles.primary}>Submit request</button>
           </form>
           <section className={styles.onboardingAside} aria-label="Recent sourcing requests">
@@ -115,8 +132,8 @@ export default async function SourcingPage({ searchParams }: { searchParams: Pro
       )}
       {requests && (current > 1 || requests.length === sourcingPageSize) && (
         <nav className={styles.actions} aria-label="Sourcing pages">
-          {current > 1 && <Link className={styles.textLink} href={`/platform/app/workspace/sourcing?page=${current - 1}`}>Previous page</Link>}
-          {requests.length === sourcingPageSize && current < 10_000 && <Link className={styles.textLink} href={`/platform/app/workspace/sourcing?page=${current + 1}`}>Next page</Link>}
+          {current > 1 && <Link className={styles.textLink} href={`${sourcingHref}&page=${current - 1}`}>Previous page</Link>}
+          {requests.length === sourcingPageSize && current < 10_000 && <Link className={styles.textLink} href={`${sourcingHref}&page=${current + 1}`}>Next page</Link>}
         </nav>
       )}
     </main>
