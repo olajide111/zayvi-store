@@ -1,0 +1,21 @@
+.marketPicker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; max-width: 100%; }
+.marketPicker > span:first-child { color: #52605b; font-size: .875rem; font-weight: 650; }
+.marketControl { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
+.marketControl svg { position: absolute; color: #52605b; pointer-events: none; }
+.marketGlobe { inset-inline-start: 12px; }
+.marketChevron { inset-inline-end: 11px; }
+.marketControl select, .marketValue, .apply {
+  min-height: 44px;
+  border: 1px solid #cdd6d2;
+  border-radius: 8px;
+  background: #fff;
+  color: #202a27;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.marketControl select { appearance: none; max-width: 100%; padding: 8px 36px; cursor: pointer; }
+.marketControl select:hover, .apply:hover { border-color: #a9bab3; background: #f0f4f2; }
+.marketControl select:focus-visible, .apply:focus-visible { outline: 2px solid #245344; outline-offset: 2px; }
+.marketValue { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.marketValue small, .marketValue svg { color: #52605b; }
+.apply { padding: 8px 12px; cursor: pointer; }
