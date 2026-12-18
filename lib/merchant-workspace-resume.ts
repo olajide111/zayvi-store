@@ -2,12 +2,13 @@ const workspace = "/platform/app/workspace";
 const orders = workspace + "/orders";
 const preview = workspace + "/preview";
 const collection = /^\/platform\/app\/workspace\/preview\/collections\/[a-z0-9-]{1,160}(?:\?market=(?:GB|NG))?$/;
+const marketplaceCheckout = /^\/platform\/app\/workspace\/checkout\?market=(?:GB|NG)&product=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}&channel=marketplace$/i;
 
 export function merchantWorkspaceResume(value: unknown): string | undefined {
   if (typeof value !== "string" || /\s/.test(value)) return;
   if (value === orders || value === orders + "?view=test" || value === hammyMerchantCataloguePath ||
       value === preview || value === preview + "?market=GB" || value === preview + "?market=NG" ||
-      collection.test(value)) return value;
+      collection.test(value) || marketplaceCheckout.test(value)) return value;
 }
 
 export function merchantPreviewDestination(slug: string | undefined, market: unknown) {

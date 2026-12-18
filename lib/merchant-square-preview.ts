@@ -5,6 +5,7 @@ import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-previ
 import { buildHammySquareQuote, buildMerchantSquareQuote, parseHammySquareVariant, parseMerchantCheckoutProduct } from "./merchant-square-quote";
 import { isHammyMerchantStore } from "./hammy-merchant-catalogue";
 import { storeMayUseConnection } from "./store-payment-scope";
+import { readOlaMarketplaceCheckoutListing } from "./marketplace";
 import type { getMerchantPreviewSession } from "@/app/platform/app/merchant-session";
 
 export { squareSandboxConfigured } from "./merchant-preview-connection";
@@ -13,6 +14,7 @@ type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>
   productId?: string;
   variantSku?: string;
   variantLabel?: string;
+  marketplace?: true;
 };
 type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
 
@@ -33,6 +35,14 @@ export async function readSquareSampleQuote(session: MerchantSession, token: str
   if (!store) return null;
   return { storeId: store.id, product: "Sample UK product", productId: undefined, area: "United Kingdom", price: 1000,
     shipping: 395, total: 1395, revision: "square-sandbox-sample-v1" };
+}
+
+export async function readOlaMarketplaceSquareQuote(session: MerchantSession, token: string, productId: string): Promise<SquareQuote | null> {
+  const listing = await readOlaMarketplaceCheckoutListing(session.runtime, token, "GB", productId);
+  if (!listing) return null;
+  const quote = await readSquareQuote(session, token, productId);
+  if (!quote || quote.product !== listing.name || quote.price !== Math.round(Number(listing.price) * 100)) return null;
+  return { ...quote, marketplace: true };
 }
 
 export async function readHammySquareListing(session: MerchantSession, token: string, productId: string) {
@@ -59,13 +69,15 @@ export function squareQuoteFingerprint(quote: SquareQuote) {
 }
 
 export async function createSquareSandboxLink(quote: SquareQuote, attemptId: string, sample: boolean, buyerOrderNumber?: string) {
-  if (!squareSandboxConfigured() || (quote.variantSku && !storeMayUseConnection("hammy", "square"))) {
+  if (!squareSandboxConfigured() || (quote.variantSku && !storeMayUseConnection("hammy", "square")) ||
+      (quote.marketplace && !storeMayUseConnection("ola", "square"))) {
     throw new Error("Square sandbox unavailable.");
   }
   const key = createHash("sha256").update(attemptId + ":" + squareQuoteFingerprint(quote)).digest("hex").slice(0, 40);
   const callback = new URL("/platform/app/workspace/checkout?squareReturned=1", merchantPreviewOrigin);
   if (sample || quote.productId) callback.searchParams.set("market", "GB");
   if (quote.productId) callback.searchParams.set("product", quote.productId);
+  if (quote.marketplace) callback.searchParams.set("channel", "marketplace");
   if (quote.variantSku) {
     callback.searchParams.set("hammy", "1");
     callback.searchParams.set("variant", quote.variantSku);

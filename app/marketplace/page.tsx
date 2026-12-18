@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight, ImageIcon, Search } from "lucide-react";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { callZayviAwsApi } from "@/lib/aws-api";
-import { isMarketplaceProduct, marketplaceProductHref } from "@/lib/marketplace";
+import { isMarketplaceProduct, marketplaceProductHref, olaMarketplaceCheckoutHref } from "@/lib/marketplace";
 import { marketDetails, marketPath } from "@/lib/storefront-market";
 import { resolveStorefrontMarket } from "@/lib/storefront-market-server";
 import type { StorefrontProduct } from "@/lib/storefront-products";
@@ -121,6 +121,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                       <summary>Product details</summary>
                       <p>{product.description}</p>
                     </details>
+                    <Link className={styles.seller} href={olaMarketplaceCheckoutHref(market, product.id)}>Open Ola’s test checkout <ArrowUpRight size={14} aria-hidden /></Link>
                   </div>
                 </li>
               ))}

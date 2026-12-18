@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMarketplaceProduct, marketplaceProductHref } from "../lib/marketplace";
+import { isMarketplaceProduct, marketplaceProductHref, olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "../lib/marketplace";
+import { merchantWorkspaceResume } from "../lib/merchant-workspace-resume";
+import type { PublishedOlaListing } from "../lib/marketplace-review";
 import type { StorefrontProduct } from "../lib/storefront-products";
 
 const offer: StorefrontProduct = {
@@ -47,4 +49,30 @@ test("opening an offer keeps its market and goes to the same seller's storefront
   assert.equal(url.pathname, "/");
   assert.equal(url.searchParams.get("market"), "NG");
   assert.equal(url.searchParams.get("product"), offer.id);
+});
+
+test("Ola's test checkout preserves the Marketplace product and market through sign-in", () => {
+  const href = olaMarketplaceCheckoutHref("GB", offer.id);
+  const url = new URL(href, "https://preview.zayvi.store");
+  assert.equal(url.pathname, "/platform/app/workspace/checkout");
+  assert.deepEqual([...url.searchParams], [["market", "GB"], ["product", offer.id], ["channel", "marketplace"]]);
+  assert.equal(merchantWorkspaceResume(href), href);
+  assert.equal(merchantWorkspaceResume(href + "&squareReturned=1"), undefined);
+  assert.equal(merchantWorkspaceResume(olaMarketplaceCheckoutHref("GB", "different-product")), undefined);
+});
+
+test("Ola test checkout accepts only the selected published listing for that market and store", async () => {
+  const listing: PublishedOlaListing = {
+    id: offer.id, name: offer.name, category: offer.category, description: offer.desc, price: "12.50", market: "GB",
+  };
+  const runtime = {
+    readStore: async (token: string) => ({ name: token }),
+    marketplace: { listings: async () => [listing] },
+  };
+  assert.equal(await readOlaMarketplaceCheckoutListing(runtime, "Ola", "GB", listing.id), listing);
+  assert.equal(await readOlaMarketplaceCheckoutListing(runtime, "Hammy Store", "GB", listing.id), null);
+  assert.equal(await readOlaMarketplaceCheckoutListing(runtime, "Ola", "NG", listing.id), null);
+  assert.equal(await readOlaMarketplaceCheckoutListing(runtime, "Ola", "GB", "unlisted"), null);
+  const withdrawn = { ...runtime, marketplace: { listings: async () => [] } };
+  assert.equal(await readOlaMarketplaceCheckoutListing(withdrawn, "Ola", "GB", listing.id), null);
 });

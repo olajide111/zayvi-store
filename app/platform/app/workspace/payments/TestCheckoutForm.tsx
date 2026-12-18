@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { updateTestCheckout } from "./actions";
 import styles from "../../../platform.module.css";
 
-type CheckoutFormProps = { actionLabel?: string; secondary?: boolean; verifyOnReturn?: boolean; productId?: string } & (
+type CheckoutFormProps = { actionLabel?: string; secondary?: boolean; verifyOnReturn?: boolean; productId?: string; marketplace?: boolean } & (
   { intent: "start"; previousReference?: never }
   | { intent: "restart" | "verify"; previousReference: string }
 );
@@ -15,7 +15,7 @@ const labels = {
   verify: ["Check payment status", "Verifying payment…"],
 } as const;
 
-export default function TestCheckoutForm({ actionLabel, intent, previousReference, secondary, verifyOnReturn, productId }: CheckoutFormProps) {
+export default function TestCheckoutForm({ actionLabel, intent, previousReference, secondary, verifyOnReturn, productId, marketplace }: CheckoutFormProps) {
   const [state, submit, pending] = useActionState(updateTestCheckout, {});
   const [label, pendingLabel] = labels[intent];
 
@@ -32,6 +32,7 @@ export default function TestCheckoutForm({ actionLabel, intent, previousReferenc
     <form ref={form} action={submit} aria-busy={pending}>
       <input type="hidden" name="intent" value={intent} />
       {productId && <input type="hidden" name="productId" value={productId} />}
+      {marketplace && <input type="hidden" name="channel" value="marketplace" />}
       {previousReference && <input type="hidden" name="previousReference" value={previousReference} />}
       <button className={secondary ? styles.testCheckoutSecondary : styles.primary} type="submit" disabled={pending}>{pending ? pendingLabel : actionLabel ?? label}</button>
       {state.error && <p className={styles.onboardingFeedback} role="alert">{state.error}</p>}

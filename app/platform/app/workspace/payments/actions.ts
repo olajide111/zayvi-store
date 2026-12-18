@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
+import { readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 import { acceptKredalTestPayment } from "@/lib/merchant-test-checkout-payment";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
+import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 const paymentsPath = "/platform/app/workspace/payments";
@@ -96,9 +98,14 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
   const rawProduct = form.get("productId");
   const productId = rawProduct === null ? undefined : parseMerchantCheckoutProduct(rawProduct);
   if (productId === null) return { error: "Choose a Nigeria catalogue product again." };
+  const marketplace = intent !== "verify" && form.get("channel") === "marketplace";
 
   let checkoutUrl: string | undefined;
   try {
+    const listing = marketplace && productId && storeMayUseConnection("ola", "kredal")
+      ? await readOlaMarketplaceCheckoutListing(session.runtime, session.token, "NG", productId)
+      : null;
+    if (marketplace && !listing) return { error: "This Marketplace listing is unavailable for test checkout." };
     const [store, setup] = await Promise.all([
       session.runtime.readStore(session.token), session.runtime.kredal.read(session.token),
     ]);
@@ -114,12 +121,17 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
         : await checkout.start(session.token, productId);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (order.connectionId !== connection.id) return { error: "Reopen Payments to refresh your test checkout." };
+      if (listing && (order.productId !== listing.id || order.quote.product !== listing.name ||
+          order.quote.priceMinor !== Math.round(Number(listing.price) * 100))) {
+        return { error: "The Marketplace listing changed. Open it again to review the current price." };
+      }
       let current = order.payment;
       if (!current) {
         const callback = new URL(checkoutPath, merchantPreviewOrigin);
         callback.searchParams.set("testOrder", order.reference);
         callback.searchParams.set("market", "NG");
         if (order.productId) callback.searchParams.set("product", order.productId);
+        if (marketplace) callback.searchParams.set("channel", "marketplace");
         const provider = await createKredalPayment({
           connectionId: order.connectionId,
           amountMinor: order.quote.priceMinor + order.quote.deliveryMinor,

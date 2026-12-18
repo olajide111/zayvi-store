@@ -6,6 +6,7 @@ import {
   decideMarketplaceReview, listPublishedOlaListings, readMarketplaceSource, readSellerMarketplaceReviews, writeSellerMarketplaceReview,
 } from "../lib/marketplace-review-db";
 import { staffMarketplaceCommand } from "../lib/marketplace-review";
+import { readOlaMarketplaceCheckoutListing } from "../lib/marketplace";
 import type { StoreDatabaseClient } from "../lib/store-database";
 import type { StoreRequestContext } from "../lib/store-access";
 
@@ -52,6 +53,10 @@ test("Marketplace gates publication on Ola opt-in, current approval and explicit
     assert.equal(await writeSellerMarketplaceReview(client, seller, { action: "submit", id: ids.draft, revision: null }), false);
     const read = () => readMarketplaceSource(client, scope, ids.draft);
     const listings = (market: "GB" | "NG") => listPublishedOlaListings(client, read, market);
+    const checkoutListing = () => readOlaMarketplaceCheckoutListing({
+      readStore: async () => ({ name: "Ola" }),
+      marketplace: { listings },
+    }, "seller", "GB", ids.draft);
     const status = async () => (await readSellerMarketplaceReviews(client, seller))[0];
     const decide = async (action: "approve" | "publish" | "reject", note = "") =>
       decideMarketplaceReview(client, read, ids.member, { action, id: ids.draft, revision: (await status()).revision, note });
@@ -67,16 +72,19 @@ test("Marketplace gates publication on Ola opt-in, current approval and explicit
       action: "publish", id: ids.draft, revision: submitted.revision, note: "",
     }), false);
     assert.deepEqual(await listings("GB"), []);
+    assert.equal(await checkoutListing(), null);
     assert.equal(await decide("publish"), true);
     assert.deepEqual(await listings("GB"), [{
       id: ids.draft, name: "Preview bag", category: "Bags", description: "Original bag description.", price: "19.5", market: "GB",
     }]);
     assert.deepEqual(await listings("NG"), []);
+    assert.equal((await checkoutListing())?.price, "19.5");
     await updateSource(`UPDATE tenant_catalogue_products SET listing_overrides=listing_overrides || '{"description":"Changed details."}'::jsonb`);
     assert.deepEqual(await listings("GB"), []);
     assert.equal(await writeSellerMarketplaceReview(client, seller,
       { action: "withdraw", id: ids.draft, revision: (await status()).revision }), true);
     assert.equal((await status()).state, "withdrawn");
+    assert.equal(await checkoutListing(), null);
     await db.exec("RESET ROLE");
     assert.deepEqual((await db.query("SELECT status FROM tenant_catalogue_products")).rows, [{ status: "draft" }]);
     assert.equal((await db.query("SELECT state FROM marketplace_listing_review_events")).rows.length, 6);
