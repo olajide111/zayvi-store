@@ -45,7 +45,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   collectionSlug?: string;
 }) {
   const session = await getMerchantPreviewSession();
-  const signIn = merchantWorkspaceSignIn(merchantPreviewDestination(collectionSlug, query.market));
+  const signIn = merchantWorkspaceSignIn(merchantPreviewDestination(collectionSlug, query.market, query.shop));
   if (!session?.token) redirect(signIn);
 
   const store = await session.runtime.readStore(session.token).catch(() => null);
@@ -290,6 +290,9 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           bagProducts={cards.flatMap(({ themeProduct: { id, name, price, currency }, checkoutHref }) =>
             checkoutHref ? [{ id, name, price, currency, checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
+        storeId={store.id}
+        market={marketCode}
+        bagItems={cards.flatMap(({ id, name, price, checkoutHref }) => checkoutHref ? [{ id, name, price, checkoutHref }] : [])}
         storeName={isHammy ? "Hammy" : store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={visibleCards}

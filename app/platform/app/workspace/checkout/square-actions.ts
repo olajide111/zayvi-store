@@ -4,12 +4,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSquareSandboxLink, issueSquareCheckout, readHammySquareQuote, readOlaMarketplaceSquareQuote, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
 import { parseHammySquareVariant, parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
+import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
 export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false) {
-  const session = await getMerchantPreviewSession();
-  if (!session?.token) redirect("/platform/app/onboarding");
-
   const params = new URLSearchParams();
   if (sample || productId !== undefined) params.set("market", "GB");
   if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
@@ -18,7 +16,11 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
     params.set("hammy", "1");
     params.set("variant", variantSku);
   }
-  const checkoutPath = "/platform/app/workspace/checkout?" + (params.size ? params.toString() + "&" : "");
+  const destination = "/platform/app/workspace/checkout" + (params.size ? "?" + params : "");
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect(merchantWorkspaceSignIn(destination));
+
+  const checkoutPath = destination + (params.size ? "&" : "?");
   if (!/^[0-9a-f-]{36}$/.test(attemptId)) redirect(checkoutPath + "squareError=1");
 
   let url: string | undefined;

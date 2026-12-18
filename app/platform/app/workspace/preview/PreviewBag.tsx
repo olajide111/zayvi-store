@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
+import { usePreviewBag } from "./usePreviewBag";
 import DefaultStoreMasthead from "@/components/pilots/DefaultStoreMasthead";
 import shop from "@/components/pilots/default-store-shop.module.css";
 
@@ -9,8 +10,13 @@ import styles from "./preview-bag.module.css";
 
 export const collectionId = "merchant-preview-collection";
 
-export default function PreviewBag({ children, cards, hero, storeName, marketLabel, menu, useDefaultMenu, shopAllHref, marketSelector }: {
+type BagItem = { id: string; name: string; price: string; checkoutHref: string };
+
+export default function PreviewBag({ children, cards, bagItems, storeId, market, hero, storeName, marketLabel, menu, useDefaultMenu, shopAllHref, marketSelector }: {
   children: ReactNode;
+  bagItems: BagItem[];
+  storeId: string;
+  market: "GB" | "NG";
   cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
@@ -20,8 +26,8 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
   shopAllHref?: string;
   marketSelector?: ReactNode;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = cards.find(card => card.id === selectedId);
+  const [selectedId, selectProduct] = usePreviewBag(storeId, market);
+  const selected = bagItems.find(item => item.id === selectedId);
   const [category, setCategory] = useState("");
   const categories = [...new Set(cards.map(card => card.category))].sort();
   const visibleCards = category ? cards.filter(card => card.category === category) : cards;
@@ -60,7 +66,7 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
                 {card.content}
                 {card.checkoutHref ? (
                   <>
-                    <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={selected?.id === card.id} onClick={() => setSelectedId(card.id)}>
+                    <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={selected?.id === card.id} onClick={() => selectProduct(card.id)}>
                       {selected?.id === card.id ? "In your bag" : selected ? "Replace item in bag" : "Add to bag"}
                     </button>
                     <p role="status" className={shop.basketFeedback}>{selected?.id === card.id ? `${card.name} added` : ""}</p>
@@ -71,7 +77,7 @@ export default function PreviewBag({ children, cards, hero, storeName, marketLab
           </div>
         ) : children}
       </section>
-      <PreviewBagDialog dialogRef={bag} selected={selected} onRemove={() => setSelectedId(null)} onClose={() => bag.current?.close()} />
+      <PreviewBagDialog dialogRef={bag} selected={selected} onRemove={() => selectProduct()} onClose={() => bag.current?.close()} />
     </>
   );
 }

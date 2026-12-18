@@ -106,7 +106,8 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
   const currentCheckoutHref = order?.productId
     ? `/platform/app/workspace/checkout?market=NG&product=${encodeURIComponent(order.productId)}`
     : "/platform/app/workspace/checkout?market=NG";
-  const verifyOnReturn = Boolean(order && testOrder === order.reference && payment?.status === "pending");
+  const isPaymentReturn = Boolean(order && testOrder === order.reference);
+  const verifyOnReturn = isPaymentReturn && payment?.status === "pending";
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
   const totals = quote && <CheckoutTotals product={quote.product} delivery={quote.area}
@@ -161,7 +162,11 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
                 <Link className={shopper ? checkoutStyles.primaryAction : styles.primary} href={marketplace ? "/marketplace?market=NG" : nigeriaPreviewHref}>
                   {marketplace ? "Return to Marketplace" : `Return to ${store.name}`}
                 </Link>
-                {shopper && <Link className={checkoutStyles.secondaryAction} href={`${paymentsPath}?market=NG#test-checkout`}>View test payment in Payments <ArrowRight size={17} aria-hidden="true" /></Link>}
+                {shopper && order && (
+                  <Link className={checkoutStyles.secondaryAction} href={`${testOrdersPath}&q=${encodeURIComponent(order.reference)}`}>
+                    View this test order <ArrowRight size={17} aria-hidden="true" />
+                  </Link>
+                )}
               </div>
             )}
             {payment.status === "pending" ? (
@@ -169,6 +174,8 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             ) : (!differentSelection || replacementQuote) && (
               canRetry && !differentSelection ? (
                 <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} marketplace={marketplace} actionLabel="Start a fresh test checkout" />
+              ) : shopper && !isPaymentReturn && !differentSelection ? (
+                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} marketplace={marketplace} actionLabel="Start a new test checkout" />
               ) : <details className={styles.testCheckoutActions}>
                 <summary>Test order options</summary>
                 {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
