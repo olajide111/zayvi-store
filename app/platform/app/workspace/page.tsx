@@ -11,6 +11,7 @@ import { squareSandboxConfigured } from "@/lib/merchant-preview-connection";
 import { MERCHANT_SIGN_IN_LOGOUT } from "@/lib/owner-auth-http";
 import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantAccountAction from "../onboarding/MerchantAccountAction";
+import ProductStartPanel from "./ProductStartPanel";
 import StoreOperations from "./StoreOperations";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
@@ -80,7 +81,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
         ? `${hammyListings} existing UK ${hammyListings === 1 ? "listing" : "listings"} available in buyer preview.` : productCount
         ? `${productCount} ${productCount === 1 ? "draft available" : "drafts available"} in your own storefront preview.`
         : "Add a product with a price in the selected country.",
-      href: hammyListings ? catalogueHref + "#hammy-listings" : productCount === 0 ? catalogueHref + "#first-product" : catalogueHref,
+      href: hammyListings ? catalogueHref + "#hammy-listings" : productCount === 0 ? "#add-a-product" : catalogueHref,
       action: productCount ? "Manage products" : productCount === 0 ? "Add a product" : "Check catalogue",
       status: productCount === undefined ? "unavailable" : productCount ? "ready" : "needed" },
     { title: "Storefront", detail: theme ? `${theme} is published to your private buyer preview.` : content === null
@@ -117,6 +118,7 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
           </Link>
         ))}
       </nav>
+      <ProductStartPanel market={market} catalogueHref={catalogueHref} />
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
         <div><p className={workspace.nextLabel}>Next for {label}</p><h2 id="workspace-next-step">{next.title}</h2><p>{next.detail}</p>
           <div className={workspace.nextActions}><Link className={workspace.primaryButton} href={next.href}>{next.action} <ArrowRight size={17} aria-hidden /></Link></div>

@@ -35,17 +35,26 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const { saved, market, source, listing, hammyEdit } = await searchParams;
-  const preferredMarket = marketCode(market) ?? undefined;
+  const preferredMarket = isHammy ? "GB" : marketCode(market);
+  const preferredFulfilment = source === "own" ? "own_stock" : source === "link" ? "supplier_fulfilled" : undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
+  const addProductForm = products !== null && (
+    <section id="first-product" className={`${styles.onboardingForm} ${workspace.catalogueCard}`} aria-labelledby="first-product-heading">
+      <FirstProductForm key={`${preferredMarket}-${preferredFulfilment}`} storeName={store.name} inCatalogue
+        requestId={products.length ? randomUUID() : undefined} preferredMarket={preferredMarket} preferredFulfilment={preferredFulfilment}
+        ukOnly={isHammy} showSalesChannel={olaMarketplace}
+        categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
+    </section>
+  );
 
   return (
     <main className={`${styles.innerPage} ${workspace.cataloguePage}`}>
-      <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
+      <Link className={styles.textLink} href={`/platform/app/workspace${preferredMarket ? `?market=${preferredMarket}` : ""}`}>Back to store overview</Link>
       <h1>Catalogue<span>.</span></h1>
       <p className={styles.lead}>{isHammy ? "Manage Hammy’s UK listings and product drafts in one place." : "Add product drafts for the UK or Nigeria. Review your products and descriptions in your private buyer preview."}</p>
       <div className={workspace.catalogueActions}>
         {isHammy && <Link className={workspace.secondaryButton} href="#hammy-listings">Existing Hammy listings</Link>}
-        <Link className={workspace.secondaryButton} href="/platform/app/workspace/sourcing">Request products or review supplier offers</Link>
+        <Link className={workspace.secondaryButton} href={`/platform/app/workspace/sourcing${preferredMarket ? `?market=${preferredMarket}` : ""}`}>Request products or review supplier offers</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&shop=collections`}>Own storefront preview</Link>
         <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace listings preview</Link>
         {products && products.length > 0 && <Link className={workspace.secondaryButton} href="#product-drafts">View product drafts</Link>}
@@ -54,12 +63,8 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
       {listing === "saved" && <p role="status">Marketplace submission updated.</p>}
       {listing === "failed" && <p role="alert">The Marketplace submission could not be updated. Check the product and try again.</p>}
       {products === null ? (
-        <p role="status">The catalogue is unavailable in this deployment. <Link href="/platform/app/workspace#first-product">View first product</Link></p>
-      ) : products.length === 0 ? (
-        <section id="first-product" className={`${styles.onboardingForm} ${workspace.catalogueCard}`} aria-labelledby="first-product-heading">
-          <FirstProductForm storeName={store.name} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} />
-        </section>
-      ) : (
+        <p role="status">The catalogue is unavailable in this deployment.</p>
+      ) : products.length === 0 ? addProductForm : (
         <>
           {saved === "1" && (
             <div className={styles.actions}>
@@ -68,12 +73,10 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
             </div>
           )}
           <div className={workspace.catalogueStack}>
-            <section id="first-product" className={`${styles.onboardingForm} ${workspace.catalogueCard}`} aria-labelledby="first-product-heading">
-              <FirstProductForm storeName={store.name} requestId={randomUUID()} inCatalogue preferredMarket={preferredMarket} preferOwnStock={source === "own"} categories={[...new Set(products.map(product => product.category ?? product.industry))].sort()} />
-            </section>
+            {addProductForm}
             <section id="product-drafts" className={styles.onboardingAside} aria-label="Product drafts">
               <h2>Product drafts</h2>
-              <nav className={workspace.tabs} aria-label="Filter drafts by market">
+              {!isHammy && <nav className={workspace.tabs} aria-label="Filter drafts by market">
                 {catalogueMarkets.map(filter => {
                   const selected = filter === (preferredMarket ?? null);
                   return (
@@ -83,7 +86,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
                     </Link>
                   );
                 })}
-              </nav>
+              </nav>}
               {visibleProducts.length === 0 && <p role="status">There are no drafts in this market among the products loaded.</p>}
               {visibleProducts.map(product => {
                 const market = INITIAL_MARKETS[product.market];

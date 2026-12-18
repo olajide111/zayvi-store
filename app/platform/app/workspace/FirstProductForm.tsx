@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isDiscoveryMarket } from "@/lib/discovery/types";
 import { BUSINESS_TYPES } from "@/lib/theme-studio";
-import { detectSupplierPlatform, merchantFulfilmentOptions, supplierPlatforms } from "@/lib/merchant-first-product";
+import { detectSupplierPlatform, merchantFulfilmentOptions, merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
 import { useMatchingStoreBrief } from "../onboarding/StoreSetupGuide";
 import FirstProductDraft from "./FirstProductDraft";
 import DraftProfitEstimate from "./DraftProfitEstimate";
@@ -12,15 +12,17 @@ import { addCatalogueProduct, saveFirstProduct } from "./actions";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
 
-export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket, preferOwnStock = false }: {
-  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[]; preferredMarket?: keyof typeof INITIAL_MARKETS; preferOwnStock?: boolean;
+export default function FirstProductForm({ storeName, requestId, inCatalogue = false, categories = [], preferredMarket, preferredFulfilment, ukOnly = false, showSalesChannel = false }: {
+  storeName: string; requestId?: string; inCatalogue?: boolean; categories?: string[];
+  preferredMarket?: keyof typeof INITIAL_MARKETS; preferredFulfilment?: keyof typeof merchantFulfilmentOptions;
+  ukOnly?: boolean; showSalesChannel?: boolean;
 }) {
   const [priceMessage, setPriceMessage] = useState("");
   const [supplierLink, setSupplierLink] = useState<string>();
   const { persisted, draft } = useMatchingStoreBrief(storeName);
   const [state, submit, pending] = useActionState(inCatalogue ? addCatalogueProduct.bind(null, requestId ?? null) : saveFirstProduct, {});
   const values = state.values ?? draft;
-  const market = state.values?.market ?? preferredMarket ?? draft?.market ?? "";
+  const market = ukOnly ? "GB" : state.values?.market ?? preferredMarket ?? draft?.market ?? "";
   const formKey = state.values ? JSON.stringify(state.values) : persisted === undefined ? "loading" : "ready";
   const [editedPricing, setEditedPricing] = useState<{
     formKey: string;
@@ -91,7 +93,7 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
                   setPriceMessage("");
                 }}>
                 <option value="" disabled>Choose a market</option>
-                {Object.values(INITIAL_MARKETS).map(market => (
+                {Object.values(INITIAL_MARKETS).filter(market => !ukOnly || market.countryCode === "GB").map(market => (
                 <option key={market.countryCode} value={market.countryCode}>{market.name} ({market.currency})</option>
                 ))}
                 </select>
@@ -104,13 +106,25 @@ export default function FirstProductForm({ storeName, requestId, inCatalogue = f
               </div>
               <div className={workspace.draftField}>
                 <label htmlFor="first-product-fulfilment">Who fulfils orders?</label>
-                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={state.values?.fulfilment ?? (preferOwnStock ? "own_stock" : values?.fulfilment ?? "")}>
+                <select id="first-product-fulfilment" name="fulfilment" required defaultValue={state.values?.fulfilment ?? preferredFulfilment ?? values?.fulfilment ?? ""}>
                 <option value="" disabled>Choose a fulfilment method</option>
                 {Object.entries(merchantFulfilmentOptions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select>
               </div>
             </div>
           </section>
+          {showSalesChannel && (
+            <section className={workspace.draftSection} aria-labelledby="draft-sales-channel-heading">
+              <h3 id="draft-sales-channel-heading">Sales channel</h3>
+              <div className={workspace.draftField}>
+                <label htmlFor="first-product-sales-channel">Where to sell</label>
+                <select id="first-product-sales-channel" name="salesChannel" defaultValue={state.values?.salesChannel || "storefront"} aria-describedby="draft-sales-channel-help">
+                  {Object.entries(merchantSalesChannels).map(([channel, label]) => <option key={channel} value={channel}>{label}</option>)}
+                </select>
+                <p id="draft-sales-channel-help">Zayvi reviews Marketplace listings before they go live.</p>
+              </div>
+            </section>
+          )}
           <section className={workspace.draftSection} aria-labelledby={`draft-section-2`}>
             <h3 id={`draft-section-2`}>Description</h3>
             <div className={workspace.draftFields}>

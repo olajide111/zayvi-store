@@ -3,12 +3,13 @@
 import { parseProductVideoLink } from "@/lib/product-video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { parseMerchantBrand, parseMerchantCategory, parseMerchantFirstProduct, parseMerchantSalesChannel, parseSupplierSource, type MerchantFirstProduct } from "@/lib/merchant-first-product";
 import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier" | "salesChannel">, string> & { supplier?: Record<string, string> };
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
@@ -39,6 +40,7 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
     price: field(data, "price", 11),
     videoUrl: field(data, "videoUrl", 500).trim(),
     brand: field(data, "brand", 80),
+    salesChannel: field(data, "salesChannel", 16),
     supplier: {
       url: field(data, "supplierUrl", 500).trim(),
       company: field(data, "supplierCompany", 120),
@@ -50,13 +52,20 @@ async function saveProduct(requestId: string | null, returnToCatalogue: boolean,
   };
   if (parseMerchantBrand(values.brand) === null) return { error: "Enter a brand name of up to 80 characters.", values };
   if (values.videoUrl && !parseProductVideoLink(values.videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", values };
-  const { supplier: source, ...details } = values;
+  const { supplier: source, salesChannel: rawChannel, ...details } = values;
+  const salesChannel = rawChannel ? parseMerchantSalesChannel(rawChannel) : undefined;
+  if (salesChannel === null) return { error: "Choose where the product should appear.", values };
   const hasSource = Object.values(source).some(Boolean);
-  const product = parseMerchantFirstProduct({ ...details, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
+  const product = parseMerchantFirstProduct({ ...details, salesChannel, ...(hasSource ? { supplier: { ...source, platform: source.platform || undefined, shipping: source.shipping || "0" } } : {}) });
   if (!product && hasSource && parseMerchantFirstProduct(details)) {
     return { error: "Enter a valid HTTPS supplier link and item cost. Use up to two decimal places for costs.", values };
   }
   if (!product) return { error: "Enter a product name, a positive price with no more than two decimal places, select a business category, market and fulfilment method, and keep any storefront category within 64 characters.", values };
+  if (product.market === "NG") {
+    const store = await session.runtime.readStore(session.token).catch(() => null);
+    if (!store) return { error: "Couldn’t confirm the store’s selling market. Try again.", values };
+    if (isHammyMerchantStore(store)) return { error: "Hammy Store sells in the United Kingdom only.", values };
+  }
 
   let savedProduct: MerchantFirstProduct;
   try {
