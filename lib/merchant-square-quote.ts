@@ -8,6 +8,10 @@ export const hammySquareTestAddress = {
   line1: "1 Test Street", line2: "", city: "London", region: "", postcode: "N1 1AA", countryCode: "GB",
 } as const;
 
+const hammySquareTestDelivery = {
+  area: "UK Sandbox test delivery", fee: "3.95", minimumDays: 2, maximumDays: 5, revision: "hammy-square-test-v1",
+};
+
 export function parseHammySquareVariant(value: unknown) {
   return typeof value === "string" && /^HAM-[A-Z0-9-]{3,30}$/.test(value) ? value : null;
 }
@@ -31,9 +35,10 @@ export function buildHammySquareQuote(
   storeId: string, listing: HammyMerchantListing | undefined, delivery: MerchantDelivery | null, variantSku: string,
 ) {
   const variant = listing?.details?.variants.find(item => item.sku === variantSku && item.available);
-  if (!listing || listing.status !== "active" || !variant || listing.ukPrice === null) return null;
+  if (!listing || listing.status !== "active" || !variant || listing.ukPrice === null || delivery?.market !== "GB") return null;
   const quote = buildMerchantSquareQuote(
-    storeId, { market: "GB", name: listing.name, price: listing.ukPrice }, delivery, listing.id,
+    storeId, { market: "GB", name: listing.name, price: listing.ukPrice },
+    { market: "GB", settings: delivery.settings ?? hammySquareTestDelivery }, listing.id,
   );
   return quote ? { ...quote, variantSku, variantLabel: `${variant.colour} · ${variant.size}` } : null;
 }

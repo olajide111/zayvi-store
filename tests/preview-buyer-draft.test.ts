@@ -134,6 +134,10 @@ test("Hammy buyer checkout quotes only an active UK listing and an available map
   assert.equal(quote?.total, 3595);
   assert.equal(quote?.variantSku, variant.sku);
   assert.equal(quote?.variantLabel, "Light Blue · One size");
+  const fixtureQuote = buildHammySquareQuote("hammy-store", listing, { market: "GB", settings: null }, variant.sku);
+  assert.equal(fixtureQuote?.shipping, 395);
+  assert.equal(fixtureQuote?.area, "UK Sandbox test delivery");
+  assert.equal(buildHammySquareQuote("hammy-store", listing, null, variant.sku), null);
   assert.equal(buildHammySquareQuote("hammy-store", { ...listing, status: "paused" }, delivery, variant.sku), null);
   assert.equal(buildHammySquareQuote("hammy-store", listing, { ...delivery, market: "NG" }, variant.sku), null);
   assert.equal(buildHammySquareQuote("hammy-store", listing, delivery, "HAM-CAP-OTHER"), null);
