@@ -2,25 +2,29 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createSquareSandboxLink, issueSquareCheckout, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
-import { parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
+import { createSquareSandboxLink, issueSquareCheckout, readHammySquareQuote, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
+import { parseHammySquareVariant, parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string) {
+export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
   const params = new URLSearchParams();
   if (sample || productId !== undefined) params.set("market", "GB");
   if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
+  if (variantSku && parseHammySquareVariant(variantSku)) {
+    params.set("hammy", "1");
+    params.set("variant", variantSku);
+  }
   const checkoutPath = "/platform/app/workspace/checkout?" + (params.size ? params.toString() + "&" : "");
   if (!/^[0-9a-f-]{36}$/.test(attemptId)) redirect(checkoutPath + "squareError=1");
 
   let url: string | undefined;
   try {
-    const quote = sample
-      ? await readSquareSampleQuote(session, session.token)
-      : await readSquareQuote(session, session.token, productId);
+    const quote = variantSku !== undefined
+      ? !sample && productId ? await readHammySquareQuote(session, session.token, productId, variantSku) : null
+      : sample ? await readSquareSampleQuote(session, session.token) : await readSquareQuote(session, session.token, productId);
     if (!quote) throw new Error("UK delivery and a GBP product are required.");
     if (squareQuoteFingerprint(quote) === reviewedQuote) {
       const checkout = await createSquareSandboxLink(quote, attemptId, sample === true);

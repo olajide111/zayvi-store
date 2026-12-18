@@ -121,6 +121,64 @@ test("merchant UK catalogue quotes use the chosen product and UK delivery", asyn
   assert.equal(buildMerchantSquareQuote("store", undefined, delivery, productId), null);
 });
 
+test("Hammy buyer checkout quotes only an active UK listing and an available mapped variant", async () => {
+  const { buildHammySquareQuote } = await import("../lib/merchant-square-quote");
+  const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const variant = { sku: "HAM-CAP-LBL-OS", colour: "Light Blue", size: "One size", available: true };
+  const listing = { id, name: "Steady Always dad cap", status: "active", sku: "cap", ukPrice: "32.0000",
+    publication: "held", activeVariants: 1,
+    details: { productSlug: "hammy-print-steady-always-cap", revision: null, description: null, variants: [variant] } };
+  const delivery = { market: "GB", settings: { area: "United Kingdom", fee: "3.95", minimumDays: 2, maximumDays: 4, revision: "delivery-revision" } } as const;
+  const quote = buildHammySquareQuote("hammy-store", listing, delivery, variant.sku);
+  assert.equal(quote?.productId, id);
+  assert.equal(quote?.total, 3595);
+  assert.equal(quote?.variantSku, variant.sku);
+  assert.equal(quote?.variantLabel, "Light Blue · One size");
+  assert.equal(buildHammySquareQuote("hammy-store", { ...listing, status: "paused" }, delivery, variant.sku), null);
+  assert.equal(buildHammySquareQuote("hammy-store", listing, { ...delivery, market: "NG" }, variant.sku), null);
+  assert.equal(buildHammySquareQuote("hammy-store", listing, delivery, "HAM-CAP-OTHER"), null);
+  assert.equal(buildHammySquareQuote("hammy-store", {
+    ...listing, details: { ...listing.details, variants: [{ ...variant, available: false }] },
+  }, delivery, variant.sku), null);
+});
+
+test("recording a Hammy Sandbox order snapshots the selected SKU and UK test delivery", async () => {
+  const { parseMerchantSquareOrder, recordMerchantSquareOrder } = await import("../lib/merchant-square-orders-db");
+  const storeId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const productId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const variantSku = "HAM-CAP-LBL-OS";
+  const payment = parseMerchantSquareOrder({ storeId, productId, variantSku, productName: "Steady Always dad cap",
+    squareOrderId: "square-order", paymentId: "square-payment", amountMinor: 3595, priceMinor: 3200, deliveryMinor: 395 });
+  const context = {
+    tenantId: "tenant", membershipId: "member", role: "owner",
+    identity: { issuer: "issuer", subject: "owner", mfaVerified: true },
+    store: { id: storeId, tenantId: "tenant", status: "active" as const },
+  };
+  const writes = new Map<string, unknown[]>();
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      if (sql.includes("SELECT listing.product_id")) return { rows: [{
+        product_id: productId, store_slug: "hammy", product_slug: "hammy-print-steady-always-cap",
+        variant_sku: variantSku, variant_options: { colour: "Light Blue", size: "One size" },
+      }] };
+      const target = /INSERT INTO public\.(commerce_[a-z_]+)/.exec(sql)?.[1];
+      if (target) {
+        writes.set(target, params);
+        return { rows: [{ id: target }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  assert.equal(await recordMerchantSquareOrder(client, context, payment), true);
+  const savedAddress = JSON.parse(String(writes.get("commerce_orders")?.[9]));
+  assert.equal(savedAddress.countryCode, "GB");
+  assert.equal(savedAddress.postcode, "N1 1AA");
+  const savedLine = writes.get("commerce_order_items");
+  assert.equal(savedLine?.[5], variantSku);
+  assert.deepEqual(JSON.parse(String(savedLine?.[7])), { color: "Light Blue", size: "One size" });
+});
+
 test("guest Kredal return distinguishes a resumable order from a cancelled or paid one", async () => {
   const { guestPaymentPollDelay, readGuestPaymentStatus } = await import("../lib/preview-guest-payment-status");
   const order = { orderNumber: "ZV-1", orderStatus: "pending_payment", paymentStatus: "pending" };

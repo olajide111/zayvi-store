@@ -121,8 +121,8 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       name: listing.name,
       category: original.category,
       price,
-      previewNote: variants.length === 0 ? "Currently unavailable" : "UK listing preview",
-      checkoutHref: undefined,
+      previewNote: "Currently unavailable",
+      checkoutHref: variants.length ? `/platform/app/workspace/checkout?market=GB&product=${listing.id}&hammy=1` : undefined,
       themeProduct: { id: listing.id, name: listing.name, category: original.category,
         price: Number(ukPrice), currency: "GBP", image: original.image, description },
       content: (
