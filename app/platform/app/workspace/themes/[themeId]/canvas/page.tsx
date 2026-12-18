@@ -18,9 +18,9 @@ export default async function MerchantThemeDemo({ params }: { params: Promise<{ 
   const appearance = { brand: "", palette: "", font: "", motion: "", view: "home" };
 
   return (
-    <>
+    <div data-merchant-theme-canvas>
       {engine === "signature" ? <LondonSignaturePreview theme={theme} {...appearance} colours={{}} /> :
         engine === "direction" ? <ZdxStudioPreview theme={theme} {...appearance} colours={{}} /> : <ThemedShop theme={theme} {...appearance} headline="" source="demo" mainLandmark={false} />}
-    </>
+    </div>
   );
 }

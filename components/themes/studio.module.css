@@ -36,3 +36,31 @@
 .flexibleOption h2 { font-size: 1.5rem; font-weight: 650; }
 .flexibleOption p { margin-top: .35rem; }
 .flexibleOption .showcaseLink { align-self: center; margin: 0; }
+
+:where([data-merchant-theme-gallery]) .flexibleOption {
+  border-color: var(--workspace-line);
+  background: var(--workspace-tint);
+}
+:where([data-merchant-theme-gallery]) .galleryFilters :is(input, select) { border-color: var(--workspace-border); }
+:where([data-merchant-theme-gallery]) .galleryCard { border-color: var(--workspace-line); }
+:where([data-merchant-theme-gallery]) .primary { background: var(--workspace-accent); }
+:where([data-merchant-theme-gallery]) .primary:hover { background: var(--workspace-accent-hover); }
+:where([data-merchant-theme-gallery]) :is(.galleryDetails, .flexibleOption) .showcaseLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+  color: var(--workspace-accent);
+  text-decoration: none;
+  font-size: .875rem;
+  font-weight: 650;
+}
+:where([data-merchant-theme-gallery]) .showcaseLink:hover { background: var(--workspace-hover); }
+:where([data-merchant-theme-gallery]) :is(a, input, select, button):focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+:where([data-merchant-theme-gallery]) .cover:focus-visible { outline-offset: -3px; }

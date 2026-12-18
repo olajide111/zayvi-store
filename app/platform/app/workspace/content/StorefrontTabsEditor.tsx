@@ -29,7 +29,7 @@ export default function StorefrontTabsEditor({ initialTabs, olaArtwork = false }
   }
 
   return (
-    <section className={styles.section} aria-labelledby="custom-tabs-heading">
+    <section id="storefront-custom-tabs" className={styles.section} aria-labelledby="custom-tabs-heading">
       <h2 id="custom-tabs-heading">Custom storefront tabs</h2>
       <p>Use a tab named Collections to list one category per line, including categories awaiting stock. Other tabs can hold information such as a size guide or FAQs.</p>
       <div className={styles.tabs}>
