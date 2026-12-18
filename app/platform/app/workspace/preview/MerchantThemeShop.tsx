@@ -26,7 +26,7 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
   intro?: string;
   font: string;
   market: "GB" | "NG";
-  products: PreviewProduct[];
+  products: StudioProduct[];
   bagProducts: BagProduct[];
   collection?: string;
   browseCollections: boolean;
@@ -48,6 +48,7 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
   const dialog = useRef<HTMLDialogElement>(null);
   const selected = bagProducts.find(product => product.id === (storedId ?? transientId));
   function selectProduct(id?: string) {
+    if (id && !bagProducts.some(product => product.id === id)) return;
     try {
       if (id) sessionStorage.setItem(bagKey, id);
       else sessionStorage.removeItem(bagKey);
@@ -74,7 +75,6 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
           selectProduct,
         }}
       />
-      <span className="sr-only" role="status">{selected ? `${selected.name} is in your test bag.` : ""}</span>
       <PreviewBagDialog
         dialogRef={dialog}
         selected={selected && { ...selected, price: themeProductPrice(selected) }}

@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     <div className={styles.innerPage}>
       <Link className={styles.textLink} href="/platform/app/workspace">Back to store setup</Link>
       <h1>Design your storefront<span>.</span></h1>
-      <p className={styles.lead}>Choose a theme, edit your store content, then publish to the private buyer preview for both countries.</p>
+      <p className={styles.lead}>Choose a theme, edit your store content, then publish to your private buyer preview.</p>
       {content ? <ContentEditor content={content} key={JSON.stringify(selectedDesign)} selectedDesign={selectedDesign} olaArtwork={ola} layoutProducts={layoutProducts} /> : <p role="status">The content editor is unavailable in this deployment.</p>}
       <Link className={styles.textLink} href="/platform/app/workspace/preview">Open private storefront Preview</Link>
     </div>

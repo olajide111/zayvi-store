@@ -6,6 +6,8 @@ import { flexibleStorefrontTheme, merchantThemeBuyerTrialHref, merchantThemeEdit
 import { ALL_STUDIO_THEMES } from "@/lib/theme-registry";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
+import { hammyPreviewProducts } from "../../../preview/hammy-preview-products";
 import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { usesSharedCatalogue } from "@/lib/theme-preview-engine";
 import type { StudioProduct } from "@/lib/theme-studio";
@@ -33,12 +35,22 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
   ]);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
 
-  const marketCode = market === "NG" || market === "GB" ? market : listings?.find(item => item.isFirst)?.market ?? "GB";
+  const isHammy = isHammyMerchantStore(store);
+  const marketCode = isHammy ? "GB" : market === "NG" || market === "GB" ? market : listings?.find(item => item.isFirst)?.market ?? "GB";
   const isOla = isOlaCollectionStore(store);
   if (flexible && !isOla) notFound();
+  const selection = resolveMerchantStorefrontDesign({
+    themeId,
+    palette: palette ?? "signature",
+    font: font ?? "theme",
+    ...(flexible ? parseStorefrontDesignOptions(options) : {}),
+  });
+  // Run selectable themes through the same storefront and bag as the saved buyer design.
+  if ((isHammy || isOla) && selection) redirect(merchantThemeBuyerTrialHref(selection.design, marketCode));
+  const hammyCatalogue = isHammy ? await session.runtime.firstProduct.readHammy(session.token).catch(() => null) : null;
   const copy = content?.draft ?? content?.published;
   const photos = isOla ? olaArtworkOverrides(copy?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body) : null;
-  const products: StudioProduct[] = (listings ?? []).filter(item =>
+  const products: StudioProduct[] = [...hammyPreviewProducts(hammyCatalogue?.listings ?? []), ...(listings ?? []).filter(item =>
     item.market === marketCode && isOnMerchantSalesChannel(item.salesChannel, "storefront")
   ).map(item => ({
     id: item.id,
@@ -50,15 +62,7 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
     image: olaProductPhoto(photos, item.id),
     videoUrl: item.videoUrl,
     brand: item.brand,
-  }));
-  const selection = resolveMerchantStorefrontDesign({
-    themeId,
-    palette: palette ?? "signature",
-    font: font ?? "theme",
-    ...(flexible ? parseStorefrontDesignOptions(options) : {}),
-  });
-  // Ola's available themes use the same pages, content, catalogue and bag as the saved buyer preview.
-  if (isOla && selection) redirect(merchantThemeBuyerTrialHref(selection.design, marketCode));
+  }))];
   function catalogueHref(country: "GB" | "NG") {
     const query = new URLSearchParams({ market: country });
     if (selection) {
@@ -83,12 +87,12 @@ export default async function MerchantThemeCatalogue({ params, searchParams }: {
         {usesSharedCatalogue(theme) && <p>The catalogue trial uses the shared shopping layout. Open the showcase demo to see this theme’s campaign layout.</p>}
         <nav className={styles.actions} aria-label="Preview country">
           <Link className={styles.textLink} aria-current={marketCode === "GB" ? "page" : undefined} href={catalogueHref("GB")}>UK catalogue</Link>
-          <Link className={styles.textLink} aria-current={marketCode === "NG" ? "page" : undefined} href={catalogueHref("NG")}>Nigeria catalogue</Link>
+          {!isHammy && <Link className={styles.textLink} aria-current={marketCode === "NG" ? "page" : undefined} href={catalogueHref("NG")}>Nigeria catalogue</Link>}
         </nav>
       </div>
-      {listings === null ? <p className={styles.innerPage} role="alert">Your catalogue is unavailable. Reopen this preview to try again.</p> : (
+      {listings === null && hammyCatalogue === null ? <p className={styles.innerPage} role="alert">Your catalogue is unavailable. Reopen this preview to try again.</p> : (
         <ThemedShop key={`${theme.id}:${marketCode}`} mainLandmark={false} theme={selection ? { ...theme, ...selection.appearance.colours } : theme} source="merchant" sampleProducts={products}
-          brand={store.name} headline={copy?.headline ?? ""} font={selection?.design.font ?? "theme"} motion="off" view="home" palette="theme"
+          brand={isHammy ? "Hammy Store" : store.name} headline={copy?.headline ?? ""} font={selection?.design.font ?? "theme"} motion="off" view="home" palette="theme"
           market={marketCode} merchantAbout={copy?.about ? { title: "About us", body: copy.about } : undefined} />
       )}
     </main>

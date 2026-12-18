@@ -1,8 +1,13 @@
 import type { HammyMerchantCatalogue } from "../../lib/hammy-merchant-catalogue";
+import type { MerchantStorefrontDesign } from "../../lib/merchant-storefront-design";
 
 let hammyCatalogue: HammyMerchantCatalogue | null = null;
+let themes: { draft: MerchantStorefrontDesign; published: MerchantStorefrontDesign } | null = null;
 export function setHammyBuyerPreview(catalogue: HammyMerchantCatalogue | null) {
   hammyCatalogue = catalogue;
+}
+export function setBuyerPreviewThemes(value: typeof themes) {
+  themes = value;
 }
 
 export async function headers() {
@@ -13,15 +18,15 @@ export async function getMerchantPreviewSession() {
   if (hammyCatalogue) return {
     token: "hammy-test-session",
     runtime: {
-      readStore: async () => ({ name: "My Store - Hammy", slug: "hammy" }),
+      readStore: async () => ({ id: "hammy-store", name: "My Store - Hammy", slug: "hammy" }),
       firstProduct: { read: async () => null, list: async () => [], readHammy: async () => hammyCatalogue },
-      content: { read: async () => null },
+      content: { read: async () => themes ? { draft: { design: themes.draft }, published: { design: themes.published } } : null },
     },
   };
   return {
     token: "merchant-test-session",
     runtime: {
-      readStore: async () => ({ name: "Ola" }),
+      readStore: async () => ({ id: "ola-store", slug: "ola", name: "Ola" }),
       firstProduct: {
         read: async () => null,
         list: async () => [
@@ -31,8 +36,9 @@ export async function getMerchantPreviewSession() {
           { id: "ng-both", category: "Travel", name: "Both-channel luggage tag", market: "NG", price: "1700.00", salesChannel: "both" },
         ],
       },
-      content: { read: async () => ({ draft: { tabs: [{ id: "2486afec-eb31-4cf2-a851-6d02cc4d2430", title: "Draft tab", body: "This must stay private." }] },
+      content: { read: async () => ({ draft: { design: themes?.draft, tabs: [{ id: "2486afec-eb31-4cf2-a851-6d02cc4d2430", title: "Draft tab", body: "This must stay private." }] },
         published: {
+          design: themes?.published,
           menu: ["collection", "about", "contact"],
           about: "Ola makes travel accessories.",
           contactEmail: "support@example.test",
