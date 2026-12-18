@@ -317,7 +317,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
               ? "Coming soon. We’re sourcing this collection."
               : `No products listed for ${market.name} yet.`}</p>
             <div className={previewStyles.emptyActions}>
-              <Link className={shop.secondary} href={`/platform/app/workspace/catalogue?market=${marketCode}#first-product`}>
+              <Link className={shop.secondary} href={`/platform/app/workspace/catalogue?market=${marketCode}&view=add#first-product`}>
                 Add a product for {marketCode === "GB" ? "the UK" : "Nigeria"}
               </Link>
               {otherMarketHasProducts && <Link className={shop.secondary} href={`/platform/app/workspace/preview?market=${otherMarketCode}${extraSearch}#merchant-preview-collection`}>

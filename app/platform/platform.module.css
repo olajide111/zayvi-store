@@ -29,6 +29,22 @@
 .links a:hover, .textLink:hover { text-decoration: underline; }
 .navApp { border: 1px solid #b8bdac; padding: 10px 15px; font-size: .86rem; font-weight: 600; white-space: nowrap; }
 .navApp:hover { background: #edf2e5; }
+.shell:has([data-merchant-marketing]) > .header { background: #fff; border-color: #dce6df; }
+.shell:has([data-merchant-marketing]) .navApp {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border-color: #123e34;
+  border-radius: 8px;
+  background: #123e34;
+  color: #fff;
+}
+.shell:has([data-merchant-marketing]) .navApp:hover { background: #245b4d; }
+.shell:has([data-merchant-marketing]) :is(.nav, .footer) a:focus-visible {
+  outline: 2px solid #2a725d;
+  outline-offset: 3px;
+}
 .hero, .section, .editorial, .faq, .innerPage { width: min(1280px, 100% - 80px); margin: auto; }
 .hero { display: grid; grid-template-columns: 1fr .95fr; align-items: center; gap: clamp(32px, 6vw, 95px); padding-block: 56px; }
 .heroCopy { padding-block: 20px; }
