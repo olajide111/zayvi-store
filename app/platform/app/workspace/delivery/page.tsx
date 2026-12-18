@@ -5,7 +5,7 @@ import { parseDeliveryMarket } from "@/lib/merchant-delivery";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { getMerchantPreviewSession } from "../../merchant-session";
-import WorkspaceMarketPicker from "../WorkspaceMarketPicker";
+import MarketPicker from "@/components/MarketPicker";
 import DeliveryForm from "./DeliveryForm";
 import styles from "../../../platform.module.css";
 
@@ -26,7 +26,7 @@ export default async function MerchantDeliveryPage({ searchParams }: { searchPar
     <div className={styles.innerPage}>
       <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
       <h1>Set up delivery<span>.</span></h1>
-      <WorkspaceMarketPicker action="/platform/app/workspace/delivery" market={market} markets={isHammy ? ["GB"] : ["GB", "NG"]} label="Delivery market" />
+      <MarketPicker action="/platform/app/workspace/delivery" market={market} markets={isHammy ? ["GB"] : ["GB", "NG"]} label="Delivery market" />
       <div className={styles.onboardingGrid}>
         <section className={styles.onboardingForm} aria-labelledby="standard-delivery">
           <h2 id="standard-delivery">Standard delivery</h2>

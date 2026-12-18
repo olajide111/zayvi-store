@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Globe2, Search } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
+import MarketPicker from "@/components/MarketPicker";
 import ZayviWordmark from "@/components/ZayviWordmark";
 import { callZayviAwsApi } from "@/lib/aws-api";
 import { marketplaceBrowse, marketplaceBrowseHref, marketplaceSellers, type MarketplaceQuery } from "@/lib/marketplace";
@@ -58,18 +59,9 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
         <div className={styles.intro}>
           <h1>Zayvi Marketplace</h1>
           {selection && (
-            <nav className={styles.marketPicker} aria-label="Shopping market">
-              <span><Globe2 size={16} aria-hidden /> Deliver to</span>
-              <div>
-                {selection.settings.enabledMarkets.map(code => (
-                  <Link key={code}
-                    href={marketplaceBrowseHref(code, { q: filters.q, sort: filters.sort })}
-                    aria-current={!unavailable && market === code ? "page" : undefined}>
-                    {marketDetails[code].name} <small>{marketDetails[code].currency}</small>
-                  </Link>
-                ))}
-              </div>
-            </nav>
+            <MarketPicker action="/marketplace" market={unavailable ? undefined : market}
+              markets={selection.settings.enabledMarkets} label="Deliver to"
+              fields={{ ...(filters.q && { q: filters.q }), ...(filters.sort !== "recommended" && { sort: filters.sort }) }} />
           )}
         </div>
 

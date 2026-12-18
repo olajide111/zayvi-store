@@ -13,7 +13,7 @@ import { getMerchantPreviewSession } from "../merchant-session";
 import MerchantAccountAction from "../onboarding/MerchantAccountAction";
 import ProductStartPanel from "./ProductStartPanel";
 import StoreOperations from "./StoreOperations";
-import WorkspaceMarketPicker from "./WorkspaceMarketPicker";
+import MarketPicker from "@/components/MarketPicker";
 import styles from "../../platform.module.css";
 import workspace from "./workspace.module.css";
 
@@ -112,7 +112,9 @@ export default async function MerchantWorkspace({ searchParams }: { searchParams
           <MerchantAccountAction action={MERCHANT_SIGN_IN_LOGOUT} label="Sign out" pendingLabel="Signing out…" />
         </div>
       </header>
-      <WorkspaceMarketPicker action={workspacePath} market={market} markets={isHammy ? ["GB"] : ["GB", "NG"]} />
+      <div className={workspace.overviewMarket}>
+        <MarketPicker action={workspacePath} market={market} markets={isHammy ? ["GB"] : ["GB", "NG"]} />
+      </div>
       <ProductStartPanel market={market} catalogueHref={catalogueHref} />
       <section className={workspace.nextStep} aria-labelledby="workspace-next-step">
         <div><p className={workspace.nextLabel}>Next for {label}</p><h2 id="workspace-next-step">{next.title}</h2><p>{next.detail}</p>

@@ -10,7 +10,7 @@ import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { isOlaCollectionStore, isOlaProductPhotosTab, olaArtworkOverrides, olaProductPhoto } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import FirstProductForm from "../FirstProductForm";
-import WorkspaceMarketPicker from "../WorkspaceMarketPicker";
+import MarketPicker from "@/components/MarketPicker";
 import DescriptionForm from "./DescriptionForm";
 import HammyListingEditor from "./HammyListingEditor";
 import styles from "../../../platform.module.css";
@@ -77,7 +77,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
             <section id="product-drafts" className={styles.onboardingAside} aria-label="Product drafts">
               <div className={workspace.marketHeading}>
                 <h2>Product drafts</h2>
-                {!isHammy && <WorkspaceMarketPicker action={`${cataloguePath}#product-drafts`} market={preferredMarket}
+                {!isHammy && <MarketPicker action={`${cataloguePath}#product-drafts`} market={preferredMarket}
                   markets={["GB", "NG"]} label="Filter drafts by market" allowAll />}
               </div>
               {visibleProducts.length === 0 && <p role="status">There are no drafts in this market among the products loaded.</p>}
