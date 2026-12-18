@@ -2,17 +2,18 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createSquareSandboxLink, issueSquareCheckout, readHammySquareQuote, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
+import { createSquareSandboxLink, issueSquareCheckout, readHammySquareQuote, readOlaMarketplaceSquareQuote, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
 import { parseHammySquareVariant, parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string) {
+export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
   const params = new URLSearchParams();
   if (sample || productId !== undefined) params.set("market", "GB");
   if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
+  if (marketplace) params.set("channel", "marketplace");
   if (variantSku && parseHammySquareVariant(variantSku)) {
     params.set("hammy", "1");
     params.set("variant", variantSku);
@@ -22,7 +23,9 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
 
   let url: string | undefined;
   try {
-    const quote = variantSku !== undefined
+    const quote = marketplace
+      ? !sample && productId && variantSku === undefined ? await readOlaMarketplaceSquareQuote(session, session.token, productId) : null
+      : variantSku !== undefined
       ? !sample && productId ? await readHammySquareQuote(session, session.token, productId, variantSku) : null
       : sample ? await readSquareSampleQuote(session, session.token) : await readSquareQuote(session, session.token, productId);
     if (!quote) throw new Error("UK delivery and a GBP product are required.");

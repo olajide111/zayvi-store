@@ -1,5 +1,6 @@
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
+import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import checkoutStyles from "../checkout/checkout.module.css";
@@ -23,12 +24,13 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPayments({ testOrder, productId, shopper = false }: { testOrder?: string | string[]; productId?: string; shopper?: boolean }) {
+export default async function MerchantPayments({ testOrder, productId, shopper = false, marketplace = false }: { testOrder?: string | string[]; productId?: string; shopper?: boolean; marketplace?: boolean }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
-  const enabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY);
+  const enabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY) &&
+    (!marketplace || storeMayUseConnection("ola", "kredal"));
   const setup = enabled ? await session.runtime.kredal.read(session.token).catch(() => null) : null;
   const connection = setup?.connection;
   const binding = connection && connection.status !== "revoked"
@@ -99,7 +101,9 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             )}
             {payment.status === "paid" && (
               <div className={shopper ? checkoutStyles.resultLinks : styles.actions}>
-                <Link className={shopper ? checkoutStyles.primaryAction : styles.primary} href={nigeriaPreviewHref}>Return to {store.name}</Link>
+                <Link className={shopper ? checkoutStyles.primaryAction : styles.primary} href={marketplace ? "/marketplace?market=NG" : nigeriaPreviewHref}>
+                  {marketplace ? "Return to Marketplace" : `Return to ${store.name}`}
+                </Link>
                 {shopper && <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments <ArrowRight size={17} aria-hidden="true" /></Link>}
               </div>
             )}
@@ -107,11 +111,11 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
               <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn={verifyOnReturn} secondary={Boolean(payment.checkoutUrl)} />
             ) : (!differentSelection || replacementQuote) && (
               canRetry && !differentSelection ? (
-                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} actionLabel="Start a fresh test checkout" />
+                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} marketplace={marketplace} actionLabel="Start a fresh test checkout" />
               ) : <details className={styles.testCheckoutActions}>
                 <summary>Test order options</summary>
                 {replacementQuote && <p>{replacementQuote.product} · Test total {formatAmount(replacementQuote.priceMinor + replacementQuote.deliveryMinor)}</p>}
-                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} secondary={payment.status === "paid"} />
+                <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} previousReference={payment.reference} marketplace={marketplace} secondary={payment.status === "paid"} />
               </details>
             )}
           </>
@@ -119,13 +123,13 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
           <Link className={styles.primary} href={currentCheckoutHref}>Open current test order</Link>
         ) : shopper ? (
           <><p>Continue to Kredal Pay to choose a test payment method.</p>
-            <TestCheckoutForm key={productId ?? "start"} intent="start" productId={productId} /></>
+            <TestCheckoutForm key={productId ?? "start"} intent="start" productId={productId} marketplace={marketplace} /></>
         ) : <Link className={styles.primary} href={currentCheckoutHref}>Open test checkout</Link>}
       </>
     )}
   </>;
 
-  if (shopper) return <CheckoutFrame market="NG" provider="Kredal Pay" summary={totals}>{paymentContent}</CheckoutFrame>;
+  if (shopper) return <CheckoutFrame market="NG" provider="Kredal Pay" summary={totals} marketplace={marketplace}>{paymentContent}</CheckoutFrame>;
 
   return (
     <div className={styles.innerPage}>
