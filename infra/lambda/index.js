@@ -18,6 +18,7 @@ const { checkoutError, deliveryMigration, normalizeDeliveryAddress, previewDeliv
 
 const { contentMigration, queryStorefrontContent } = require("./storefront-content");
 const { marketsMigration, queryStorefrontMarkets, storeMarketSettings } = require("./storefront-markets");
+const { isUsStorefrontCatalogueRequest, readUsStorefrontCatalogue } = require("./us-storefront-catalogue");
 const { socialLinksMigration, querySocialLinks } = require("./storefront-social-links");
 const { adminGalleryRights, adminImageRights, reviewSupplierImage, storefrontImage } = require("./supplier-image-rights");
 const { recordSquareSandboxPayment, registerSquareSandboxCheckout, reconcileSquareSandboxPayment } = require("./square-sandbox-ledger");
@@ -12752,6 +12753,25 @@ exports.handler = async (event, context) => {
             : "order_create_failed",
         ...(error?.code === "draft_subtotal_changed" ? { code: error.code } : {})
       });
+    }
+  }
+
+  if (routePath === "/storefront/us/catalogue") {
+    if (!isUsStorefrontCatalogueRequest(event, process.env.AWS_LAMBDA_FUNCTION_NAME)) {
+      return response(404, { error: "not_found" });
+    }
+    let client;
+    try {
+      client = await getPool().connect();
+      const rows = await withTenant(client, readUsStorefrontCatalogue);
+      return response(200, {
+        market: "US", currency: "USD", products: rows.map(normalizeProduct)
+      });
+    } catch (error) {
+      console.error("US storefront catalogue read failed", { name: error?.name, code: error?.code });
+      return response(503, { error: "catalogue_unavailable" });
+    } finally {
+      client?.release();
     }
   }
 
