@@ -17,9 +17,9 @@ import shop from "@/components/pilots/default-store-shop.module.css";
 import { parseStorefrontDesignOptions } from "@/lib/storefront-composition";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
-import { HAMMY_PRINT_PRODUCTS } from "@/lib/hammy-pilot";
 import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
+import { hammyPreviewProducts } from "./hammy-preview-products";
 
 import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview-collections";
 import { declaredMerchantCollections, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
@@ -109,36 +109,29 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     };
   });
 
-  const hammyCards = !isHammy || channel !== "storefront" ? [] : (hammyCatalogue?.listings ?? []).flatMap(listing => {
-    const { details, ukPrice } = listing;
-    const original = HAMMY_PRINT_PRODUCTS.find(product => product.id === details?.productSlug);
-    if (listing.status !== "active" || !details || !original || ukPrice === null) return [];
-    const price = formatPrice(ukPrice);
-    const description = details.description ?? original.description;
-    const variants = details.variants.filter(variant => variant.available);
-    return [{
-      id: listing.id,
-      name: listing.name,
-      category: original.category,
+  const hammyCards = hammyPreviewProducts(hammyCatalogue?.listings ?? []).map(themeProduct => {
+    const { id, name, image, category, description, variantLabels } = themeProduct;
+    const price = formatPrice(String(themeProduct.price));
+    return {
+      id, name, category,
       price,
       previewNote: "Currently unavailable",
-      checkoutHref: variants.length ? `/platform/app/workspace/checkout?market=GB&product=${listing.id}&hammy=1` : undefined,
-      themeProduct: { id: listing.id, name: listing.name, category: original.category,
-        price: Number(ukPrice), currency: "GBP", image: original.image, description },
+      checkoutHref: variantLabels.length ? `/platform/app/workspace/checkout?market=GB&product=${id}&hammy=1` : undefined,
+      themeProduct,
       content: (
         <>
-          <Image src={original.image} unoptimized alt={listing.name} width={400} height={500} className={previewStyles.merchantProductPhoto} />
-          <p className={shop.cardCategory}>{original.category}</p>
-          <h3 className={shop.cardTitle}>{listing.name}</h3>
+          <Image src={image} unoptimized alt={name} width={400} height={500} className={previewStyles.merchantProductPhoto} />
+          <p className={shop.cardCategory}>{category}</p>
+          <h3 className={shop.cardTitle}>{name}</h3>
           <p className={shop.cardPrice}>{price}</p>
           {description && <p className={previewStyles.sectionCopy}>{description}</p>}
-          {variants.length > 0 && <details className={previewStyles.productDetails}>
+          {variantLabels.length > 0 && <details className={previewStyles.productDetails}>
             <summary>Available colours and sizes</summary>
-            <ul>{variants.map(variant => <li key={variant.sku}>{variant.colour} · {variant.size}</li>)}</ul>
+            <ul>{variantLabels.map(label => <li key={label}>{label}</li>)}</ul>
           </details>}
         </>
       ),
-    }];
+    };
   });
   const cards = [...hammyCards, ...draftCards];
   const previewPath = "/platform/app/workspace/preview";
@@ -149,7 +142,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         <h1>Marketplace listings preview</h1>
         <p className={styles.lead}>Private preview for {store.name}. Products here are drafts awaiting publication.</p>
         <nav className={styles.actions} aria-label="Marketplace preview market">
-          {(["GB", "NG"] as const).map(code => (
+          {settings.enabledMarkets.map(code => (
             <Link key={code} className={styles.textLink} aria-current={code === marketCode ? "page" : undefined}
               href={`${previewPath}?market=${code}&channel=marketplace`}>{INITIAL_MARKETS[code].name}</Link>
           ))}
@@ -170,7 +163,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     );
   }
   const trial = !isOla && query.theme === flexibleStorefrontTheme.id ? null : resolveMerchantStorefrontDesign({
-    themeId: query.theme, palette: query.palette, font: query.font, ...parseStorefrontDesignOptions(query.options),
+    themeId: query.theme, palette: query.palette ?? "signature", font: query.font ?? "theme", ...parseStorefrontDesignOptions(query.options),
   });
   const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
   const previewQuery = new URLSearchParams();
@@ -205,9 +198,10 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     ? merchantCategoryKey(card.category) === merchantCategoryKey(collection.name)
     : card.category === collection.name) : collectionSlug ? []
       : declaredCollections.length ? cards.filter(card => declaredKeys.has(merchantCategoryKey(card.category))) : cards;
-  const namedCollections = collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name)));
+  const namedCollections = isHammy && !declaredCollections.length
+    ? collections : collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name)));
   const collectionHref = (slug: string) => `${previewPath}/collections/${slug}?market=${marketCode}${extraSearch}`;
-  const collectionNavigation = declaredCollections.length > 0 && (
+  const collectionNavigation = namedCollections.length > 0 && (
     <nav className={isOla && browseCollections ? previewStyles.olaCollectionDirectory : previewStyles.collectionsNav}
       aria-label={browseCollections ? "Collection directory" : "Shop collections"}>
       {isOla && !browseCollections && (
@@ -220,7 +214,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     </nav>
   );
 
-  const sharedTheme = !isHammy && design && (isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
+  const sharedTheme = design && (isHammy || isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
   const olaHomepage = !collectionSlug && !browseCollections && design?.theme.id === "adire" && isOla;
   const artwork = isOla ? copy?.tabs?.find(tab => isOlaDesignArtworkTab(tab.title))?.body : undefined;
   const isStorePage = (tab: { title: string; id: string; body: string }) =>
@@ -281,11 +275,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       </div>
       {sharedTheme ? (
         <MerchantThemeShop key={`${design.theme.id}:${marketCode}:${collectionSlug ?? query.shop ?? ""}`}
-          theme={{ ...design.theme, ...design.appearance.colours }} storeId={store.id} storeName={store.name}
-          headline={copy?.headline ?? store.name} intro={copy?.intro} font={design.design.font} composition={design.design.composition}
+          theme={{ ...design.theme, ...design.appearance.colours }} storeId={store.id} storeName={isHammy ? "Hammy Store" : store.name}
+          headline={copy?.headline ?? (isHammy ? "Hammy Store" : store.name)} intro={copy?.intro} font={design.design.font} composition={design.design.composition}
           market={marketCode} collection={collection?.name} browseCollections={browseCollections} homeHref={homeHref} browseHref={browseHref}
           menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation} collectionContent={collectionDesigns} campaign={campaign}
-          products={visibleCards.flatMap(card => card.checkoutHref ? [{ ...card.themeProduct, checkoutHref: card.checkoutHref }] : [])}
+          products={visibleCards.map(card => card.themeProduct)}
           bagProducts={cards.flatMap(({ themeProduct: { id, name, price, currency }, checkoutHref }) =>
             checkoutHref ? [{ id, name, price, currency, checkoutHref }] : [])} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
@@ -297,7 +291,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
         useDefaultMenu={copy?.menu === undefined}
         shopAllHref={collectionSlug ? `${homeHref}#merchant-preview-collection` : undefined}
         hero={(<>
-          {collectionNavigation}
+          {declaredCollections.length > 0 && collectionNavigation}
           <section className={previewStyles.storeHero} aria-labelledby="merchant-preview-title">
             <div>
               {collectionSlug && <Link href={homeHref}>Back to storefront</Link>}

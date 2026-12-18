@@ -6,7 +6,7 @@ import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/Mer
 import { declaredMerchantCollections } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
 import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
-import { setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
+import { setBuyerPreviewThemes, setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -124,9 +124,47 @@ test("Hammy buyer preview offers the UK test bag for a listing with visible mapp
     assert.match(markup, /Ash · S/);
     assert.match(markup, /Add to bag/);
     assert.doesNotMatch(markup, /White · M|Nigeria travel pouch/);
+    setBuyerPreviewThemes({
+      draft: { themeId: "camden", palette: "signature", font: "theme" },
+      published: { themeId: "canvas", palette: "signature", font: "theme" },
+    });
+    for (const [query, layout] of [
+      [{ market: "GB" }, 'data-layout="catalogue"'],
+      [{ market: "NG", view: "draft" }, 'data-layout="poster"'],
+    ] as const) {
+      const themed = renderToStaticMarkup(await MerchantStorefrontPreview({ query }));
+      assert.match(themed, new RegExp(`data-merchant-theme=""[^>]+${layout}`));
+      assert.match(themed, /Hammy Store/);
+      assert.match(themed, /Build Slowly tee/);
+      assert.match(themed, /£29\.50/);
+      assert.match(themed, /Add to bag/);
+      assert.doesNotMatch(themed, /Nigeria travel pouch|market=NG|My Store - Hammy/);
+    }
     const marketplace = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { channel: "marketplace" } }));
     assert.doesNotMatch(marketplace, /Edited UK preview description/);
   } finally {
     setHammyBuyerPreview(null);
+    setBuyerPreviewThemes(null);
+  }
+});
+
+test("Ola uses the selected buyer layout while keeping the real catalogue and channel", async () => {
+  setBuyerPreviewThemes({
+    draft: { themeId: "camden", palette: "signature", font: "theme" },
+    published: { themeId: "canvas", palette: "signature", font: "theme" },
+  });
+  try {
+    const published = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG" } }));
+    const draft = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG", view: "draft" } }));
+    for (const themed of [published, draft]) {
+      assert.match(themed, /data-merchant-theme=""/);
+      assert.match(themed, /Nigeria travel pouch/);
+      assert.match(themed, /Both-channel luggage tag/);
+      assert.doesNotMatch(themed, /Marketplace-only organiser|UK ceramic pot|Hammy Store/);
+    }
+    assert.match(published, /data-layout="catalogue"[^>]+data-theme="canvas"/);
+    assert.match(draft, /data-layout="poster"[^>]+data-theme="camden"/);
+  } finally {
+    setBuyerPreviewThemes(null);
   }
 });
