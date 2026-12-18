@@ -78,7 +78,7 @@
 .primary svg, .secondary svg { flex-shrink: 0; }
 .heroVisual { position: relative; min-height: clamp(27rem, 45vw, 35rem); background: #d7d8cc; }
 .heroVisual img, .themePhoto img { object-fit: cover; }
-.heroVisual img { object-position: 63% 50%; }
+.heroVisual img { object-position: 50% 52%; }
 
 .sectionNav {
   display: grid;

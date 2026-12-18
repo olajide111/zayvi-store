@@ -64,3 +64,36 @@
   outline-offset: 2px;
 }
 :where([data-merchant-theme-gallery]) .cover:focus-visible { outline-offset: -3px; }
+
+.currentThemes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  color: var(--workspace-text);
+  background: var(--workspace-surface);
+}
+
+.currentThemes > svg { color: var(--workspace-accent); }
+.currentThemes dl { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 12px 24px; }
+.currentThemes dt { font-size: .8rem; color: var(--workspace-muted); }
+.currentThemes dd { font-weight: 650; }
+.currentThemes .showcaseLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--workspace-accent);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.galleryCard[data-current-theme] { border-color: var(--workspace-focus); }
+.galleryCard[data-current-theme] .galleryDetails > div > span {
+  background: var(--workspace-tint);
+  color: var(--workspace-accent);
+}

@@ -2,7 +2,11 @@ import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CreditCard, FlaskConical } from "lucide-react";
+import MarketPicker from "@/components/MarketPicker";
+import { parseDeliveryMarket } from "@/lib/merchant-delivery";
+import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
+import { squareSandboxConfigured } from "@/lib/merchant-preview-connection";
 import checkoutStyles from "../checkout/checkout.module.css";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -11,9 +15,12 @@ import TestCheckoutForm from "./TestCheckoutForm";
 import CheckoutFrame, { CheckoutIssue, CheckoutTotals, CheckoutVerified } from "../checkout/CheckoutFrame";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
+import selling from "../selling.module.css";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
 const formatAmount = (minor: number) => naira.format(minor / 100);
+const paymentsPath = "/platform/app/workspace/payments";
+const testOrdersPath = "/platform/app/workspace/orders?view=test";
 const nigeriaPreviewHref = "/platform/app/workspace/preview?market=NG";
 const testPaymentStatus = {
   pending: "Awaiting test payment",
@@ -25,11 +32,60 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPayments({ testOrder, productId, shopper = false, marketplace = false }: { testOrder?: string | string[]; productId?: string; shopper?: boolean; marketplace?: boolean }) {
+export default async function MerchantPayments({ testOrder, productId, shopper = false, marketplace = false, requestedMarket }: {
+  testOrder?: string | string[];
+  productId?: string;
+  shopper?: boolean;
+  marketplace?: boolean;
+  requestedMarket?: string | string[];
+}) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const store = await session.runtime.readStore(session.token).catch(() => null);
   if (!store) redirect("/platform/app/onboarding?error=merchant_sign_in_failed");
+  const isHammy = isHammyMerchantStore(store);
+  const market = shopper ? "NG" : isHammy ? "GB" : parseDeliveryMarket(requestedMarket) ?? "NG";
+  const markets = isHammy ? ["GB"] as const : ["GB", "NG"] as const;
+  const header = (
+    <header className={selling.heading}>
+      <div><h1>Payments</h1><p>Review the payment provider and run a test checkout for your selling market.</p></div>
+      <MarketPicker action={paymentsPath} market={market} markets={markets} label="Payment market" />
+    </header>
+  );
+
+  if (market === "GB") {
+    const squareReady = squareSandboxConfigured();
+    return (
+      <div className={styles.innerPage}>
+        {header}
+        <div className={selling.grid}>
+          <section className={`${styles.onboardingForm} ${selling.panel}`} aria-labelledby="square-pay">
+            <div className={selling.panelHeading}>
+              <span className={selling.panelIcon}><CreditCard size={21} aria-hidden="true" /></span>
+              <div><h2 id="square-pay">Square Sandbox</h2><p>United Kingdom · GBP · Test mode</p></div>
+            </div>
+            <p><strong className={workspace.statusBadge} data-status={squareReady ? "ready" : "attention"}>
+              {squareReady ? "Sandbox available for sample checkout" : "Sandbox unavailable"}
+            </strong></p>
+            <p>Use the sample checkout to test card payments. To test a real catalogue item, start in Buyer preview.</p>
+            <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Review UK delivery</Link>
+          </section>
+          <section id="test-checkout" className={`${styles.onboardingForm} ${selling.panel}`} aria-labelledby="square-test-checkout">
+            <div className={selling.panelHeading}>
+              <span className={selling.panelIcon}><FlaskConical size={21} aria-hidden="true" /></span>
+              <h2 id="square-test-checkout">Test checkout</h2>
+            </div>
+            {squareReady && <Link className={`${styles.primary} ${selling.panelAction}`} href="/platform/app/workspace/checkout?market=GB">
+              Open sample checkout <ArrowRight size={16} aria-hidden="true" />
+            </Link>}
+            <Link className={`${styles.onboardingSecondary} ${selling.panelAction}`} href="/platform/app/workspace/preview?market=GB&shop=collections">Open UK buyer preview</Link>
+            <Link className={styles.textLink} href={testOrdersPath}>View test orders</Link>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   const enabled = process.env.KREDAL_MODE === "test" && Boolean(process.env.KREDAL_PLATFORM_KEY) &&
     (!marketplace || storeMayUseConnection("ola", "kredal"));
   const setup = enabled ? await session.runtime.kredal.read(session.token).catch(() => null) : null;
@@ -60,7 +116,7 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
     {shopper && !quote ? (
       <CheckoutIssue title={binding && binding !== "active" ? "Confirm the payee first" : "Nigeria checkout setup is incomplete"}>
         <p>{binding && binding !== "active" ? "Confirm the store’s Kredal Pay payee in Payments before trying again." : "Choose a Nigeria product, set delivery and connect Kredal Pay in test mode."}</p>
-        <div className={checkoutStyles.resultLinks}><Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/payments">Open payment setup</Link>
+        <div className={checkoutStyles.resultLinks}><Link className={checkoutStyles.secondaryAction} href={`${paymentsPath}?market=NG`}>Open payment setup</Link>
           <Link className={checkoutStyles.secondaryAction} href={nigeriaPreviewHref}>Choose a product</Link></div>
       </CheckoutIssue>
     ) : !setup ? (
@@ -105,7 +161,7 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
                 <Link className={shopper ? checkoutStyles.primaryAction : styles.primary} href={marketplace ? "/marketplace?market=NG" : nigeriaPreviewHref}>
                   {marketplace ? "Return to Marketplace" : `Return to ${store.name}`}
                 </Link>
-                {shopper && <Link className={checkoutStyles.secondaryAction} href="/platform/app/workspace/payments#test-checkout">View test payment in Payments <ArrowRight size={17} aria-hidden="true" /></Link>}
+                {shopper && <Link className={checkoutStyles.secondaryAction} href={`${paymentsPath}?market=NG#test-checkout`}>View test payment in Payments <ArrowRight size={17} aria-hidden="true" /></Link>}
               </div>
             )}
             {payment.status === "pending" ? (
@@ -134,12 +190,13 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
 
   return (
     <div className={styles.innerPage}>
-      <Link href="/platform/app/workspace" className={styles.textLink}>Back to {store.name}</Link>
-      <h1>Payments<span>.</span></h1>
-      <div className={styles.onboardingGrid}>
-        <section className={styles.onboardingForm} aria-labelledby="kredal-pay">
-          <h2 id="kredal-pay">Kredal Pay</h2>
-          <p>Nigeria · NGN · Test mode</p>
+      {header}
+      <div className={selling.grid}>
+        <section className={`${styles.onboardingForm} ${selling.panel}`} aria-labelledby="kredal-pay">
+          <div className={selling.panelHeading}>
+            <span className={selling.panelIcon}><CreditCard size={21} aria-hidden="true" /></span>
+            <div><h2 id="kredal-pay">Kredal Pay</h2><p>Nigeria · NGN · Test mode</p></div>
+          </div>
           {!setup ? <p role="status">Kredal Pay test setup is unavailable in this Preview.</p> : !setup.ready ? (
             <>
               <p>Save your product and Nigeria delivery settings first.</p>
@@ -163,9 +220,13 @@ export default async function MerchantPayments({ testOrder, productId, shopper =
             </>
           ) : <ConnectionForm key="connect" intent="connect" />}
         </section>
-        <section id="test-checkout" className={styles.onboardingChecklist} aria-labelledby="test-checkout-heading">
-          <h2 id="test-checkout-heading">Test checkout</h2>
+        <section id="test-checkout" className={`${styles.onboardingForm} ${selling.panel}`} aria-labelledby="test-checkout-heading">
+          <div className={selling.panelHeading}>
+            <span className={selling.panelIcon}><FlaskConical size={21} aria-hidden="true" /></span>
+            <h2 id="test-checkout-heading">Test checkout</h2>
+          </div>
           {paymentContent}
+          <Link className={styles.textLink} href={testOrdersPath}>View test orders</Link>
         </section>
       </div>
     </div>

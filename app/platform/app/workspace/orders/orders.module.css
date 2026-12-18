@@ -28,3 +28,54 @@
 .buyingFields input { width: 100%; }
 .buyingList { display: grid; gap: 10px; }
 .buyingList .order details { margin-top: 0; border: 0; }
+
+.overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 18px;
+}
+
+.overview > div {
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  background: var(--workspace-surface);
+}
+
+.overview dt, .search label { font-size: .875rem; font-weight: 650; }
+.overview dt { color: var(--workspace-muted); }
+.overview dd { font-size: 1.75rem; font-weight: 680; line-height: 1.3; }
+
+.search { display: grid; gap: 6px; margin-block: 18px; }
+.search > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.search input[type="search"] {
+  width: min(100%, 320px);
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+}
+
+.search input:focus-visible, .order summary:focus-visible {
+  outline: 2px solid var(--workspace-focus);
+  outline-offset: 2px;
+}
+
+.emptyIcon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: var(--workspace-tint);
+  color: var(--workspace-accent);
+}
+
+@media (max-width: 420px) {
+  .overview { gap: 6px; }
+  .overview > div { padding: 10px; }
+  .overview dt { font-size: .75rem; }
+}

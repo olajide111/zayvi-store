@@ -38,7 +38,7 @@ export default function PlatformHome() {
           </div>
         </div>
         <div className={s.heroVisual}>
-          <Image src="/platform-photos/merchant-packing-studio.webp" alt="A shop owner packing a Zayvi parcel at his worktable" fill preload
+          <Image src="/platform-photos/merchant-marketplace-studio.webp" alt="Parcels, homewares and everyday accessories on a shop packing table" fill preload
             sizes="(max-width: 760px) 100vw, (max-width: 1312px) 52vw, 645px" />
         </div>
       </section>

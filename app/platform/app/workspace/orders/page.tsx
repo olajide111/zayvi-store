@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import SupplierBuyingQueue from "./SupplierBuyingQueue";
 import { saveShipment, saveSupplierPurchase } from "./actions";
 import Link from "next/link";
-import { Info } from "lucide-react";
+import Form from "next/form";
+import { ClipboardList, Info, Search } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import styles from "../../../platform.module.css";
@@ -29,9 +30,17 @@ const purchaseFeedback = new Map([
 ]);
 
 const ordersPath = "/platform/app/workspace/orders";
+const kredalPayments = "/platform/app/workspace/payments?market=NG#test-checkout";
 
-export default async function SellerOrders({ searchParams }: { searchParams: Promise<{ purchase?: string | string[]; shipment?: string | string[]; view?: string }> }) {
-  const { purchase, shipment, view } = await searchParams;
+export default async function SellerOrders({ searchParams }: { searchParams: Promise<{
+  purchase?: string | string[];
+  shipment?: string | string[];
+  view?: string;
+  q?: string;
+}> }) {
+  const { purchase, shipment, view, q } = await searchParams;
+  const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
+  const matchesReference = (reference: string) => reference.toLowerCase().includes(query.toLowerCase());
   const purchaseMessage = typeof purchase === "string" ? purchaseFeedback.get(purchase) : undefined;
   const feedback = typeof shipment === "string" ? shipmentFeedback.get(shipment) : undefined;
   const session = await getMerchantPreviewSession();
@@ -49,14 +58,17 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
   const showTests = view === "test";
   const customerOrders = orders?.filter(order => !order.preview);
   const testOrders = orders?.filter(order => order.preview);
-  const visibleOrders = showTests ? testOrders : customerOrders;
+  const viewOrders = showTests ? testOrders : customerOrders;
+  const visibleOrders = viewOrders?.filter(order => matchesReference(order.orderNumber));
+  const visibleKredal = showTests && showKredal && matchesReference(current.reference);
+  const viewHref = showTests ? ordersPath + "?view=test" : ordersPath;
 
   return (
     <div className={ordersStyles.page}>
       <header className={ordersStyles.heading}>
         <div>
           <h1>Orders</h1>
-          <p>Track payment, dispatch and returns for your store.</p>
+          <p>Track payments, dispatch and returns for your store.</p>
         </div>
         <Link className={workspace.secondaryButton} href="/platform/app/workspace#checkout-tests">Run a checkout test</Link>
       </header>
@@ -64,8 +76,25 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
         <Link href={ordersPath} aria-current={showTests ? undefined : "page"}>Customer orders{customerOrders && ` (${customerOrders.length})`}</Link>
         <Link href={ordersPath + "?view=test"} aria-current={showTests ? "page" : undefined}>Test orders{testOrders && ` (${testOrders.length + (showKredal ? 1 : 0)})`}</Link>
       </nav>
-      {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>This list shows Preview orders recorded for your store. See <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for Kredal test results.</span></p>}
-      {showTests && showKredal && (
+      {!showTests && customerOrders && <dl className={ordersStyles.overview} aria-label="Recent customer order summary">
+        <div><dt>Customer orders</dt><dd>{customerOrders.length}</dd></div>
+        <div><dt>Paid · to fulfil</dt><dd>{customerOrders.filter(order => order.paymentStatus === "paid" &&
+          (order.fulfilmentStatus === "unfulfilled" || order.fulfilmentStatus === "processing") && order.orderStatus !== "cancelled").length}</dd></div>
+        <div><dt>Open returns</dt><dd>{customerOrders.reduce((total, order) => total + order.openReturns, 0)}</dd></div>
+      </dl>}
+      {showTests && <p className={workspace.banner}><Info size={17} aria-hidden="true" /> <span>These orders are from test checkouts. Check <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">Payments</Link> for provider setup.</span></p>}
+      {(Boolean(viewOrders?.length) || (showTests && showKredal) || query) && (
+        <Form key={query} action={ordersPath} className={ordersStyles.search} role="search">
+          {showTests && <input type="hidden" name="view" value="test" />}
+          <label htmlFor="order-reference-search">Find an order</label>
+          <div>
+            <input id="order-reference-search" name="q" type="search" defaultValue={query} maxLength={80} placeholder="Order reference" />
+            <button className={workspace.secondaryButton} type="submit"><Search size={16} aria-hidden="true" /> Search</button>
+            {query && <Link className={workspace.inlineLink} href={viewHref}>Clear search</Link>}
+          </div>
+        </Form>
+      )}
+      {visibleKredal && (
         <section className={ordersStyles.order} aria-labelledby="current-kredal-test">
           <div className={ordersStyles.orderHeading}>
             <div>
@@ -80,7 +109,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
             <div><dt>Order reference</dt><dd>{current.reference}</dd></div>
             <div><dt>Payment</dt><dd>{label(payment.status)}</dd></div>
           </dl>
-          <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">View Kredal test payment</Link>
+          <Link className={workspace.inlineLink} href={kredalPayments}>View Kredal test payment</Link>
         </section>
       )}
       {purchaseMessage && !showTests && <p className={workspace.banner} role="status">{purchaseMessage}</p>}
@@ -93,12 +122,13 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
       {feedback && <p className={workspace.banner} role="status">{feedback}</p>}
       {!visibleOrders ? (
         <p className={workspace.banner} role="status">Orders are temporarily unavailable. Reload this page to try again.</p>
-      ) : visibleOrders.length === 0 && showTests && showKredal ? null : visibleOrders.length === 0 ? (
+      ) : visibleOrders.length === 0 && visibleKredal ? null : visibleOrders.length === 0 ? (
         <section className={ordersStyles.empty} aria-labelledby="seller-orders-empty">
-          <h2 id="seller-orders-empty">{showTests ? "No recorded test orders yet" : "No customer orders yet"}</h2>
-          <p>{showTests ? "Check payment results after running a test checkout." : "Orders will appear here when customers buy from your store."}</p>
-          <Link className={workspace.secondaryButton} href={showTests ? "/platform/app/workspace/payments#test-checkout" : "/platform/app/workspace/preview"}>
-            {showTests ? "View payment results" : "Open buyer preview"}
+          <span className={ordersStyles.emptyIcon}><ClipboardList size={22} aria-hidden="true" /></span>
+          <h2 id="seller-orders-empty">{query ? "No matching orders" : showTests ? "No test orders yet" : "No customer orders yet"}</h2>
+          <p>{query ? "Check the order reference and try again." : showTests ? "Recorded orders appear here after a test checkout." : "Orders appear here when customers buy from your store."}</p>
+          <Link className={workspace.secondaryButton} href={query ? viewHref : showTests ? "/platform/app/workspace/payments#test-checkout" : "/platform/app/workspace/preview"}>
+            {query ? "Clear search" : showTests ? "Open payment setup" : "Open buyer preview"}
           </Link>
         </section>
       ) : (
@@ -116,7 +146,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                 </div>
                 <dl className={styles.onboardingSummary}>
                   <div><dt>Order</dt><dd>{label(order.orderStatus)}</dd></div>
-                  <div><dt>Payment</dt><dd>{label(order.paymentStatus)}</dd></div>
+                  <div><dt>Payment</dt><dd><span className={workspace.statusBadge} data-status={order.paymentStatus === "paid" ? "ready" : undefined}>{label(order.paymentStatus)}</span></dd></div>
                   <div><dt>Fulfilment</dt><dd>{label(order.fulfilmentStatus)}</dd></div>
                   <div><dt>Open returns</dt><dd>{order.openReturns}</dd></div>
                 </dl>
