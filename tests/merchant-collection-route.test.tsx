@@ -101,7 +101,7 @@ test("Ola's private buyer previews respect the chosen channel and market", async
   assert.doesNotMatch(market, /Nigeria travel pouch|UK ceramic pot/);
 });
 
-test("Hammy buyer preview renders saved UK details and only visible mapped variants", async () => {
+test("Hammy buyer preview offers the UK test bag for a listing with visible mapped variants", async () => {
   setHammyBuyerPreview({
     total: 1,
     listings: [{
@@ -122,7 +122,8 @@ test("Hammy buyer preview renders saved UK details and only visible mapped varia
     assert.match(markup, /£29\.50/);
     assert.match(markup, /Edited UK preview description/);
     assert.match(markup, /Ash · S/);
-    assert.doesNotMatch(markup, /White · M|Add to bag|Nigeria travel pouch/);
+    assert.match(markup, /Add to bag/);
+    assert.doesNotMatch(markup, /White · M|Nigeria travel pouch/);
     const marketplace = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { channel: "marketplace" } }));
     assert.doesNotMatch(marketplace, /Edited UK preview description/);
   } finally {
