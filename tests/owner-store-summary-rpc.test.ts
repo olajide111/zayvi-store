@@ -460,11 +460,27 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await background({...confirmed,paymentId:'rq_other'}),'ignored');
    assert.equal(await background({...confirmed,reference:'zayvi-test-00000000-0000-0000-0000-000000000000'}),'ignored');
 
-   // The verified payment updates its own store without a merchant session.
+   // The verified payment enters order history before a buyer starts another checkout.
+   const readHistory = () => adapters.transactions.withTenantTransaction(tenantId, () =>
+    adapters.withTenantClient(tenantId, async scoped => (await scoped.query(
+     `SELECT setup_profile->'merchantKredalTestHistory'->($2::text) AS history FROM stores WHERE id=$1::uuid`,
+     [storeId, order.reference],
+    )).rows[0]?.history));
    queries.length=0;
    assert.equal(await background(confirmed),'confirmed');
+   const historical = await readHistory();
+   assert.ok(historical && typeof historical === 'object' && 'createdAt' in historical);
+   assert.deepEqual(historical,{status:'paid',totalMinor:1540,createdAt:historical.createdAt});
+   assert.ok(typeof historical.createdAt === 'string' && Number.isFinite(Date.parse(historical.createdAt)));
    assert.equal(await background(confirmed),'confirmed');
    assert.equal(queries.filter(sql=>sql.includes('UPDATE public.stores AS s')).length,1);
+   assert.deepEqual(await readHistory(),historical);
+
+   // A retried webhook also repairs payments recorded before history was written on confirmation.
+   await admin(`UPDATE stores SET setup_profile=setup_profile #- '{merchantKredalTestHistory,${order.reference}}' WHERE id='${storeId}'`);
+   assert.equal(await readHistory(),null);
+   assert.equal(await background(confirmed),'confirmed');
+   assert.ok(await readHistory());
    const signedInAgain=await login();
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');

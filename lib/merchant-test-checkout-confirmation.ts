@@ -4,6 +4,7 @@ import type { KredalPayment } from "./kredal-pay";
 import { kredalSellerBinding } from "./kredal-seller-binding";
 import { parseMerchantCheckoutProduct } from "./merchant-first-product";
 import { parseTestCheckoutOrder } from "./merchant-test-checkout";
+import { writeTestCheckoutOrder } from "./merchant-test-checkout-db";
 import type { createStoreDatabaseAdapters, StoreDatabaseClient } from "./store-database";
 
 const operation = "merchant.checkout.confirm";
@@ -114,11 +115,12 @@ export function createPrivateMerchantCheckoutConfirmation(
     const outcome = await database.transactions.withTenantTransaction(tenantId, () =>
       database.withTenantClient(tenantId, async (client) => {
         const result = await client.query(`
-          SELECT name, setup_profile->'merchantTestCheckout' AS checkout
+          SELECT name, setup_profile->'merchantTestCheckout' AS checkout,
+            setup_profile->'merchantKredalTestHistory' ? $3::text AS recorded
           FROM public.stores
           WHERE tenant_id=$1::uuid AND id=$2::uuid AND status IN ('draft', 'active')
           FOR NO KEY UPDATE
-        `, [tenantId, storeId]);
+        `, [tenantId, storeId, payment.reference]);
         if (expiresAt <= Math.floor(Date.now() / 1000)) throw new Error("Merchant payment proof expired.");
         const store = result.rows[0];
         if (typeof store?.name !== "string" || kredalSellerBinding({
@@ -128,22 +130,14 @@ export function createPrivateMerchantCheckoutConfirmation(
         if (!order?.payeeVerified || order.reference !== payment.reference || order.connectionId !== payment.connectionId ||
             order.quote.priceMinor + order.quote.deliveryMinor !== amountMinor ||
             (order.payment && order.payment.paymentId !== payment.paymentId)) return "ignored";
-        if (order.payment?.status === "paid") return "confirmed";
-        if (order.payment && order.payment.status !== "pending") return "ignored";
+        if (order.payment?.status === "paid" && store.recorded === true) return "confirmed";
+        if (order.payment && order.payment.status !== "pending" && order.payment.status !== "paid") return "ignored";
 
-        const updated = await client.query(`
-          UPDATE public.stores AS s
-          SET setup_profile=jsonb_set(s.setup_profile,'{merchantTestCheckout,payment}',$3::jsonb)
-          WHERE s.tenant_id=$1::uuid AND s.id=$2::uuid
-            AND EXISTS (
-              SELECT 1 FROM public.commerce_payment_connections AS c
-              WHERE c.tenant_id=s.tenant_id AND c.store_id=s.id AND c.platform='kredal'
-                AND c.external_connection_id=$4 AND c.status='active' AND c.metadata->>'mode'='test'
-            )
-          RETURNING s.id
-        `, [tenantId, storeId, JSON.stringify({ reference: payment.reference,
-          paymentId: payment.paymentId, checkoutUrl: null, status: "paid" }), payment.connectionId]);
-        return updated.rows.length === 1 ? "confirmed" : "ignored";
+        const saved = await writeTestCheckoutOrder(client, tenantId, storeId, {
+          ...order,
+          payment: { reference: payment.reference, paymentId: payment.paymentId, checkoutUrl: null, status: "paid" },
+        });
+        return saved ? "confirmed" : "ignored";
       }));
     return { version: 1, ok: true, outcome };
   };
