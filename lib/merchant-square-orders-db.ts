@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
+import { parseMerchantVariantSelection, type MerchantVariantSelection } from "./merchant-variants";
+import { firstProductSlug } from "./merchant-first-product-db";
 import { hammyMappedSkus } from "./hammy-merchant-listing-edit";
 import { hammySquareTestAddress, parseHammySquareVariant } from "./merchant-square-quote";
 
@@ -14,11 +16,13 @@ export type MerchantSquareOrder = {
   priceMinor: number;
   deliveryMinor: number;
   variantSku?: string;
+  manualVariant?: MerchantVariantSelection;
 };
 
 export function parseMerchantSquareOrder(value: unknown): MerchantSquareOrder {
   if (!value || typeof value !== "object") throw new Error("Invalid Square order.");
   const order = value as Partial<MerchantSquareOrder>;
+  const manualVariant = order.manualVariant === undefined ? undefined : parseMerchantVariantSelection(order.manualVariant);
   const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
   const reference = /^[A-Za-z0-9_-]{1,192}$/;
   if (typeof order.storeId !== "string" || !uuid.test(order.storeId) ||
@@ -29,10 +33,10 @@ export function parseMerchantSquareOrder(value: unknown): MerchantSquareOrder {
       typeof order.priceMinor !== "number" || !Number.isSafeInteger(order.priceMinor) || order.priceMinor <= 0 ||
       typeof order.deliveryMinor !== "number" || !Number.isSafeInteger(order.deliveryMinor) || order.deliveryMinor < 0 ||
       !Number.isSafeInteger(order.amountMinor) || order.amountMinor !== order.priceMinor + order.deliveryMinor ||
-      (order.variantSku !== undefined && !parseHammySquareVariant(order.variantSku))) {
+      (order.variantSku !== undefined && !parseHammySquareVariant(order.variantSku)) || manualVariant === null || (manualVariant && order.variantSku)) {
     throw new Error("Invalid Square order.");
   }
-  return order as MerchantSquareOrder;
+  return { ...order, ...(manualVariant ? { manualVariant } : {}) } as MerchantSquareOrder;
 }
 
 export async function recordMerchantSquareOrder(
@@ -48,6 +52,7 @@ export async function recordMerchantSquareOrder(
     order.storeId, order.productId, order.productName, order.squareOrderId, order.paymentId,
     order.amountMinor, order.priceMinor, order.deliveryMinor,
     ...(order.variantSku ? [order.variantSku] : []),
+    ...(order.manualVariant ? [order.manualVariant.sku, order.manualVariant.size] : []),
   ])).digest("hex");
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [tenantId + ":" + orderKey]);
   const replay = await client.query(`
@@ -74,7 +79,11 @@ export async function recordMerchantSquareOrder(
   if (product.rows.length !== 1) return false;
   const listing = product.rows[0];
   let selectedOptions: Record<string, string> = {};
-  if (order.variantSku) {
+  if (order.manualVariant) {
+    if (typeof listing.product_slug !== "string" ||
+        !(listing.product_slug === firstProductSlug(store.id) || listing.product_slug.startsWith("merchant-draft-"))) return false;
+    selectedOptions = { size: order.manualVariant.size };
+  } else if (order.variantSku) {
     const options = listing.variant_options as { colour?: unknown; size?: unknown } | null;
     if (listing.store_slug !== "hammy" || listing.variant_sku !== order.variantSku || typeof listing.product_slug !== "string" ||
         !hammyMappedSkus(listing.product_slug).includes(order.variantSku) ||
@@ -105,7 +114,7 @@ export async function recordMerchantSquareOrder(
       tenant_id, order_id, tenant_catalogue_product_id, product_id, product_name, merchant_sku, quantity,
       unit_price, line_total, currency_code, selected_options
     ) VALUES ($1, $2, $3, $4, $5, $6, 1, $7::numeric / 100, $7::numeric / 100, 'GBP', $8::jsonb)
-  `, [tenantId, orderId, order.productId, listing.product_id, order.productName, order.variantSku ?? listing.merchant_sku, order.priceMinor,
+  `, [tenantId, orderId, order.productId, listing.product_id, order.productName, order.manualVariant?.sku ?? order.variantSku ?? listing.merchant_sku, order.priceMinor,
     JSON.stringify(selectedOptions)]);
   await client.query(`
     INSERT INTO public.commerce_payment_attempts (

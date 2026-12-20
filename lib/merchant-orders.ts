@@ -1,3 +1,4 @@
+import { parseMerchantVariantSelection, type MerchantVariantSelection } from "./merchant-variants";
 import { parseSupplierSource, type MerchantSupplierSource } from "./merchant-first-product";
 import { applyFulfilmentExecution } from "../infra/lambda/fulfilment-execution";
 import { hasTenantPermission } from "./tenant-permissions";
@@ -54,6 +55,7 @@ export type MerchantOrderSummary = {
   createdAt: string;
   preview: boolean;
   openReturns: number;
+  testVariants?: MerchantVariantSelection[];
   shipments: MerchantShipment[] | null;
   returns: MerchantReturn[] | null;
   supplierDelivery?: SupplierDelivery;
@@ -226,7 +228,11 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
           return purchase && typeof name === "string" && typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0
             ? [{ ...purchase, name, quantity }] : [];
         }) : [];
-      result.push({ ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const testVariants = preview && Array.isArray(order.testVariants) ? order.testVariants.flatMap((item: unknown) => {
+        const variant = parseMerchantVariantSelection(item);
+        return variant ? [variant] : [];
+      }) : [];
+      result.push({ ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -319,7 +325,13 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
            AND o.market_code IN ('GB', 'NG')
       THEN jsonb_build_object('recipient', left(o.customer_name, 120), 'countryCode', o.market_code)
         || COALESCE(NULLIF(to_jsonb(o)->'delivery_address', 'null'::jsonb), '{}'::jsonb)
-      END AS "supplierDelivery"
+      END AS "supplierDelivery",
+      CASE WHEN o.source = 'preview' THEN (
+        SELECT jsonb_agg(jsonb_build_object('sku', i.merchant_sku, 'size', i.selected_options->>'size') ORDER BY i.id)
+        FROM public.commerce_order_items i
+        WHERE i.tenant_id = o.tenant_id AND i.order_id = o.id
+          AND i.merchant_sku IS NOT NULL AND i.selected_options ? 'size'
+      ) END AS "testVariants"
     FROM public.commerce_orders o
     WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
     ORDER BY o.created_at DESC, o.id DESC
@@ -329,7 +341,8 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         round((history.value->>'totalMinor')::numeric / 100, 2)::text AS total,
         'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
         'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
-        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", '[]'::jsonb AS "supplierPurchases", NULL::jsonb AS "supplierDelivery"
+        true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", '[]'::jsonb AS "supplierPurchases", NULL::jsonb AS "supplierDelivery",
+        jsonb_build_array(history.value->'variant') AS "testVariants"
       FROM public.stores s
       CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
       WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid

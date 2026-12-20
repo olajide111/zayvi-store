@@ -132,6 +132,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
               <h3 id="current-kredal-test">Current Kredal Pay test</h3>
               <p>Nigeria · {current.quote.product}</p>
               <p className={ordersStyles.reference}>{current.reference}</p>
+              {current.quote.variant && <p>Size {current.quote.variant.size} · SKU {current.quote.variant.sku}</p>}
             </div>
             <strong>{formatTotal("NG", "NGN", (current.quote.priceMinor + current.quote.deliveryMinor) / 100)}</strong>
             <span className={ordersStyles.badge} data-status={payment.status}>{label(payment.status)}</span>
@@ -162,6 +163,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                       <span className={ordersStyles.identity}>
                         <strong className={ordersStyles.reference}>{order.orderNumber}</strong>
                         <time dateTime={order.createdAt}>{date.format(new Date(order.createdAt))}</time>
+                        {order.testVariants?.map(({ sku, size }, index) => <span key={`${sku}:${index}`}>Size {size} · SKU {sku}</span>)}
                       </span>
                       <span className={ordersStyles.market}>
                         <span className={ordersStyles.fieldLabel}>Market</span>

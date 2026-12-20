@@ -1,5 +1,6 @@
 import { parseProductVideoLink } from "./product-video";
 import { BUSINESS_TYPES } from "./theme-studio";
+import { parseMerchantVariants, type MerchantVariant } from "./merchant-variants";
 import { INITIAL_MARKETS } from "./commerce-intelligence";
 
 export const merchantFulfilmentOptions = {
@@ -26,6 +27,7 @@ export function isOnMerchantSalesChannel(choice: MerchantSalesChannel | undefine
 
 export type MerchantFirstProduct = {
   salesChannel?: MerchantSalesChannel;
+  variants?: MerchantVariant[];
   name: string;
   industry: (typeof BUSINESS_TYPES)[number];
   market: keyof typeof INITIAL_MARKETS;
@@ -104,7 +106,7 @@ export function parseMerchantCategory(value: unknown): string | null {
 
 export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { name, industry, market, fulfilment, price, description, category, supplier, videoUrl, brand, salesChannel } = value as Record<string, unknown>;
+  const { name, industry, market, fulfilment, price, description, category, supplier, videoUrl, brand, salesChannel, variants } = value as Record<string, unknown>;
   const cleanName = typeof name === "string" ? name.trim() : "";
   if (!cleanName || cleanName.length > 120 || /\p{Cc}/u.test(cleanName) ||
       typeof industry !== "string" || !BUSINESS_TYPES.some(option => option === industry) ||
@@ -112,6 +114,8 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
       typeof fulfilment !== "string" || !Object.hasOwn(merchantFulfilmentOptions, fulfilment) ||
       typeof price !== "string" || !/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 ||
       typeof description !== "string" || description.length > 1000 || description.includes("\0")) return null;
+  const sizes = variants == null ? undefined : parseMerchantVariants(variants);
+  if (sizes === null) return null;
   const channel = salesChannel == null ? undefined : parseMerchantSalesChannel(salesChannel);
   if (channel === null) return null;
   const cleanBrand = brand === undefined || brand === null ? "" : parseMerchantBrand(brand);
@@ -122,7 +126,7 @@ export function parseMerchantFirstProduct(value: unknown): MerchantFirstProduct 
   if (source === null) return null;
   const video = videoUrl === undefined || videoUrl === null || videoUrl === "" ? undefined : parseProductVideoLink(videoUrl);
   if (video === null) return null;
-  return { ...(channel ? { salesChannel: channel } : {}), ...(cleanBrand ? { brand: cleanBrand } : {}), ...(video ? { videoUrl: video } : {}), ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
+  return { ...(sizes?.length ? { variants: sizes } : {}), ...(channel ? { salesChannel: channel } : {}), ...(cleanBrand ? { brand: cleanBrand } : {}), ...(video ? { videoUrl: video } : {}), ...(source ? { supplier: source } : {}), ...(customCategory ? { category: customCategory } : {}), name: cleanName, industry, market, fulfilment, price: Number(price).toFixed(2), description: description.trim() } as MerchantFirstProduct;
 }
 
 export function parseMerchantCheckoutProduct(value: unknown) {

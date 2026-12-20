@@ -67,3 +67,24 @@
   .shop[data-product-layout="list"] .productCard { grid-template-columns: minmax(0, 1fr); }
   .shop[data-product-layout="list"] .add { grid-column: 1; justify-self: start; }
 }
+
+.sizePicker {
+  margin-block: 1rem;
+}
+
+.sizePicker label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.sizePicker select {
+  width: 100%;
+  max-width: 20rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+  color: var(--ink);
+  background: var(--canvas);
+  font: inherit;
+}

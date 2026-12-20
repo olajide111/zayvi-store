@@ -18,7 +18,7 @@ type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>
 };
 type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
 
-export async function readSquareQuote(session: MerchantSession, token: string, productId?: string): Promise<SquareQuote | null> {
+export async function readSquareQuote(session: MerchantSession, token: string, productId?: string, variantSku?: string): Promise<SquareQuote | null> {
   if (productId !== undefined && !parseMerchantCheckoutProduct(productId)) return null;
   const [product, delivery, store] = await Promise.all([
     productId === undefined
@@ -27,7 +27,7 @@ export async function readSquareQuote(session: MerchantSession, token: string, p
     session.runtime.delivery.read(token, "GB"),
     session.runtime.readStore(token),
   ]);
-  return store ? buildMerchantSquareQuote(store.id, product, delivery, productId) : null;
+  return store ? buildMerchantSquareQuote(store.id, product, delivery, productId, variantSku) : null;
 }
 
 export async function readSquareSampleQuote(session: MerchantSession, token: string): Promise<SquareQuote | null> {
@@ -37,10 +37,10 @@ export async function readSquareSampleQuote(session: MerchantSession, token: str
     shipping: 395, total: 1395, revision: "square-sandbox-sample-v1" };
 }
 
-export async function readOlaMarketplaceSquareQuote(session: MerchantSession, token: string, productId: string): Promise<SquareQuote | null> {
+export async function readOlaMarketplaceSquareQuote(session: MerchantSession, token: string, productId: string, variantSku?: string): Promise<SquareQuote | null> {
   const listing = await readOlaMarketplaceCheckoutListing(session.runtime, token, "GB", productId);
   if (!listing) return null;
-  const quote = await readSquareQuote(session, token, productId);
+  const quote = await readSquareQuote(session, token, productId, variantSku);
   if (!quote || quote.product !== listing.name || quote.price !== Math.round(Number(listing.price) * 100)) return null;
   return { ...quote, marketplace: true };
 }
@@ -82,6 +82,7 @@ export async function createSquareSandboxLink(quote: SquareQuote, attemptId: str
     callback.searchParams.set("hammy", "1");
     callback.searchParams.set("variant", quote.variantSku);
   }
+  if (quote.manualVariant) callback.searchParams.set("variant", quote.manualVariant.sku);
   if (buyerOrderNumber) {
     callback.pathname = "/checkout/square";
     callback.search = new URLSearchParams({ order: buyerOrderNumber }).toString();

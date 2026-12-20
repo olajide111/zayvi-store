@@ -1,5 +1,6 @@
 "use server";
 
+import { parseMerchantVariants } from "@/lib/merchant-variants";
 import { parseProductVideoLink } from "@/lib/product-video";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -9,7 +10,7 @@ import { getMerchantPreviewSession } from "../merchant-session";
 
 type SaveState = {
   error?: string;
-  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier">, string> & { supplier?: Record<string, string> };
+  values?: Record<Exclude<keyof MerchantFirstProduct, "supplier" | "variants">, string> & { supplier?: Record<string, string> };
   savedProduct?: MerchantFirstProduct;
 };
 
@@ -101,6 +102,15 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   if (videoUrl && !parseProductVideoLink(videoUrl)) return { error: "Enter a supported public social video link, or leave it blank.", description };
   const brand = data.has("brand") ? parseMerchantBrand(field(data, "brand", 80)) : undefined;
   if (brand === null) return { error: "Enter a brand name of up to 80 characters.", description };
+  const sizes = data.getAll("variantSize");
+  const stockValues = data.getAll("variantStock");
+  const variants = data.has("editVariants")
+    ? parseMerchantVariants(data.getAll("variantSku").map((sku, index) => {
+      const stock = stockValues[index];
+      return { sku, size: sizes[index], stock: typeof stock === "string" && /^\d{1,6}$/.test(stock) ? Number(stock) : null };
+    }))
+    : undefined;
+  if (variants === null) return { error: "Enter a unique size and SKU for each variant and a whole stock quantity from 0 to 999,999. SKUs can use letters, numbers, dots, hyphens and underscores.", description };
   const rawChannel = data.get("salesChannel");
   const salesChannel = rawChannel === null ? undefined : parseMerchantSalesChannel(rawChannel);
   if (salesChannel === null) return { error: "Choose where the product should appear.", description };
@@ -120,7 +130,7 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
     : undefined;
   if (supplier === null) return { error: "Check the supplier URL, platform and costs.", description };
   try {
-    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}), ...(brand !== undefined ? { brand } : {}), ...(salesChannel ? { salesChannel } : {}) })) {
+    if (!await session.runtime.firstProduct.describe(session.token, { id, description, category, ...(supplier ? { supplier } : {}), ...(videoUrl !== undefined ? { videoUrl } : {}), ...(brand !== undefined ? { brand } : {}), ...(salesChannel ? { salesChannel } : {}), ...(variants ? { variants } : {}) })) {
       return { error: "This draft is no longer available.", description };
     }
   } catch {
@@ -129,11 +139,14 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   revalidatePath("/platform/app/workspace/catalogue");
   revalidatePath("/platform/app/workspace/preview");
   revalidatePath("/platform/app/workspace");
-  if (salesChannel) {
+  if (salesChannel || variants) {
     const saved = (await session.runtime.firstProduct.list(session.token).catch(() => null))
       ?.find(product => product.id === id);
-    if (!saved || (saved.salesChannel ?? "storefront") !== salesChannel) {
+    if (salesChannel && (!saved || (saved.salesChannel ?? "storefront") !== salesChannel)) {
       return { error: "Could not confirm the sales channel. Check the draft’s current channel before trying again.", description };
+    }
+    if (variants && (!saved || JSON.stringify(saved.variants ?? []) !== JSON.stringify(variants))) {
+      return { error: "Could not confirm the saved size variants. Check the draft before trying again.", description };
     }
   }
   return { saved: true, description: description.trim() };

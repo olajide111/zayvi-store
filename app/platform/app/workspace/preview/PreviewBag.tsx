@@ -2,6 +2,8 @@
 
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
+import MerchantSizePicker from "@/components/themes/MerchantSizePicker";
+import { previewVariantBagId, type MerchantVariant, type MerchantVariantSelection } from "@/lib/merchant-variants";
 import { usePreviewBag } from "./usePreviewBag";
 import DefaultStoreMasthead from "@/components/pilots/DefaultStoreMasthead";
 import shop from "@/components/pilots/default-store-shop.module.css";
@@ -10,14 +12,14 @@ import styles from "./preview-bag.module.css";
 
 export const collectionId = "merchant-preview-collection";
 
-type BagItem = { id: string; name: string; price: string; checkoutHref: string };
+type BagItem = { id: string; name: string; price: string; checkoutHref: string } & Partial<MerchantVariantSelection>;
 
 export default function PreviewBag({ children, cards, bagItems, storeId, market, hero, storeName, marketLabel, menu, useDefaultMenu, shopAllHref, marketSelector }: {
   children: ReactNode;
   bagItems: BagItem[];
   storeId: string;
   market: "GB" | "NG";
-  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; content: ReactNode }>;
+  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; themeProduct: { merchantVariants?: MerchantVariant[] } | { id: string }; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
   marketLabel?: string;
@@ -28,6 +30,7 @@ export default function PreviewBag({ children, cards, bagItems, storeId, market,
 }) {
   const [selectedId, selectProduct] = usePreviewBag(storeId, market);
   const selected = bagItems.find(item => item.id === selectedId);
+  const [sizes, setSizes] = useState<Record<string, string>>({});
   const [category, setCategory] = useState("");
   const categories = [...new Set(cards.map(card => card.category))].sort();
   const visibleCards = category ? cards.filter(card => card.category === category) : cards;
@@ -61,19 +64,27 @@ export default function PreviewBag({ children, cards, bagItems, storeId, market,
         )}
         {visibleCards.length > 0 ? (
           <div className={styles.productGrid}>
-            {visibleCards.map(card => (
+            {visibleCards.map(card => {
+              const variants = "merchantVariants" in card.themeProduct ? card.themeProduct.merchantVariants : undefined;
+              const sku = sizes[card.id] ?? "";
+              const bagId = previewVariantBagId(card.id, sku || undefined);
+              const canAdd = !variants?.length || bagItems.some(item => item.id === bagId);
+              return (
               <article key={card.id} className={`${shop.card} ${styles.productCard}`}>
                 {card.content}
                 {card.checkoutHref ? (
                   <>
-                    <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={selected?.id === card.id} onClick={() => selectProduct(card.id)}>
-                      {selected?.id === card.id ? "In your bag" : selected ? "Replace item in bag" : "Add to bag"}
+                    {Boolean(variants?.length) && <MerchantSizePicker variants={variants!} sku={sku}
+                      onSelect={value => setSizes(current => ({ ...current, [card.id]: value }))} />}
+                    <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={!canAdd || selected?.id === bagId} onClick={() => selectProduct(bagId)}>
+                      {selected?.id === bagId ? "In your bag" : selected ? "Replace item in bag" : "Add to bag"}
                     </button>
-                    <p role="status" className={shop.basketFeedback}>{selected?.id === card.id ? `${card.name} added` : ""}</p>
+                    <p role="status" className={shop.basketFeedback}>{selected?.id === bagId ? `${card.name} added` : ""}</p>
                   </>
                 ) : <p>{card.previewNote ?? "Draft preview"}</p>}
               </article>
-            ))}
+              );
+            })}
           </div>
         ) : children}
       </section>
@@ -85,7 +96,7 @@ export default function PreviewBag({ children, cards, bagItems, storeId, market,
 
 export function PreviewBagDialog({ dialogRef, selected, onClose, onRemove }: {
   dialogRef: Ref<HTMLDialogElement>;
-  selected?: { name: string; price: string; checkoutHref?: string };
+  selected?: { name: string; price: string; checkoutHref?: string } & Partial<MerchantVariantSelection>;
   onClose: () => void;
   onRemove: () => void;
 }) {
@@ -96,6 +107,7 @@ export function PreviewBagDialog({ dialogRef, selected, onClose, onRemove }: {
           {selected?.checkoutHref ? (
             <>
               <p>{selected.name} · Qty 1 · {selected.price}</p>
+              {selected.sku && <p>Size {selected.size} · SKU {selected.sku}</p>}
               <p>Review delivery and the total in test checkout. No real money moves.</p>
               <Link className={`${shop.primary} ${styles.bagCheckout}`} href={selected.checkoutHref} onClick={() => onClose()}>
                 Continue to test checkout

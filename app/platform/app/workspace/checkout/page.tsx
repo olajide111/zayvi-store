@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
+import { parseMerchantVariantSku, selectMerchantVariant } from "@/lib/merchant-variants";
 import { merchantCheckoutRoute } from "@/lib/merchant-checkout-route";
 import { olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { merchantCheckoutDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
@@ -24,9 +25,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const marketplace = channel === "marketplace";
   const selection = merchantCheckoutRoute(market, selectedProduct);
   const session = await getMerchantPreviewSession();
+  const manualSku = parseMerchantVariantSku(variant);
   if (!session?.token) {
     redirect(marketplace && selection.kind === "checkout" && selection.productId
-      ? merchantWorkspaceSignIn(olaMarketplaceCheckoutHref(selection.market, selection.productId))
+      ? merchantWorkspaceSignIn(olaMarketplaceCheckoutHref(selection.market, selection.productId) + (manualSku ? `&variant=${encodeURIComponent(manualSku)}` : ""))
       : merchantWorkspaceSignIn(merchantCheckoutDestination(market, selectedProduct, hammy, variant)));
   }
   const firstProduct = market === undefined && selectedProduct === undefined
@@ -49,16 +51,42 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </CheckoutFrame>
     );
   }
-  const variantSku = hammyCheckout ? parseHammySquareVariant(variant) : null;
+  const variantSku = hammyCheckout ? parseHammySquareVariant(variant) : manualSku;
   const hammySelection = hammyCheckout && productId && squareReturned !== "1"
     ? await readHammySquareListing(session, session.token, productId).catch(() => null)
     : null;
   if (hammyCheckout && squareReturned !== "1" && !hammySelection) return <CheckoutMarketChoice invalidProduct market="GB" />;
-  if (!marketplace && !hammyCheckout && productId && squareReturned !== "1") {
+  const kredalReturn = route.market === "NG" && typeof testOrder === "string";
+  if (!hammyCheckout && productId && !squareReturn && !kredalReturn) {
     const products = await session.runtime.firstProduct.list(session.token).catch(() => null);
     const product = products?.find(item => item.id === productId && item.market === route.market &&
-      isOnMerchantSalesChannel(item.salesChannel, "storefront"));
+      isOnMerchantSalesChannel(item.salesChannel, marketplace ? "marketplace" : "storefront"));
     if (!product) return <CheckoutMarketChoice invalidProduct market={route.market} />;
+    const manualSelection = selectMerchantVariant(product.variants, variantSku ?? undefined);
+    if (product.variants?.length && !manualSelection) {
+      return (
+        <CheckoutFrame market={route.market} provider={route.market === "GB" ? "Square Sandbox" : "Kredal Pay"} marketplace={marketplace}>
+          <CheckoutIssue title={variant !== undefined ? "That size is unavailable" : "Choose a size"}>
+            <p>{product.name}</p>
+            <form method="get" className={checkoutStyles.variantForm}>
+              <input type="hidden" name="market" value={route.market} />
+              <input type="hidden" name="product" value={productId} />
+              {marketplace && <input type="hidden" name="channel" value="marketplace" />}
+              <label>Size
+                <select name="variant" defaultValue="" required>
+                  <option value="" disabled>Choose a size</option>
+                  {product.variants.map(item => <option key={item.sku} value={item.sku} disabled={item.stock === 0}>
+                    {item.size}{item.stock === 0 ? " (sold out)" : ""}
+                  </option>)}
+                </select>
+              </label>
+              <button className={checkoutStyles.secondaryAction} disabled={!product.variants.some(item => item.stock > 0)}>Review delivery</button>
+            </form>
+          </CheckoutIssue>
+        </CheckoutFrame>
+      );
+    }
+    if (variant !== undefined && !manualSelection) return <CheckoutMarketChoice invalidProduct market={route.market} />;
   }
   if (route.market === "GB") {
     const quote = hammyCheckout
@@ -66,8 +94,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         ? buildHammySquareQuote(hammySelection.store.id, hammySelection.listing,
           await session.runtime.delivery.read(session.token, "GB").catch(() => null), variantSku)
         : null
-      : await (marketplace && productId ? readOlaMarketplaceSquareQuote(session, session.token, productId)
-        : sample ? readSquareSampleQuote(session, session.token) : readSquareQuote(session, session.token, productId)).catch(() => null);
+      : await (marketplace && productId ? readOlaMarketplaceSquareQuote(session, session.token, productId, manualSku ?? undefined)
+        : sample ? readSquareSampleQuote(session, session.token) : readSquareQuote(session, session.token, productId, manualSku ?? undefined)).catch(() => null);
     let confirmedQuote: typeof quote = null;
     const result = squareReturn
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
@@ -76,12 +104,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         recordPayment: productId ? (payment, savedQuote) => {
           if (!savedQuote || savedQuote.productId !== productId || savedQuote.total !== payment.amountMinor ||
               Boolean(savedQuote.marketplace) !== marketplace) return Promise.resolve(false);
-          if (hammyCheckout && (!variantSku || savedQuote.variantSku !== variantSku)) return Promise.resolve(false);
+          if (Boolean(savedQuote.variantSku) !== hammyCheckout ||
+              (savedQuote.manualVariant?.sku ?? savedQuote.variantSku) !== (variantSku ?? undefined)) return Promise.resolve(false);
           confirmedQuote = savedQuote;
           return session.runtime.recordSquareOrder(session.token!, {
             ...payment, storeId: savedQuote.storeId, productId, productName: savedQuote.product,
             priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
             ...(savedQuote.variantSku ? { variantSku: savedQuote.variantSku } : {}),
+            ...(savedQuote.manualVariant ? { manualVariant: savedQuote.manualVariant } : {}),
           });
         } : undefined,
       }).catch(() => "unavailable")
@@ -90,7 +120,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     const summaryQuote = squareReturn && productId ? confirmedQuote : quote;
     return (
       <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} summary={summaryQuote && (
-        <CheckoutTotals product={summaryQuote.variantLabel ? `${summaryQuote.product} · ${summaryQuote.variantLabel}` : summaryQuote.product} delivery={summaryQuote.area}
+        <CheckoutTotals product={[summaryQuote.product, summaryQuote.manualVariant?.size ?? summaryQuote.variantLabel].filter(Boolean).join(" · ")}
+          sku={summaryQuote.manualVariant?.sku} delivery={summaryQuote.area}
           subtotal={money.format(summaryQuote.price / 100)} shipping={money.format(summaryQuote.shipping / 100)} total={money.format(summaryQuote.total / 100)} />
       )}>
           {sample && <p>This sample order uses test products and delivery.</p>}
@@ -136,7 +167,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <>
               {hammyCheckout && <p>UK test delivery address<br />{hammySquareTestAddress.line1}, {hammySquareTestAddress.city}, {hammySquareTestAddress.postcode}, United Kingdom</p>}
               <p>Continue to Square to enter your sandbox card details.</p>
-              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.variantSku, marketplace)}>
+              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.manualVariant?.sku ?? quote.variantSku, marketplace, hammyCheckout)}>
                 <button className={checkoutStyles.primaryAction}>Continue to Square</button>
               </form>
             </>
@@ -146,5 +177,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </CheckoutFrame>
     );
   }
-  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} shopper marketplace={marketplace} />;
+  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} variantSku={manualSku ?? undefined} shopper marketplace={marketplace} />;
 }

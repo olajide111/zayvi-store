@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { updateTestCheckout } from "./actions";
 import styles from "../../../platform.module.css";
 
-type CheckoutFormProps = { actionLabel?: string; secondary?: boolean; verifyOnReturn?: boolean; productId?: string; marketplace?: boolean } & (
+type CheckoutFormProps = { actionLabel?: string; secondary?: boolean; verifyOnReturn?: boolean; productId?: string; variantSku?: string; marketplace?: boolean } & (
   { intent: "start"; previousReference?: never }
   | { intent: "restart" | "verify"; previousReference: string }
 );
@@ -15,7 +15,7 @@ const labels = {
   verify: ["Check payment status", "Verifying payment…"],
 } as const;
 
-export default function TestCheckoutForm({ actionLabel, intent, previousReference, secondary, verifyOnReturn, productId, marketplace }: CheckoutFormProps) {
+export default function TestCheckoutForm({ actionLabel, intent, previousReference, secondary, verifyOnReturn, productId, variantSku, marketplace }: CheckoutFormProps) {
   const [state, submit, pending] = useActionState(updateTestCheckout, {});
   const [label, pendingLabel] = labels[intent];
 
@@ -31,6 +31,7 @@ export default function TestCheckoutForm({ actionLabel, intent, previousReferenc
   return (
     <form ref={form} action={submit} aria-busy={pending}>
       <input type="hidden" name="intent" value={intent} />
+      {variantSku && <input type="hidden" name="variantSku" value={variantSku} />}
       {productId && <input type="hidden" name="productId" value={productId} />}
       {marketplace && <input type="hidden" name="channel" value="marketplace" />}
       {previousReference && <input type="hidden" name="previousReference" value={previousReference} />}

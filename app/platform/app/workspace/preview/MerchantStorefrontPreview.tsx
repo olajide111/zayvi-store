@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import type { CSSProperties } from "react";
 import { flexibleStorefrontTheme, merchantDesignQuery, merchantThemeEditorHref, resolveMerchantStorefrontDesign } from "@/lib/merchant-storefront-design";
 import { notFound, redirect } from "next/navigation";
+import { previewVariantBagId, type MerchantVariant } from "@/lib/merchant-variants";
 import MerchantThemeShop from "./MerchantThemeShop";
 import { OlaCampaignCollections, OlaCampaignHero } from "./OlaPreviewCampaign";
 import OlaCollectionDesigns from "./OlaCollectionDesigns";
@@ -89,7 +90,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       price: formatPrice(item.price),
       themeProduct: {
         id: item.id, name: item.name, category: item.category ?? item.industry,
-        price: Number(item.price), currency: market.currency, description: item.description ?? "", image, videoUrl: item.videoUrl, brand: item.brand,
+        price: Number(item.price), currency: market.currency, description: item.description ?? "", image, videoUrl: item.videoUrl, brand: item.brand, merchantVariants: item.variants,
       },
       checkoutHref: item.id !== "first-product"
         ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
@@ -136,6 +137,18 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     };
   });
   const cards = [...hammyCards, ...draftCards];
+  const bagProducts = cards.flatMap(({ themeProduct, price, checkoutHref }) => {
+    if (!checkoutHref) return [];
+    const { id, name, currency } = themeProduct;
+    const variants: MerchantVariant[] | undefined = "merchantVariants" in themeProduct ? themeProduct.merchantVariants : undefined;
+    const base = { id, name, price: themeProduct.price, formattedPrice: price, currency, checkoutHref };
+    if (!variants?.length) return [base];
+    if (id === "first-product") return [];
+    return variants.filter(variant => variant.stock > 0).map(({ sku, size }) => ({
+      ...base, id: previewVariantBagId(id, sku), sku, size,
+      checkoutHref: `${checkoutHref}&variant=${encodeURIComponent(sku)}`,
+    }));
+  });
   const previewPath = "/platform/app/workspace/preview";
   if (channel === "marketplace") {
     return (
@@ -286,12 +299,11 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           market={marketCode} collection={collection?.name} browseCollections={browseCollections} homeHref={homeHref} browseHref={browseHref}
           menu={menu} marketSelector={marketSelector} collections={collectionNavigation} content={storeInformation} collectionContent={collectionDesigns} campaign={campaign}
           products={visibleCards.map(card => card.themeProduct)}
-          bagProducts={cards.flatMap(({ themeProduct: { id, name, price, currency }, checkoutHref }) =>
-            checkoutHref ? [{ id, name, price, currency, checkoutHref }] : [])} />
+          bagProducts={bagProducts} />
       ) : <PreviewBag key={`${marketCode}:${collectionSlug ?? ""}`}
         storeId={store.id}
         market={marketCode}
-        bagItems={cards.flatMap(({ id, name, price, checkoutHref }) => checkoutHref ? [{ id, name, price, checkoutHref }] : [])}
+        bagItems={bagProducts.map(item => ({ ...item, price: item.formattedPrice }))}
         storeName={isHammy ? "Hammy" : store.name}
         marketLabel={market ? `${market.name} · ${market.currency}` : undefined}
         cards={visibleCards}

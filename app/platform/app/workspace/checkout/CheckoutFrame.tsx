@@ -12,12 +12,13 @@ export function CheckoutIssue({ title, children }: { title: string; children: Re
   return <div className={styles.issue} role="status"><h3>{title}</h3>{children}</div>;
 }
 
-export function CheckoutTotals({ product, delivery, subtotal, shipping, total }: {
-  product: string; delivery: string; subtotal: string; shipping: string; total: string;
+export function CheckoutTotals({ product, delivery, subtotal, shipping, total, sku }: {
+  product: string; delivery: string; subtotal: string; shipping: string; total: string; sku?: string;
 }) {
   return (
     <div className={styles.orderSummary}>
       <p className={styles.orderProduct}>{product}</p>
+      {sku && <p>SKU {sku}</p>}
       <dl className={styles.totals}>
         <div><dt>Subtotal</dt><dd>{subtotal}</dd></div>
         <div><dt>Delivery <small>{delivery}</small></dt><dd>{shipping}</dd></div>

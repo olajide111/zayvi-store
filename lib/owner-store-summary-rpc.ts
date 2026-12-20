@@ -11,6 +11,7 @@ import {parseMerchantPreviewCopy,type MerchantPreviewContent} from './merchant-p
 import {readMerchantPreviewContent,saveMerchantPreviewContent,type PreviewContentUpdate} from './merchant-preview-content-db';
 import {isMerchantCheckoutReference} from './merchant-test-checkout-confirmation';
 import {parseTestCheckout,parseTestCheckoutPayment,type TestCheckoutPayment} from './merchant-test-checkout';
+import { parseMerchantVariantSku, parseMerchantVariants, type MerchantVariant } from "./merchant-variants";
 import {readTestCheckout,startTestCheckout,saveTestCheckoutPayment} from './merchant-test-checkout-db';
 import {parseMerchantKredalConnection,type MerchantKredalConnection,type MerchantKredalSetup} from './merchant-kredal-connection';
 import {readMerchantKredalSetup,saveMerchantKredalConnection} from './merchant-kredal-connection-db';
@@ -65,7 +66,7 @@ const sellerMarketplaceRead={...productReadProtocol,operation:'merchant.marketpl
 const sellerMarketplaceWrite={...productCreateProtocol,operation:'merchant.marketplace.write',typ:'zayvi-seller-marketplace-write+jwt'} as const;
 const productDescribeProtocol={...productCreateProtocol,operation:'merchant.product.describe',typ:'zayvi-catalogue-describe+jwt'} as const;
 type DraftAdd = { product: MerchantFirstProduct; requestId: string };
-type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel };
+type DraftDescription = { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel; variants?: MerchantVariant[] };
 const isUuid = (value: unknown): value is string => typeof value === "string" &&
  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 function checkedDraftAdd(value: unknown): DraftAdd {
@@ -81,8 +82,9 @@ function checkedDraftDescription(value: unknown): DraftDescription {
  const videoUrl=value.videoUrl===undefined||value.videoUrl===''?value.videoUrl:parseProductVideoLink(value.videoUrl);
  const brand=value.brand===undefined?undefined:parseMerchantBrand(value.brand);
  const salesChannel=value.salesChannel===undefined?undefined:parseMerchantSalesChannel(value.salesChannel);
- if(videoUrl===null||brand===null||salesChannel===null)throw new OwnerOperationUnavailable();
- return {id:value.id,description:value.description.trim(),category,...(supplier?{supplier}:{}),...(videoUrl!==undefined?{videoUrl}:{}),...(brand!==undefined?{brand}:{}),...(salesChannel?{salesChannel}:{})};
+ const variants=value.variants===undefined?undefined:parseMerchantVariants(value.variants);
+ if(videoUrl===null||brand===null||salesChannel===null||variants===null)throw new OwnerOperationUnavailable();
+ return {id:value.id,description:value.description.trim(),category,...(supplier?{supplier}:{}),...(videoUrl!==undefined?{videoUrl}:{}),...(brand!==undefined?{brand}:{}),...(salesChannel?{salesChannel}:{}),...(variants?{variants}:{})};
 }
 const contentReadProtocol={...merchantProtocol,operation:'merchant.content.read',typ:'zayvi-merchant-content-read+jwt',resultKey:'content',permission:'store.read'} as const;
 const contentSaveProtocol={...contentReadProtocol,operation:'merchant.content.save',typ:'zayvi-merchant-content-save+jwt',inputKey:'content',permission:'store.update'} as const;
@@ -308,6 +310,23 @@ function checkedCheckoutProduct(value:unknown){
  return productId;
 }
 
+type CheckoutProductInput = { productId: string; variantSku?: string };
+function checkedCheckoutSelection(value: unknown): [productId?: string, variantSku?: string] {
+ if(record(value)&&exact(value,['productId','variantSku'])){
+  const productId=checkedCheckoutProduct(value.productId);
+  const sku=parseMerchantVariantSku(value.variantSku);
+  if(!productId||!sku)throw new OwnerOperationUnavailable();
+  return [productId,sku];
+ }
+ return [checkedCheckoutProduct(value)];
+}
+
+function checkoutProductInput(productId?:string,variantSku?:string) {
+ if(variantSku===undefined)return checkedCheckoutProduct(productId);
+ const [id,sku]=checkedCheckoutSelection({productId,variantSku});
+ return {productId:id!,variantSku:sku!};
+}
+
 function checkedCheckoutReference(value:unknown){
  if(!isMerchantCheckoutReference(value))throw new OwnerOperationUnavailable();
  return value;
@@ -319,10 +338,14 @@ export function createRemoteMerchantTestCheckout(input:MerchantSummaryConfig,sec
  const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,checkedCheckout);
  const restart=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,checkedCheckout);
  return {
-  read:(token:string,productId?:string)=>read(token,checkedCheckoutProduct(productId)),
-  start:(token:string,productId?:string)=>start(token,checkedCheckoutProduct(productId)),
-  restart:(token:string,reference:string,productId?:string)=>restart(token,productId===undefined
-   ?checkedCheckoutReference(reference):{reference:checkedCheckoutReference(reference),productId:checkedCheckoutProduct(productId)!}),
+  read:(token:string,productId?:string,variantSku?:string)=>read(token,checkoutProductInput(productId,variantSku)),
+  start:(token:string,productId?:string,variantSku?:string)=>start(token,checkoutProductInput(productId,variantSku)),
+  restart:(token:string,reference:string,productId?:string,variantSku?:string)=> {
+   const selection=checkoutProductInput(productId,variantSku);
+   const checked=checkedCheckoutReference(reference);
+   return restart(token,selection===undefined?checked:typeof selection==='string'
+    ?{reference:checked,productId:selection}:{reference:checked,...selection});
+  },
   save:(token:string,payment:TestCheckoutPayment)=>save(token,checkedCheckoutPayment(payment))};
 }
 
@@ -354,7 +377,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
- return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|HammyListingEdit|PreviewContentUpdate|{reference:string;productId:string}|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:number|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|HammyListingEdit|PreviewContentUpdate|(CheckoutProductInput & {reference?:string})|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();
@@ -413,8 +436,8 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
   return addMerchantDraftProduct(client,context,product,requestId);
  });
  const describe = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-describe'),productDescribeProtocol,dependencies,(client,context,value)=>{
-  const {id,description,category,supplier,videoUrl,brand,salesChannel}=checkedDraftDescription(value);
-  return editMerchantDraftDescription(client,context,id,description,category,supplier,videoUrl,brand,salesChannel);
+  const {id,description,category,supplier,videoUrl,brand,salesChannel,variants}=checkedDraftDescription(value);
+  return editMerchantDraftDescription(client,context,id,description,category,supplier,videoUrl,brand,salesChannel,variants);
  });
  const marketplaceRead = createPrivateStoreOperation(registeredMerchantStore(input,secret,'marketplace-read'),sellerMarketplaceRead,dependencies,readSellerMarketplaceReviews);
  const marketplaceWrite = createPrivateStoreOperation(registeredMerchantStore(input,secret,'marketplace-write'),sellerMarketplaceWrite,dependencies,(client,context,value)=>{
@@ -454,15 +477,19 @@ export function createPrivateMerchantKredal(input:MerchantSummaryConfig,secret:U
 
 export function createPrivateMerchantTestCheckout(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
  const read=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-read'),checkoutReadProtocol,dependencies,
-  (client,context,productId)=>readTestCheckout(client,context,checkedCheckoutProduct(productId)));
+  (client,context,selection)=>readTestCheckout(client,context,...checkedCheckoutSelection(selection)));
  const start=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-start'),checkoutStartProtocol,dependencies,
-  (client,context,productId)=>startTestCheckout(client,context,undefined,checkedCheckoutProduct(productId)));
+  (client,context,selection)=>startTestCheckout(client,context,undefined,...checkedCheckoutSelection(selection)));
  const save=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,
   (client,context,payment)=>saveTestCheckoutPayment(client,context,checkedCheckoutPayment(payment)));
  const restart=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,
-    (client,context,value)=>record(value)&&exact(value,['reference','productId'])
-   ?startTestCheckout(client,context,checkedCheckoutReference(value.reference),checkedCheckoutProduct(value.productId))
-   :startTestCheckout(client,context,checkedCheckoutReference(value)));
+  (client,context,value)=>{
+   if(record(value)&&(exact(value,['reference','productId'])||exact(value,['reference','productId','variantSku']))){
+    const selection=value.variantSku===undefined?value.productId:{productId:value.productId,variantSku:value.variantSku};
+    return startTestCheckout(client,context,checkedCheckoutReference(value.reference),...checkedCheckoutSelection(selection));
+   }
+   return startTestCheckout(client,context,checkedCheckoutReference(value));
+  });
  return {read,start,restart,save};
 }
 

@@ -3,19 +3,18 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSquareSandboxLink, issueSquareCheckout, readHammySquareQuote, readOlaMarketplaceSquareQuote, readSquareQuote, readSquareSampleQuote, squareCheckoutCookie, squareCheckoutMaxAge, squareQuoteFingerprint } from "@/lib/merchant-square-preview";
+import { parseMerchantVariantSku } from "@/lib/merchant-variants";
 import { parseHammySquareVariant, parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false) {
+export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false, hammy = false) {
   const params = new URLSearchParams();
   if (sample || productId !== undefined) params.set("market", "GB");
   if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
   if (marketplace) params.set("channel", "marketplace");
-  if (variantSku && parseHammySquareVariant(variantSku)) {
-    params.set("hammy", "1");
-    params.set("variant", variantSku);
-  }
+  if (hammy) params.set("hammy", "1");
+  if (hammy ? parseHammySquareVariant(variantSku) : parseMerchantVariantSku(variantSku)) params.set("variant", variantSku!);
   const destination = "/platform/app/workspace/checkout" + (params.size ? "?" + params : "");
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect(merchantWorkspaceSignIn(destination));
@@ -26,10 +25,10 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
   let url: string | undefined;
   try {
     const quote = marketplace
-      ? !sample && productId && variantSku === undefined ? await readOlaMarketplaceSquareQuote(session, session.token, productId) : null
-      : variantSku !== undefined
+      ? !sample && productId && !hammy ? await readOlaMarketplaceSquareQuote(session, session.token, productId, variantSku) : null
+      : hammy
       ? !sample && productId ? await readHammySquareQuote(session, session.token, productId, variantSku) : null
-      : sample ? await readSquareSampleQuote(session, session.token) : await readSquareQuote(session, session.token, productId);
+      : sample ? await readSquareSampleQuote(session, session.token) : await readSquareQuote(session, session.token, productId, variantSku);
     if (!quote) throw new Error("UK delivery and a GBP product are required.");
     if (squareQuoteFingerprint(quote) === reviewedQuote) {
       const checkout = await createSquareSandboxLink(quote, attemptId, sample === true);
