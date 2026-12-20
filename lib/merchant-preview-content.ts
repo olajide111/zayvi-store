@@ -45,15 +45,45 @@ export const merchantTabBodyLimit = 500;
 export type MerchantStorefrontTab = { id: string; title: string; body: string };
 
 export const merchantCollectionsTabTitle = "Collections";
+export const merchantCollectionLimit = 16;
+export const merchantCollectionNameLimit = 64;
+export type MerchantCollectionEntry = { name: string; category: string };
 
 export function isMerchantCollectionsTab(tab: MerchantStorefrontTab) {
   return tab.title.trim().toLowerCase() === merchantCollectionsTabTitle.toLowerCase();
 }
 
-export function declaredMerchantCollections(tabs: readonly MerchantStorefrontTab[] = []) {
+export function merchantCategoryKey(value: string) {
+  return value.normalize("NFKD").toLowerCase()
+    .replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+export function declaredMerchantCollectionEntries(tabs: readonly MerchantStorefrontTab[] = []) {
   const collectionTab = tabs.find(isMerchantCollectionsTab);
-  return [...new Set(collectionTab?.body.split(/\r?\n/).map(line => line.trim())
-    .filter(line => line.length > 0 && line.length <= 64 && !/\p{Cc}/u.test(line)) ?? [])].slice(0, 16);
+  const entries: MerchantCollectionEntry[] = [];
+  const names = new Set<string>();
+  const categories = new Set<string>();
+  for (const line of collectionTab?.body.split(/\r?\n/) ?? []) {
+    const parts = line.split("\t").map(part => part.trim());
+    const [name, category = name] = parts;
+    if (parts.length > 2 || parts.some(part => part.length > merchantCollectionNameLimit || /\p{Cc}/u.test(part))) continue;
+    const nameKey = merchantCategoryKey(name), categoryKey = merchantCategoryKey(category);
+    if (!nameKey || !categoryKey || names.has(nameKey) || categories.has(categoryKey)) continue;
+    names.add(nameKey);
+    categories.add(categoryKey);
+    entries.push({ name, category });
+    if (entries.length === merchantCollectionLimit) break;
+  }
+  return entries;
+}
+
+export function declaredMerchantCollections(tabs: readonly MerchantStorefrontTab[] = []) {
+  return declaredMerchantCollectionEntries(tabs).map(entry => entry.name);
+}
+
+export function merchantCollectionBody(entries: readonly MerchantCollectionEntry[]) {
+  // A renamed collection keeps its original catalogue category and URL after the tab separator.
+  return entries.map(({ name, category }) => name === category ? name : `${name}\t${category}`).join("\n");
 }
 
 export function merchantTabAnchor(id: string) {

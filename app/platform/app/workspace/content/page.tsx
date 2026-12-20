@@ -16,6 +16,7 @@ const editorSections = [
   ["storefront-homepage", "Homepage"],
   ["storefront-information", "Store information"],
   ["storefront-navigation", "Menu links"],
+  ["storefront-collections", "Collections"],
   ["storefront-custom-tabs", "Custom tabs"],
   ["storefront-actions", "Save and publish"],
 ] as const;
