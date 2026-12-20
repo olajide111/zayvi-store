@@ -13,7 +13,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
-import { createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantSupplierPurchase, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
+import { createPrivateMerchantTestReturn, createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantSupplierPurchase, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
 export function createMerchantPrivateService(
@@ -44,6 +44,7 @@ export function createMerchantPrivateService(
   const recordSupplierPurchase = createPrivateMerchantSupplierPurchase(config, proofKey, storeAccess);
   const updateShipment = createPrivateMerchantShipment(config, proofKey, storeAccess);
   const recordSquareOrder = createPrivateMerchantSquareOrder(config, proofKey, storeAccess);
+  const updateTestReturn = createPrivateMerchantTestReturn(config, proofKey, storeAccess);
   const readOrders = createPrivateMerchantOrders(config, proofKey, storeAccess);
   const readStore = createPrivateMerchantStoreSummary(config, proofKey, storeAccess);
   const confirmCheckout = createPrivateMerchantCheckoutConfirmation(proofKey, lookup, database);
@@ -74,6 +75,8 @@ export function createMerchantPrivateService(
           return updateShipment(event);
         case "merchant.orders.square.record":
           return recordSquareOrder(event);
+        case "merchant.orders.test-return":
+          return updateTestReturn(event);
         case "merchant.orders.list":
           return readOrders(event);
         case "merchant.store.summary":

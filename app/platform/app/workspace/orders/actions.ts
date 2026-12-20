@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { confirmMerchantTestRefund } from "@/lib/merchant-test-refund-provider";
+import { testOrderReference, testReturnStep } from "@/lib/merchant-test-return";
 import { parseShipmentUpdate, parseSupplierPurchase } from "@/lib/merchant-orders";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
@@ -45,4 +47,36 @@ export async function saveShipment(form: FormData) {
 
   revalidatePath(path);
   redirect(`${path}?shipment=${update.action === "dispatch" ? "dispatched" : "delivered"}`);
+}
+
+export async function advanceTestReturn(reference: string, form: FormData) {
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) redirect("/platform/app/onboarding");
+  const action = form.get("step");
+  if (!testOrderReference(reference) || !testReturnStep(action)) redirect(path + "?view=test");
+  const destination = path + "?view=test&q=" + encodeURIComponent(reference);
+  let result = "saved";
+  try {
+    if (action === "refund") {
+      const [target, store] = await Promise.all([
+        session.runtime.updateTestReturn(session.token, { reference, action: "read-refund" }),
+        session.runtime.readStore(session.token),
+      ]);
+      if (target === true || target.reference !== reference) throw new Error("Test refund target is unavailable.");
+      const evidence = await confirmMerchantTestRefund(target, store);
+      if (!evidence) {
+        result = "pending";
+      } else {
+        await session.runtime.updateTestReturn(session.token, { reference, action: "record-refund", ...evidence });
+      }
+    } else {
+      await session.runtime.updateTestReturn(session.token, { reference, action });
+    }
+  } catch {
+    console.warn("merchant_preview_return_unconfirmed", { step: action });
+    result = "unavailable";
+  }
+  revalidatePath(path);
+  revalidatePath("/platform/app/workspace/payments");
+  redirect(destination + "&testReturn=" + result);
 }

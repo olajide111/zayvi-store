@@ -1,3 +1,4 @@
+import { parseTestReturnProgress, type TestReturnProgress } from "./merchant-test-return";
 import { parseMerchantVariantSelection, type MerchantVariantSelection } from "./merchant-variants";
 import { parseSupplierSource, type MerchantSupplierSource } from "./merchant-first-product";
 import { applyFulfilmentExecution } from "../infra/lambda/fulfilment-execution";
@@ -55,6 +56,8 @@ export type MerchantOrderSummary = {
   createdAt: string;
   preview: boolean;
   openReturns: number;
+  testReturnAvailable?: boolean;
+  testReturn?: TestReturnProgress;
   testVariants?: MerchantVariantSelection[];
   shipments: MerchantShipment[] | null;
   returns: MerchantReturn[] | null;
@@ -232,7 +235,8 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
         const variant = parseMerchantVariantSelection(item);
         return variant ? [variant] : [];
       }) : [];
-      result.push({ ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const testReturn = preview ? parseTestReturnProgress(order.testReturn) : null;
+      result.push({ ...(preview && order.testReturnAvailable === true ? { testReturnAvailable: true } : {}), ...(testReturn ? { testReturn } : {}), ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -331,7 +335,11 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         FROM public.commerce_order_items i
         WHERE i.tenant_id = o.tenant_id AND i.order_id = o.id
           AND i.merchant_sku IS NOT NULL AND i.selected_options ? 'size'
-      ) END AS "testVariants"
+      ) END AS "testVariants",
+      (o.source = 'preview' AND o.order_number LIKE 'SQ-TEST-%' AND o.payment_status IN ('paid', 'partially_refunded', 'refunded')) AS "testReturnAvailable",
+      CASE WHEN o.source = 'preview' THEN
+        (SELECT s.setup_profile->'merchantTestReturns'->o.order_number FROM public.stores s WHERE s.tenant_id = o.tenant_id AND s.id = o.store_id)
+      END AS "testReturn"
     FROM public.commerce_orders o
     WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
     ORDER BY o.created_at DESC, o.id DESC
@@ -342,7 +350,9 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         'confirmed' AS "orderStatus", history.value->>'status' AS "paymentStatus",
         'unfulfilled' AS "fulfilmentStatus", history.value->>'createdAt' AS "createdAt",
         true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", '[]'::jsonb AS "supplierPurchases", NULL::jsonb AS "supplierDelivery",
-        jsonb_build_array(history.value->'variant') AS "testVariants"
+        jsonb_build_array(history.value->'variant') AS "testVariants",
+        (history.value ? 'checkout' OR s.setup_profile->'merchantTestCheckout'->>'reference' = history.key) AS "testReturnAvailable",
+        s.setup_profile->'merchantTestReturns'->history.key AS "testReturn"
       FROM public.stores s
       CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
       WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid
