@@ -154,7 +154,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
             <div className={ordersStyles.columnHeadings} aria-hidden="true">
               <span>Order</span><span>Market</span><span>Payment</span><span>Fulfilment</span><span>Total</span>
             </div>
-            <ul className={ordersStyles.orderList}>
+            <ul className={ordersStyles.orderList} role="list">
               {visibleOrders.map((order) => (
                 <li key={order.orderNumber}>
                   <details className={ordersStyles.orderDetails}>
