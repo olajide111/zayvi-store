@@ -381,7 +381,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const products=createRemoteMerchantFirstProduct(config,secret,{
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
-    invoke:request=>privateProducts.list(request),
+    invoke:request=>request.operation==="merchant.product.describe"?privateProducts.describe(request):privateProducts.list(request),
    });
    const catalogue=await products.list(token);
    const nigeriaProduct=catalogue.find(item=>item.name==="Linen bag");
@@ -485,7 +485,16 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
-   const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id);
+   const size = { sku: 'NG-SHOE-42', size: 'EU 42', stock: 2 };
+   const soldOut = { sku: 'NG-SHOE-43', size: 'EU 43', stock: 0 };
+   assert.equal(await products.describe(signedInAgain,{id:nigeriaProduct.id,description:nigeriaProduct.description,variants:[size,soldOut]}),true);
+   assert.deepEqual((await products.list(signedInAgain)).find(item=>item.id===nigeriaProduct.id)?.variants,[size,soldOut]);
+   await assert.rejects(async()=>products.describe(signedInAgain,{id:nigeriaProduct.id,description:'',variants:[size,{...soldOut,sku:size.sku.toLowerCase()}]}),OwnerOperationUnavailable);
+   assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id)).quote,null);
+   assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,soldOut.sku)).quote,null);
+   assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,size.sku)).quote?.variant?.size,size.size);
+   await assert.rejects(checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,soldOut.sku),OwnerOperationUnavailable);
+   const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,size.sku);
    assert.ok(newTest.order);
    assert.notEqual(newTest.order.reference,order.reference);
    assert.equal(newTest.order.connectionId,order.connectionId);
@@ -493,10 +502,24 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(newTest.order.quote.deliveryMinor,375);
    assert.equal(newTest.order.quote.priceMinor,350000);
    assert.equal(newTest.order.productId,nigeriaProduct.id);
-   assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id),newTest);
+   assert.deepEqual(newTest.order.quote.variant,{sku:size.sku,size:size.size});
+   assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id,size.sku),newTest);
+   await assert.rejects(checkout.start(signedInAgain,nigeriaProduct.id,soldOut.sku),OwnerOperationUnavailable);
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
+   const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:350375,currency:'NGN',payment_state:'succeeded'};
+   const variantPending=acceptKredalTestPayment(newTest.order,{...variantResponse,checkout_url:'https://pay.kredal.africa/test'},true);
+   assert.ok(variantPending);
+   const variantAttached=await checkout.save(signedInAgain,variantPending);
+   assert.ok(variantAttached.order);
+   assert.equal(await products.describe(signedInAgain,{id:nigeriaProduct.id,description:nigeriaProduct.description,variants:[]}),true);
+   const variantVerified=acceptKredalTestPayment(variantAttached.order,variantResponse);
+   assert.ok(variantVerified);
+   assert.equal((await checkout.save(signedInAgain,variantVerified)).order?.payment?.status,'paid');
+   const historyVariant=await adapters.transactions.withTenantTransaction(tenantId,()=>adapters.withTenantClient(tenantId,async scoped=>
+    (await scoped.query("SELECT setup_profile->'merchantKredalTestHistory'->($2::text)->'variant' AS variant FROM stores WHERE id=$1::uuid",[storeId,newTest.order!.reference])).rows[0]?.variant));
+   assert.deepEqual(historyVariant,{sku:size.sku,size:size.size});
    const kredalService=createPrivateMerchantKredal(config,secret,{
     ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
    });
@@ -578,10 +601,14 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const token=await login();
    const history = await orders(token);
    const kredalHistory = history.filter(order => order.orderNumber.startsWith('zayvi-test-'));
-   assert.equal(kredalHistory.length, 1);
-   assert.equal(kredalHistory[0].total, '15.40');
-   assert.equal(kredalHistory[0].paymentStatus, 'paid');
-   assert.equal(kredalHistory[0].preview, true);
+   assert.equal(kredalHistory.length, 2);
+   const legacyOrder = kredalHistory.find(order => order.total === '15.40');
+   const variantOrder = kredalHistory.find(order => order.total === '3503.75');
+   assert.equal(legacyOrder?.paymentStatus, 'paid');
+   assert.equal(legacyOrder?.preview, true);
+   assert.equal(legacyOrder?.testVariants, undefined);
+   assert.equal(variantOrder?.paymentStatus, 'paid');
+   assert.deepEqual(variantOrder?.testVariants, [{sku:'NG-SHOE-42',size:'EU 42'}]);
    assert.deepEqual(history.filter(order => !order.orderNumber.startsWith('zayvi-test-')),[{
     orderNumber:'ZV-SELLER-ORDER',market:'GB',currency:'GBP',total:'42.9500',orderStatus:'confirmed',
     paymentStatus:'paid',fulfilmentStatus:'processing',createdAt:'2026-12-03T13:14:15Z',preview:true,openReturns:1,

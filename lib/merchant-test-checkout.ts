@@ -1,3 +1,4 @@
+import { parseMerchantVariantSelection, type MerchantVariantSelection } from "./merchant-variants";
 import { parseMerchantCheckoutProduct } from "./merchant-first-product";
 
 export type TestCheckoutQuote = {
@@ -5,6 +6,7 @@ export type TestCheckoutQuote = {
   area: string;
   priceMinor: number;
   deliveryMinor: number;
+  variant?: MerchantVariantSelection;
 };
 
 export type TestCheckoutPayment = {
@@ -57,12 +59,13 @@ export function parseTestCheckoutPayment(value: unknown): TestCheckoutPayment | 
 function parseQuote(value: unknown): TestCheckoutQuote | null {
   if (!record(value)) return null;
   const { product, area, priceMinor, deliveryMinor } = value;
-  if (typeof product !== "string" || !product || product.length > 120 ||
+  const variant = value.variant === undefined ? undefined : parseMerchantVariantSelection(value.variant);
+  if (variant === null || typeof product !== "string" || !product || product.length > 120 ||
       typeof area !== "string" || !area || area.length > 120 ||
       typeof priceMinor !== "number" || !Number.isSafeInteger(priceMinor) || priceMinor <= 0 ||
       typeof deliveryMinor !== "number" || !Number.isSafeInteger(deliveryMinor) || deliveryMinor < 0 ||
       !Number.isSafeInteger(priceMinor + deliveryMinor)) return null;
-  return { product, area, priceMinor, deliveryMinor };
+  return { product, area, priceMinor, deliveryMinor, ...(variant ? { variant } : {}) };
 }
 
 export function parseTestCheckoutOrder(value: unknown): TestCheckoutOrder | null {

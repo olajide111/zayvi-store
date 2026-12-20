@@ -1,17 +1,18 @@
 import { createHash } from "node:crypto";
 import { INITIAL_MARKETS } from "./commerce-intelligence";
+import type { MerchantVariant } from "./merchant-variants";
 import { parseMerchantFirstProduct, type MerchantFirstProduct, type MerchantSalesChannel, type MerchantSupplierSource } from "./merchant-first-product";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
-function firstProductSlug(storeId: string) {
+export function firstProductSlug(storeId: string) {
   return "merchant-first-" + createHash("sha256").update(storeId).digest("hex");
 }
 
 export async function readFirstMerchantProduct(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description, tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry,
-      tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand, tcp.listing_overrides->>'salesChannel' AS "salesChannel", tpm.market_code AS market,
+      tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand, tcp.listing_overrides->>'salesChannel' AS "salesChannel", tcp.listing_overrides->'variants' AS variants, tpm.market_code AS market,
       trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id
@@ -76,7 +77,7 @@ export async function createFirstMerchantProduct(
 export async function listMerchantDraftProducts(client: StoreDatabaseClient, context: StoreRequestContext) {
   const { rows } = await client.query(`
     SELECT tcp.id, (cp.slug = $3) AS is_first, cp.name, COALESCE(tcp.listing_overrides->>'description', cp.attributes->>'desc') AS description,
-      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand, tcp.listing_overrides->>'salesChannel' AS "salesChannel",
+      tcp.listing_overrides->>'category' AS category, tcp.listing_overrides->>'industry' AS industry, tcp.listing_overrides->>'fulfilment' AS fulfilment, tcp.listing_overrides->'supplier' AS supplier, tcp.listing_overrides->>'videoUrl' AS "videoUrl", tcp.listing_overrides->>'brand' AS brand, tcp.listing_overrides->>'salesChannel' AS "salesChannel", tcp.listing_overrides->'variants' AS variants,
       tpm.market_code AS market, trim_scale(tpm.customer_price)::text AS price
     FROM public.tenant_catalogue_products tcp
     JOIN public.catalogue_products cp ON cp.id = tcp.product_id
@@ -111,7 +112,7 @@ export function createSourcedDraftProduct(
 }
 
 export async function editMerchantDraftDescription(
-  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string, supplier?: MerchantSupplierSource, videoUrl?: string, brand?: string, salesChannel?: MerchantSalesChannel,
+  client: StoreDatabaseClient, context: StoreRequestContext, id: string, description: string, category?: string, supplier?: MerchantSupplierSource, videoUrl?: string, brand?: string, salesChannel?: MerchantSalesChannel, variants?: MerchantVariant[],
 ) {
   const { rows } = await client.query(`
     UPDATE public.tenant_catalogue_products tcp
@@ -123,12 +124,13 @@ export async function editMerchantDraftDescription(
       || CASE WHEN $7::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('supplier', $7::jsonb) END
       || CASE WHEN $8::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('videoUrl', NULLIF($8::text, '')) END
       || CASE WHEN $9::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('brand', NULLIF($9::text, '')) END
-      || CASE WHEN $10::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('salesChannel', $10::text) END,
+      || CASE WHEN $10::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('salesChannel', $10::text) END
+      || CASE WHEN $11::jsonb IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('variants', $11::jsonb) END,
       updated_at = now()
     FROM public.catalogue_products cp
     WHERE tcp.tenant_id = $1 AND tcp.store_id = $2 AND tcp.id = $3 AND tcp.status = 'draft'
       AND tcp.product_id = cp.id AND (cp.slug = $5 OR cp.slug LIKE 'merchant-draft-%')
     RETURNING tcp.id
-  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null, supplier ? JSON.stringify(supplier) : null, videoUrl ?? null, brand ?? null, salesChannel ?? null]);
+  `, [context.tenantId, context.store.id, id, description, firstProductSlug(context.store.id), category ?? null, supplier ? JSON.stringify(supplier) : null, videoUrl ?? null, brand ?? null, salesChannel ?? null, variants ? JSON.stringify(variants) : null]);
   return rows.length === 1;
 }

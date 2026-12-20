@@ -7,6 +7,7 @@ import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
+import { parseMerchantVariantSku } from "@/lib/merchant-variants";
 import { checkoutUrlIsValid } from "@/lib/merchant-test-checkout";
 import { acceptKredalTestPayment } from "@/lib/merchant-test-checkout-payment";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
@@ -95,8 +96,11 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     return { error: "Refresh Payments before starting another test." };
   }
 
+  const rawVariant = form.get("variantSku");
+  const variantSku = rawVariant === null ? undefined : parseMerchantVariantSku(rawVariant);
   const rawProduct = form.get("productId");
   const productId = rawProduct === null ? undefined : parseMerchantCheckoutProduct(rawProduct);
+  if (variantSku === null || (variantSku && !productId)) return { error: "Choose an available size again." };
   if (productId === null) return { error: "Choose a Nigeria catalogue product again." };
   const marketplace = intent !== "verify" && form.get("channel") === "marketplace";
 
@@ -117,8 +121,8 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     const checkout = session.runtime.checkout;
     if (intent !== "verify") {
       const { order } = intent === "restart" && typeof previousReference === "string"
-        ? await checkout.restart(session.token, previousReference, productId)
-        : await checkout.start(session.token, productId);
+        ? await checkout.restart(session.token, previousReference, productId, variantSku)
+        : await checkout.start(session.token, productId, variantSku);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (order.connectionId !== connection.id) return { error: "Reopen Payments to refresh your test checkout." };
       if (listing && (order.productId !== listing.id || order.quote.product !== listing.name ||
@@ -131,6 +135,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
         callback.searchParams.set("testOrder", order.reference);
         callback.searchParams.set("market", "NG");
         if (order.productId) callback.searchParams.set("product", order.productId);
+        if (order.quote.variant) callback.searchParams.set("variant", order.quote.variant.sku);
         if (marketplace) callback.searchParams.set("channel", "marketplace");
         const provider = await createKredalPayment({
           connectionId: order.connectionId,

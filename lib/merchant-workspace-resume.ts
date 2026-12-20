@@ -1,3 +1,4 @@
+import { parseMerchantVariantSku } from "./merchant-variants";
 import { hammyMerchantCataloguePath } from "./hammy-merchant-catalogue";
 import { parseMerchantCheckoutProduct, parseHammySquareVariant } from "./merchant-square-quote";
 
@@ -6,8 +7,8 @@ const orders = workspace + "/orders";
 const preview = workspace + "/preview";
 const checkout = workspace + "/checkout";
 const collection = /^\/platform\/app\/workspace\/preview\/collections\/[a-z0-9-]{1,160}(?:\?market=(?:GB|NG))?$/;
-const marketplaceCheckout = /^\/platform\/app\/workspace\/checkout\?market=(?:GB|NG)&product=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}&channel=marketplace$/i;
-const storefrontCheckout = /^\/platform\/app\/workspace\/checkout\?market=(GB|NG)(?:&product=([a-zA-Z0-9-]+)(?:&hammy=1(?:&variant=([A-Z0-9-]+))?)?)?$/;
+const marketplaceCheckout = /^\/platform\/app\/workspace\/checkout\?market=(?:GB|NG)&product=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}&channel=marketplace(?:&variant=[A-Za-z0-9][A-Za-z0-9._-]{0,47})?$/i;
+const storefrontCheckout = /^\/platform\/app\/workspace\/checkout\?market=(GB|NG)(?:&product=([a-zA-Z0-9-]+)(&hammy=1)?(?:&variant=([A-Za-z0-9._-]+))?)?$/;
 
 export function merchantWorkspaceResume(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 256 || /\s/.test(value)) return;
@@ -18,10 +19,10 @@ export function merchantWorkspaceResume(value: unknown): string | undefined {
 
   const selected = storefrontCheckout.exec(value);
   if (!selected) return;
-  const [, market, product, variant] = selected;
+  const [, market, product, hammy, variant] = selected;
   if (product && !parseMerchantCheckoutProduct(product)) return;
-  if (value.includes("&hammy=1") && market !== "GB") return;
-  if (variant && !parseHammySquareVariant(variant)) return;
+  if (hammy && market !== "GB") return;
+  if (variant && !(hammy ? parseHammySquareVariant(variant) : parseMerchantVariantSku(variant))) return;
   return value;
 }
 
@@ -41,9 +42,9 @@ export function merchantCheckoutDestination(market: unknown, product: unknown, h
     params.set("product", productId);
     if (market === "GB" && hammy === "1") {
       params.set("hammy", "1");
-      const validVariant = parseHammySquareVariant(variant);
-      if (validVariant) params.set("variant", validVariant);
     }
+    const validVariant = params.has("hammy") ? parseHammySquareVariant(variant) : parseMerchantVariantSku(variant);
+    if (validVariant) params.set("variant", validVariant);
   }
   return params.size ? checkout + "?" + params : checkout;
 }

@@ -6,12 +6,13 @@ import type { AdireHomepageCampaign } from "@/components/themes/AfricanShopExper
 import type { StudioTheme } from "@/lib/theme-registry";
 import type { StorefrontComposition } from "@/lib/storefront-composition";
 import type { StudioProduct } from "@/lib/theme-studio";
+import { previewVariantBagId, type MerchantVariantSelection } from "@/lib/merchant-variants";
 import { themeProductPrice } from "@/lib/theme-catalogue";
 import { PreviewBagDialog } from "./PreviewBag";
 import { usePreviewBag } from "./usePreviewBag";
 
 type PreviewProduct = StudioProduct & { checkoutHref: string };
-type BagProduct = Pick<PreviewProduct, "id" | "name" | "price" | "currency" | "checkoutHref">;
+type BagProduct = Pick<PreviewProduct, "id" | "name" | "price" | "currency" | "checkoutHref"> & Partial<MerchantVariantSelection>;
 export default function MerchantThemeShop({ theme, storeId, storeName, headline, intro, font, market, products, bagProducts, collection, browseCollections, homeHref, browseHref, menu, marketSelector, collections, content, collectionContent, campaign, composition }: {
   theme: StudioTheme;
   storeId: string;
@@ -52,8 +53,9 @@ export default function MerchantThemeShop({ theme, storeId, storeName, headline,
           retry: () => window.location.reload(),
           cartCount: selected ? 1 : 0,
           openCart: () => dialog.current?.showModal(),
-          selectProduct: id => {
-            if (bagProducts.some(product => product.id === id)) selectProduct(id);
+          selectProduct: (id, sku) => {
+            const selectionId = previewVariantBagId(id, sku);
+            if (bagProducts.some(product => product.id === selectionId)) selectProduct(selectionId);
           },
         }}
       />

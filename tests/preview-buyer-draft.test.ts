@@ -121,6 +121,52 @@ test("merchant UK catalogue quotes use the chosen product and UK delivery", asyn
   assert.equal(buildMerchantSquareQuote("store", undefined, delivery, productId), null);
 });
 
+test("Ola UK requires an in-stock size and records it in the paid Sandbox order line", async () => {
+  const { buildMerchantSquareQuote } = await import("../lib/merchant-square-quote");
+  const { parseMerchantSquareOrder, recordMerchantSquareOrder } = await import("../lib/merchant-square-orders-db");
+  const { parseMerchantOrders } = await import("../lib/merchant-orders");
+  const storeId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const productId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const variant = { sku: "UK-TROLLEY-S", size: "Small" };
+  const soldOut = { sku: "UK-TROLLEY-L", size: "Large", stock: 0 };
+  const product = { market: "GB", name: "Black & White Stripe Trolley Case", price: "39.99",
+    variants: [{ ...variant, stock: 2 }, soldOut] } as const;
+  const delivery = { market: "GB", settings: { area: "United Kingdom", fee: "3.95", minimumDays: 2, maximumDays: 4, revision: "revision" } } as const;
+  const listingProduct = { ...product, variants: [...product.variants] };
+  assert.equal(buildMerchantSquareQuote(storeId, listingProduct, delivery, productId), null);
+  assert.equal(buildMerchantSquareQuote(storeId, listingProduct, delivery, productId, soldOut.sku), null);
+  assert.equal(buildMerchantSquareQuote(storeId, listingProduct, delivery, productId, "OTHER-SKU"), null);
+  const quote = buildMerchantSquareQuote(storeId, listingProduct, delivery, productId, variant.sku);
+  assert.ok(quote);
+  assert.deepEqual(quote.manualVariant, variant);
+  const payment = parseMerchantSquareOrder({ storeId, productId, productName: quote.product,
+    squareOrderId: "square-ola-variant", paymentId: "square-test-paid", amountMinor: quote.total,
+    priceMinor: quote.price, deliveryMinor: quote.shipping, manualVariant: quote.manualVariant });
+  const context = {
+    tenantId: "tenant", membershipId: "member", role: "owner",
+    identity: { issuer: "issuer", subject: "owner", mfaVerified: true },
+    store: { id: storeId, tenantId: "tenant", status: "active" as const },
+  };
+  let savedLine: unknown[] | undefined;
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      if (sql.includes("SELECT listing.product_id")) return { rows: [{
+        product_id: productId, store_slug: "ola", product_slug: "merchant-draft-trolley",
+      }] };
+      if (sql.includes("INSERT INTO public.commerce_order_items")) savedLine = params;
+      return { rows: sql.includes("INSERT INTO public.") ? [{ id: "test-order" }] : [] };
+    },
+    release() {},
+  };
+  assert.equal(await recordMerchantSquareOrder(client, context, payment), true);
+  assert.equal(savedLine?.[5], variant.sku);
+  assert.deepEqual(JSON.parse(String(savedLine?.[7])), { size: variant.size });
+  const orders = parseMerchantOrders([{ orderNumber: "SQ-TEST-OLA", market: "GB", currency: "GBP", total: "43.94",
+    orderStatus: "confirmed", paymentStatus: "paid", fulfilmentStatus: "unfulfilled", createdAt: "2026-12-20T00:00:00Z",
+    preview: true, openReturns: 0, testVariants: [variant] }]);
+  assert.deepEqual(orders?.[0].testVariants, [variant]);
+});
+
 test("Hammy buyer checkout quotes only an active UK listing and an available mapped variant", async () => {
   const { buildHammySquareQuote } = await import("../lib/merchant-square-quote");
   const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";

@@ -1,16 +1,19 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { merchantSalesChannels, supplierPlatforms, type MerchantSalesChannel, type MerchantSupplierSource } from "@/lib/merchant-first-product";
+import { maxMerchantVariants, maxMerchantVariantStock, type MerchantVariant } from "@/lib/merchant-variants";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
-export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront" }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel }) {
+export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront", variants = [] }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel; variants?: MerchantVariant[] }) {
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [brandValue, setBrandValue] = useState(brand ?? "");
   const [videoValue, setVideoValue] = useState(videoUrl ?? "");
+  const [rows, setRows] = useState(() => variants.map((row, index) => ({ ...row, stock: String(row.stock), key: index })));
+  const nextRowKey = useRef(variants.length);
   const [descriptionValue, setDescriptionValue] = useState(description);
   const [source, setSource] = useState({
     supplierUrl: supplier?.url ?? "",
@@ -54,6 +57,34 @@ export default function DescriptionForm({ id, description, category, supplier, v
           <input id={id + "-video"} name="videoUrl" type="url" maxLength={500} value={videoValue} onChange={event => setVideoValue(event.target.value)} disabled={pending} />
         </div>
       </div>
+      <fieldset className={workspace.variantEditor} disabled={pending}>
+        <legend>Size variants</legend>
+        <input type="hidden" name="editVariants" value="1" />
+        <p>Set a SKU and available stock for each size. Buyers select a size before adding it to the bag. A stock quantity of zero marks a size as sold out.</p>
+        {rows.map((row, index) => (
+          <div className={workspace.variantRow} key={row.key}>
+            {([["size", "Size"], ["sku", "SKU"], ["stock", "Stock"]] as const).map(([field, label]) => (
+              <label key={field}>
+                {label}
+                <input name={`variant${label === "SKU" ? "Sku" : label}`} required
+                  type={field === "stock" ? "number" : "text"} min={field === "stock" ? 0 : undefined}
+                  max={field === "stock" ? maxMerchantVariantStock : undefined} maxLength={48}
+                  value={row[field]} onChange={event => {
+                    const value = event.target.value;
+                    setRows(current => current.map(item => item.key === row.key ? { ...item, [field]: value } : item));
+                  }} />
+              </label>
+            ))}
+            <button type="button" className={styles.secondary} aria-label={`Remove variant ${index + 1}`}
+              onClick={() => setRows(current => current.filter(item => item.key !== row.key))}>Remove</button>
+          </div>
+        ))}
+        <button type="button" className={styles.secondary} disabled={rows.length >= maxMerchantVariants}
+          onClick={() => {
+            const key = nextRowKey.current++;
+            setRows(current => [...current, { key, size: "", sku: "", stock: "0" }]);
+          }}>Add size</button>
+      </fieldset>
       <details className={workspace.draftEstimate}>
         <summary>Edit Source by Link</summary>
         <div className={workspace.draftFields}>
