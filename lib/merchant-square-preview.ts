@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { TestRefundTarget } from "./merchant-test-return";
 import { merchantPreviewOrigin, squareSandboxConfigured } from "./merchant-preview-connection";
 import { buildHammySquareQuote, buildMerchantSquareQuote, parseHammySquareVariant, parseMerchantCheckoutProduct } from "./merchant-square-quote";
 import { isHammyMerchantStore } from "./hammy-merchant-catalogue";
@@ -214,5 +215,31 @@ export async function readCompletedSquareSandboxPayment(paymentId: unknown) {
       order.total_money?.currency !== "GBP" || order.total_money?.amount !== amountMinor ||
       !Array.isArray(order.tenders) || order.tenders.length !== 1 ||
       (order.tenders[0].payment_id ?? order.tenders[0].id) !== paymentId) return null;
-  return { paymentId, squareOrderId, amountMinor, ...(refundedMinor ? { refundedMinor } : {}) };
+  const refundId = Array.isArray(payment.refund_ids) && payment.refund_ids.length === 1 && validSquareId(payment.refund_ids[0])
+    ? payment.refund_ids[0] as string : undefined;
+  return { paymentId, squareOrderId, amountMinor, ...(refundedMinor ? { refundedMinor } : {}), ...(refundId ? { refundId } : {}) };
+}
+
+export async function refundSquareSandboxOrder(target: Extract<TestRefundTarget, { provider: "square" }>) {
+  const { paymentId, squareOrderId, amountMinor, reference } = target;
+  const readMatching = async () => {
+    const verified = await readCompletedSquareSandboxPayment(paymentId);
+    if (!verified || verified.squareOrderId !== squareOrderId || verified.amountMinor !== amountMinor) {
+      throw new Error("Square payment did not match the Preview order.");
+    }
+    return verified;
+  };
+  let evidence = await readMatching();
+  if (!evidence.refundedMinor) {
+    await squareRequest("/refunds", {
+      method: "POST",
+      body: JSON.stringify({
+        payment_id: paymentId, amount_money: { amount: amountMinor, currency: "GBP" },
+        idempotency_key: "ret-" + reference, reason: "Zayvi Preview test return",
+      }),
+    });
+    evidence = await readMatching();
+  }
+  if (evidence.refundedMinor !== amountMinor) return null;
+  return { amountMinor: evidence.refundedMinor, refundId: evidence.refundId };
 }

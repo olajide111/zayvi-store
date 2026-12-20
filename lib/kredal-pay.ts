@@ -27,6 +27,8 @@ export class KredalApiError extends Error {
 }
 
 export type KredalPayment = {
+  mode?: string;
+  livemode?: boolean;
   id?: string;
   reference?: string;
   status?: string;

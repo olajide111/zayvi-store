@@ -19,7 +19,7 @@ import { createRemoteMerchantSessionLifecycle, type MerchantSessionRequest } fro
 import { createMerchantLambdaTransport } from "./merchant-lambda-transport";
 import { identifyMerchantPreviewConnection } from "./merchant-preview-connection";
 import { createCognitoCurrentSessionAssurance, createCognitoLoginAssurance } from "./cognito-login-assurance";
-import { createRemoteMerchantSquareOrder, createRemoteMerchantOrders, createRemoteMerchantShipment, createRemoteMerchantSupplierPurchase, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
+import { createRemoteMerchantTestReturn, createRemoteMerchantSquareOrder, createRemoteMerchantOrders, createRemoteMerchantShipment, createRemoteMerchantSupplierPurchase, type MerchantOrdersRequest, createRemoteMerchantTestCheckout, type MerchantTestCheckoutRequest, createRemoteMerchantKredal, createRemoteMerchantDelivery, createRemoteMerchantContent, type MerchantContentRequest, createRemoteMerchantFirstProduct, createRemoteMerchantStoreSummary, OwnerOperationUnavailable, type MerchantKredalRequest, type MerchantDeliveryRequest, type MerchantProductRequest, type MerchantSummaryRequest, type OwnerStoreSummary } from "./owner-store-summary-rpc";
 import type { StoredOwnerSession } from "./owner-sessions";
 
 export type MerchantPrivateRequest = MarketplaceReviewRequest | StaffSourcingRequest | MerchantSourcingRequest | MerchantOrdersRequest | MerchantContentRequest | MerchantRegistrationRequest | MerchantLoginRequest | OwnerAttemptRequest | OwnerLimitRequest | MerchantSessionRequest | MerchantSummaryRequest | MerchantSessionTokenRequest | MerchantProductRequest | MerchantDeliveryRequest | MerchantKredalRequest | MerchantTestCheckoutRequest | MerchantCheckoutConfirmationRequest;
@@ -45,6 +45,7 @@ export function createPreviewMerchantRegistrationRuntime(
   recordSupplierPurchase: ReturnType<typeof createRemoteMerchantSupplierPurchase>;
   updateShipment: ReturnType<typeof createRemoteMerchantShipment>;
   recordSquareOrder: ReturnType<typeof createRemoteMerchantSquareOrder>;
+  updateTestReturn: ReturnType<typeof createRemoteMerchantTestReturn>;
   readOrders: ReturnType<typeof createRemoteMerchantOrders>;
   confirmCheckout: ReturnType<typeof createRemoteMerchantCheckoutConfirmation>;
   checkout: ReturnType<typeof createRemoteMerchantTestCheckout>;
@@ -77,6 +78,7 @@ export function createPreviewMerchantRegistrationRuntime(
       },
       async recordSupplierPurchase() { throw new OwnerOperationUnavailable(); },
       async updateShipment() { throw new OwnerOperationUnavailable(); },
+      async updateTestReturn() { throw new OwnerOperationUnavailable(); },
       async recordSquareOrder() { throw new OwnerOperationUnavailable(); },
       async readOrders() { throw new OwnerOperationUnavailable(); },
       async confirmCheckout() { throw new OwnerOperationUnavailable(); },
@@ -163,6 +165,7 @@ export function createPreviewMerchantRegistrationRuntime(
   const recordSupplierPurchase = createRemoteMerchantSupplierPurchase(summaryConfig, registrationProof, storeAccess);
   const updateShipment = createRemoteMerchantShipment(summaryConfig, registrationProof, storeAccess);
   const recordSquareOrder = createRemoteMerchantSquareOrder(summaryConfig, registrationProof, storeAccess);
+  const updateTestReturn = createRemoteMerchantTestReturn(summaryConfig, registrationProof, storeAccess);
   const readOrders = createRemoteMerchantOrders(summaryConfig, registrationProof, storeAccess);
   const readStore = createRemoteMerchantStoreSummary(summaryConfig, registrationProof, storeAccess);
   const checkout = createRemoteMerchantTestCheckout(summaryConfig, registrationProof, storeAccess);
@@ -180,6 +183,7 @@ export function createPreviewMerchantRegistrationRuntime(
     signIn: createMerchantSignInHandlers({ origin, context: signInContext, enabled: true, useBrandedMerchantLogin }, { ...httpDependencies, flow: signInFlow, reportSessionFailure: () => signInFailure("session_lookup") }),
     readStore,
     recordSquareOrder,
+    updateTestReturn,
     readOrders,
     recordSupplierPurchase,
     updateShipment,

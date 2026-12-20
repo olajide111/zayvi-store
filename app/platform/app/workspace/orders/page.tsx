@@ -1,8 +1,9 @@
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
 import SupplierBuyingQueue from "./SupplierBuyingQueue";
-import { saveShipment, saveSupplierPurchase } from "./actions";
+import { advanceTestReturn, saveShipment, saveSupplierPurchase } from "./actions";
 import Link from "next/link";
+import { testReturnLabels, testReturnSteps } from "@/lib/merchant-test-return";
 import Form from "next/form";
 import { ChevronDown, ClipboardList, FlaskConical, Package, RotateCcw, Search } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -35,13 +36,14 @@ const ordersPath = "/platform/app/workspace/orders";
 const kredalPayments = "/platform/app/workspace/payments?market=NG#test-checkout";
 
 export default async function SellerOrders({ searchParams }: { searchParams: Promise<{
+  testReturn?: string;
   purchase?: string | string[];
   shipment?: string | string[];
   view?: string;
   q?: string;
   market?: string;
 }> }) {
-  const { purchase, shipment, view, q, market: requestedMarket } = await searchParams;
+  const { purchase, shipment, view, q, testReturn, market: requestedMarket } = await searchParams;
   const query = typeof q === "string" ? q.trim().slice(0, 80) : "";
   const market = requestedMarket === "GB" || requestedMarket === "NG" ? requestedMarket : "";
   const filtered = Boolean(query || market);
@@ -98,6 +100,12 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
         <p>Test orders use simulated payments.</p>
         <Link className={workspace.inlineLink} href="/platform/app/workspace/payments#test-checkout">Payment setup</Link>
       </div>}
+      {showTests && testReturn === "pending" && <p className={workspace.banner} role="status">
+        The payment provider has yet to confirm the full refund. Use Check or retry test refund to verify the same request.
+      </p>}
+      {showTests && testReturn === "unavailable" && <p className={workspace.banner} role="alert">
+        This test step could not be confirmed. Check the current status and try again.
+      </p>}
       {purchaseMessage && !showTests && <p className={workspace.banner} role="status">{purchaseMessage}</p>}
       {!showTests && customerOrders && <SupplierBuyingQueue recordPurchase={saveSupplierPurchase} orders={customerOrders.flatMap(order => {
         if (!order.supplierDelivery || !order.supplierItems?.length) return [];
@@ -156,9 +164,12 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
               <span>Order</span><span>Market</span><span>Payment</span><span>Fulfilment</span><span>Total</span>
             </div>
             <ul className={ordersStyles.orderList} role="list">
-              {visibleOrders.map((order) => (
+              {visibleOrders.map((order) => {
+                const testStep = order.testReturn?.step;
+                const nextTestStep = testReturnSteps[testStep ? testReturnSteps.indexOf(testStep) + 1 : 0];
+                return (
                 <li key={order.orderNumber}>
-                  <details className={ordersStyles.orderDetails}>
+                  <details className={ordersStyles.orderDetails} open={showTests && query === order.orderNumber ? true : undefined}>
                     <summary className={ordersStyles.row}>
                       <span className={ordersStyles.identity}>
                         <strong className={ordersStyles.reference}>{order.orderNumber}</strong>
@@ -184,6 +195,20 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                       <ChevronDown className={ordersStyles.chevron} size={18} aria-hidden="true" />
                     </summary>
                     <div className={ordersStyles.orderBody}>
+                      {showTests && order.testReturnAvailable && <section aria-label="Preview delivery and return">
+                        <h3>Preview delivery and return</h3>
+                        <p>Dispatch, delivery and item receipt are simulated. Refunds are verified with the test payment provider.</p>
+                        <p><strong>{testStep ? testReturnLabels[testStep] : "Ready to simulate dispatch"}</strong></p>
+                        {testStep && <p>Test tracking · SIM-{order.orderNumber.slice(-8).toUpperCase()}</p>}
+                        {order.testReturn?.refundId && <p>Provider refund · {order.testReturn.refundId}</p>}
+                        {testStep === "refund" && <p>Verified full refund · {formatTotal(order.market, order.currency, Number(order.total))}</p>}
+                        {nextTestStep && <form action={advanceTestReturn.bind(null, order.orderNumber)}>
+                          <button className={workspace.secondaryButton} type="submit" name="step" value={nextTestStep}>
+                            {{ dispatch: "Simulate dispatch", deliver: "Simulate delivery", request: "Request test return",
+                              approve: "Approve test return", receive: "Receive test return", refund: "Check or retry test refund" }[nextTestStep]}
+                          </button>
+                        </form>}
+                      </section>}
                       <dl className={styles.onboardingSummary}>
                         <div><dt>Order status</dt><dd>{label(order.orderStatus)}</dd></div>
                         <div><dt>Open returns</dt><dd>{order.openReturns}</dd></div>
@@ -275,7 +300,8 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                     </div>
                   </details>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </>
         )}

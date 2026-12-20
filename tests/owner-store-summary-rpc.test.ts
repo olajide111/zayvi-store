@@ -1,6 +1,7 @@
 import { hammyCatalogueUuid } from "../lib/hammy-catalogue-ids";
 import { mappingBySku } from "../lib/hammy-fulfilment-map";
 import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
+import { createPrivateMerchantTestReturn, createRemoteMerchantTestReturn } from "../lib/owner-store-summary-rpc";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -20,6 +21,7 @@ import {
  confirmMerchantCheckoutProviderPayment, createPrivateMerchantCheckoutConfirmation,
  createRemoteMerchantCheckoutConfirmation, readMerchantCheckoutPaidEvent,
 } from '../lib/merchant-test-checkout-confirmation';
+import type { TestCheckoutOrder } from "../lib/merchant-test-checkout";
 import {acceptKredalTestPayment} from '../lib/merchant-test-checkout-payment';
 import {createPrivateMerchantOrders,createRemoteMerchantOrders,createPrivateMerchantShipment,createRemoteMerchantShipment,createPrivateMerchantSupplierPurchase,createRemoteMerchantSupplierPurchase,createPrivateMerchantContent,createRemoteMerchantContent,createPrivateMerchantTestCheckout,createRemoteMerchantTestCheckout,createPrivateMerchantKredal,createRemoteMerchantKredal,createPrivateMerchantDelivery,createRemoteMerchantDelivery,createPrivateMerchantFirstProduct,createRemoteMerchantFirstProduct,createPrivateOwnerStoreSummary,createRemoteOwnerStoreSummary,OwnerOperationUnavailable,type OwnerSummaryRequest} from '../lib/owner-store-summary-rpc';
 const tenantId='11111111-1111-1111-1111-111111111111',storeId='22222222-2222-2222-2222-222222222222',member='33333333-3333-3333-3333-333333333333',subject='44444444-4444-4444-4444-444444444444';
@@ -470,7 +472,11 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await background(confirmed),'confirmed');
    const historical = await readHistory();
    assert.ok(historical && typeof historical === 'object' && 'createdAt' in historical);
-   assert.deepEqual(historical,{status:'paid',totalMinor:1540,createdAt:historical.createdAt});
+   const savedHistory = historical as { status?: string; totalMinor?: number; checkout?: TestCheckoutOrder };
+   assert.equal(savedHistory.status,'paid');
+   assert.equal(savedHistory.totalMinor,1540);
+   assert.equal(savedHistory.checkout?.payment?.status,'paid');
+   assert.equal(savedHistory.checkout?.reference,order.reference);
    assert.ok(typeof historical.createdAt === 'string' && Number.isFinite(Date.parse(historical.createdAt)));
    assert.equal(await background(confirmed),'confirmed');
    assert.equal(queries.filter(sql=>sql.includes('UPDATE public.stores AS s')).length,1);
@@ -775,6 +781,55 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(audit[0].actor,ops.subject);
    assert.equal(audit[0].note,task.note);
    assert.deepEqual(await staff(sourcing,{action:"task.list"}),[]);
+  });
+  await t.test('Preview returns enforce the sequence and reconcile only the matching full sandbox payments',async()=>{
+   const service=createPrivateMerchantTestReturn(config,secret,{
+    ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
+   });
+   const update=createRemoteMerchantTestReturn(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),invoke:service,
+   });
+   const orders=createRemoteMerchantOrders(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active:true,mfaVerified:true}),
+    invoke:createPrivateMerchantOrders(config,secret,{...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client)}),
+   });
+   const token=await login();
+   const reference='SQ-TEST-11111111111111111111111111111111';
+   const other='SQ-TEST-22222222222222222222222222222222';
+   await admin(`
+    INSERT INTO commerce_orders (tenant_id,store_id,order_number,market_code,currency_code,order_status,
+      payment_status,fulfilment_status,customer_name,customer_email,subtotal,total,source)
+    VALUES
+      ('${tenantId}','${storeId}','${reference}','GB','GBP','confirmed','paid','unfulfilled','Sandbox','test@example.invalid',43.94,43.94,'preview'),
+      ('${tenantId}','62000000-0000-4000-8000-000000000001','${other}','GB','GBP','confirmed','paid','unfulfilled','Sandbox','test@example.invalid',43.94,43.94,'preview');
+    INSERT INTO commerce_payment_attempts (tenant_id,order_id,provider,provider_reference,idempotency_key,amount,currency_code,status,provider_payload)
+    SELECT tenant_id,id,'square','sq-test-payment-'||order_number,'payment-'||order_number,total,currency_code,'captured','{"mode":"sandbox","squareOrderId":"sq-test-order"}'
+    FROM commerce_orders WHERE order_number IN ('${reference}','${other}');
+    UPDATE commerce_payment_connections SET external_connection_id='kc_ola', status='active' WHERE store_id='${storeId}' AND platform='kredal' AND metadata->>'mode'='test';
+   `);
+   await assert.rejects(update(token,{reference:other,action:'dispatch'}),OwnerOperationUnavailable);
+   const nigeria=(await orders(token)).find(order=>order.testVariants?.some(v=>v.sku==='NG-SHOE-42'));
+   assert.ok(nigeria);
+   for(const number of [reference,nigeria.orderNumber]){
+    await assert.rejects(update(token,{reference:number,action:'read-refund'}),OwnerOperationUnavailable);
+    await assert.rejects(update(token,{reference:number,action:'deliver'}),OwnerOperationUnavailable);
+    for(const action of ['dispatch','deliver','request','approve','receive'] as const){
+     assert.equal(await update(token,{reference:number,action}),true);
+     assert.equal(await update(token,{reference:number,action}),true);
+    }
+    const target=await update(token,{reference:number,action:'read-refund'});
+    assert.ok(target!==true);
+    assert.equal(target.amountMinor, number===reference?4394:350375);
+    await assert.rejects(update(token,{reference:number,action:'record-refund',amountMinor:target.amountMinor-1}),OwnerOperationUnavailable);
+    const refund={reference:number,action:'record-refund',amountMinor:target.amountMinor,refundId:'test-refund-reference'} as const;
+    assert.equal(await update(token,refund),true);
+    assert.equal(await update(token,refund),true);
+    const order=(await orders(token)).find(order=>order.orderNumber===number);
+    assert.equal(order?.testReturn?.step,'refund');
+    assert.equal(order?.testReturn?.refundId,'test-refund-reference');
+    assert.equal(order?.paymentStatus,'refunded');
+    assert.equal(order?.fulfilmentStatus,'unfulfilled');
+   }
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{
    const token=await login();await remote(token);assert(last);const originalNow=Date.now;

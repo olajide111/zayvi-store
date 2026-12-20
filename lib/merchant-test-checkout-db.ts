@@ -68,7 +68,7 @@ export async function writeTestCheckoutOrder(
 ) {
   const payment = completed.payment;
   const summary = payment && ['paid', 'partially_refunded', 'refunded'].includes(payment.status)
-    ? { status: payment.status, totalMinor: completed.quote.priceMinor + completed.quote.deliveryMinor,
+    ? { status: payment.status, checkout: completed, totalMinor: completed.quote.priceMinor + completed.quote.deliveryMinor,
       ...(completed.quote.variant ? { variant: completed.quote.variant } : {}) } : null;
   const { rows } = await client.query(`
     UPDATE public.stores AS s SET setup_profile = CASE WHEN $5::jsonb IS NULL
@@ -89,7 +89,7 @@ export async function writeTestCheckoutOrder(
           AND c.external_connection_id=$6 AND c.status='active' AND c.metadata->>'mode'='test'
       )
     RETURNING s.id
-  `, [tenantId, storeId, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary), order.connectionId]);
+  `, [tenantId, storeId, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary), completed.connectionId]);
   return rows.length === 1;
 }
 
