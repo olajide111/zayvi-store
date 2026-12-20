@@ -1,12 +1,15 @@
 "use client";
 
 import { ArrowDown, ArrowUp, GripVertical, Layers3, Pencil, Plus, Trash2 } from "lucide-react";
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   merchantCategoryKey, merchantCollectionBody, merchantCollectionLimit, merchantCollectionNameLimit,
   merchantTabBodyLimit, type MerchantCollectionEntry,
 } from "@/lib/merchant-preview-content";
 import styles from "./content-editor.module.css";
+
+type CollectionDrag = { pointerId: number; x: number; y: number; frame: number };
+const scrollEdge = 52;
 
 export default function CollectionCards({ entries, onChange, canAdd }: {
   entries: MerchantCollectionEntry[];
@@ -14,11 +17,16 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
   canAdd: boolean;
 }) {
   const grid = useRef<HTMLOListElement>(null);
+  const activeDrag = useRef<CollectionDrag | null>(null);
   const [edit, setEdit] = useState<{ category: string | null; name: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ source: string; target: string | null } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => () => {
+    if (activeDrag.current) cancelAnimationFrame(activeDrag.current.frame);
+  }, []);
 
   function move(from: number, to: number) {
     if (from < 0 || to < 0 || to >= entries.length || from === to) return;
@@ -29,9 +37,81 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
     setNotice(`${moved.name} moved to position ${to + 1} of ${entries.length}.`);
   }
 
-  function dropTarget(event: PointerEvent<HTMLSpanElement>) {
-    const card = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-collection-card]");
-    return card && grid.current?.contains(card) ? card.dataset.collectionCard ?? null : null;
+  function dropTarget(x: number, y: number) {
+    const list = grid.current;
+    if (!list) return null;
+    const bounds = list.getBoundingClientRect();
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !list.contains(hit) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+    const hovered = hit.closest<HTMLElement>("[data-collection-card]");
+    if (hovered) return hovered.dataset.collectionCard ?? null;
+
+    // The grid gaps are part of the drop area too.
+    let nearest: string | null = null;
+    let shortest = Infinity;
+    for (const card of list.querySelectorAll<HTMLElement>("[data-collection-card]")) {
+      const rect = card.getBoundingClientRect();
+      const dx = Math.max(rect.left - x, x - rect.right, 0);
+      const dy = Math.max(rect.top - y, y - rect.bottom, 0);
+      const distance = dx * dx + dy * dy;
+      if (distance < shortest) {
+        nearest = card.dataset.collectionCard ?? null;
+        shortest = distance;
+      }
+    }
+    return nearest;
+  }
+
+  function updateDropTarget(x: number, y: number) {
+    const target = dropTarget(x, y);
+    setDrag(current => current && current.target !== target ? { ...current, target } : current);
+  }
+
+  function scrollWhileDragging() {
+    const pointer = activeDrag.current;
+    const bounds = grid.current?.getBoundingClientRect();
+    if (!pointer || !bounds) return;
+    pointer.frame = 0;
+    if (pointer.x < bounds.left || pointer.x > bounds.right || pointer.y < 0 || pointer.y > window.innerHeight) return;
+    const pixels = pointer.y < scrollEdge
+      ? -Math.min(scrollEdge - pointer.y, Math.max(0, -bounds.top))
+      : Math.min(Math.max(0, pointer.y - (window.innerHeight - scrollEdge)), Math.max(0, bounds.bottom - window.innerHeight));
+    if (!pixels) return;
+    const previous = window.scrollY;
+    window.scrollBy({ top: pixels / 4, behavior: "instant" });
+    if (window.scrollY === previous) return;
+    updateDropTarget(pointer.x, pointer.y);
+    pointer.frame = requestAnimationFrame(scrollWhileDragging);
+  }
+
+  function startDrag(event: PointerEvent<HTMLLIElement>, source: string) {
+    if (!event.isPrimary || event.button !== 0 || entries.length < 2 || activeDrag.current) return;
+    if (!(event.target instanceof Element) || event.target.closest("button, [data-collection-editor]")) return;
+    if (event.pointerType !== "mouse" && !event.target.closest("[data-collection-grab]")) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    activeDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, frame: 0 };
+    setDrag({ source, target: null });
+  }
+
+  function trackDrag(event: PointerEvent<HTMLLIElement>) {
+    const pointer = activeDrag.current;
+    if (!pointer || pointer.pointerId !== event.pointerId) return;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    updateDropTarget(pointer.x, pointer.y);
+    if (!pointer.frame) pointer.frame = requestAnimationFrame(scrollWhileDragging);
+  }
+
+  function finishDrag(event: PointerEvent<HTMLLIElement>, index?: number) {
+    const pointer = activeDrag.current;
+    if (!pointer || pointer.pointerId !== event.pointerId) return;
+    cancelAnimationFrame(pointer.frame);
+    activeDrag.current = null;
+    setDrag(null);
+    if (index === undefined) return;
+    const target = dropTarget(event.clientX, event.clientY);
+    move(index, entries.findIndex(item => item.category === target));
   }
 
   function openEditor(category: string | null, name = "") {
@@ -70,7 +150,7 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
   function nameEditor() {
     if (!edit) return null;
     return (
-      <div className={styles.collectionEdit}>
+      <div className={styles.collectionEdit} data-collection-editor>
         <label htmlFor="storefront-collection-name">Collection name</label>
         <input id="storefront-collection-name" value={edit.name} maxLength={merchantCollectionNameLimit} autoFocus
           aria-invalid={Boolean(error)} aria-describedby={error ? "storefront-collection-error" : undefined}
@@ -93,7 +173,7 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
       <div className={styles.collectionHeader}>
         <div>
           <h2 id="storefront-collections-heading">Collections</h2>
-          <p>Drag cards or use the arrows to set the order shoppers will see. Save your storefront draft when you’re done.</p>
+          <p>Drag a collection by its name or grip, or use the arrows. Save your storefront draft when you’re done.</p>
         </div>
         <button type="button" className={styles.addCollection} disabled={!canAdd || entries.length >= merchantCollectionLimit}
           onClick={() => openEditor(null)}><Plus size={17} aria-hidden="true" /> Add collection</button>
@@ -105,30 +185,18 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
         <ol ref={grid} className={styles.collectionGrid} role="list" aria-label="Storefront collection order">
           {entries.map((entry, index) => (
             <li key={entry.category} data-collection-card={entry.category} className={styles.collectionCard}
+              data-sortable={entries.length > 1 || undefined}
               data-dragging={drag?.source === entry.category || undefined}
-              data-drop-target={drag?.target === entry.category && drag.source !== entry.category || undefined}>
-              <div className={styles.collectionCardHeading}>
+              data-drop-target={drag?.target === entry.category && drag.source !== entry.category || undefined}
+              onPointerDown={event => startDrag(event, entry.category)}
+              onPointerMove={trackDrag}
+              onPointerUp={event => finishDrag(event, index)}
+              onPointerCancel={event => finishDrag(event)}
+              onLostPointerCapture={event => finishDrag(event)}>
+              <div className={styles.collectionCardHeading} data-collection-grab title={entries.length > 1 ? `Drag ${entry.name}` : undefined}>
                 <span className={styles.collectionIcon}><Layers3 size={20} aria-hidden="true" /></span>
                 <strong>{entry.name}</strong>
-                <span className={styles.collectionHandle} aria-hidden="true" title={`Drag ${entry.name}`}
-                  onPointerDown={event => {
-                    if (!event.isPrimary || event.button !== 0 || entries.length < 2) return;
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    setDrag({ source: entry.category, target: null });
-                  }}
-                  onPointerMove={event => {
-                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                    const target = dropTarget(event);
-                    setDrag(current => current && current.target !== target ? { ...current, target } : current);
-                  }}
-                  onPointerUp={event => {
-                    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                    const target = dropTarget(event);
-                    move(index, entries.findIndex(item => item.category === target));
-                    setDrag(null);
-                  }}
-                  onLostPointerCapture={() => setDrag(null)}><GripVertical size={20} /></span>
+                <span className={styles.collectionHandle} aria-hidden="true"><GripVertical size={20} /></span>
               </div>
               <div className={styles.collectionActions}>
                 <button type="button" aria-label={`Move ${entry.name} up`} title="Move up" disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp size={16} aria-hidden="true" /></button>
@@ -138,7 +206,7 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
               </div>
               {edit?.category === entry.category && nameEditor()}
               {removing === entry.category && (
-                <div className={styles.collectionEdit}>
+                <div className={styles.collectionEdit} data-collection-editor>
                   <p>Remove {entry.name} from your collections?</p>
                   <div className={styles.collectionActions}>
                     <button type="button" data-danger onClick={() => {
