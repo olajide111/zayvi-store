@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, GripVertical, Layers3, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Layers3, LayoutGrid, List, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   merchantCategoryKey, merchantCollectionBody, merchantCollectionLimit, merchantCollectionNameLimit,
@@ -16,13 +16,14 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
   onChange: (body: string) => void;
   canAdd: boolean;
 }) {
-  const grid = useRef<HTMLOListElement>(null);
+  const collectionList = useRef<HTMLOListElement>(null);
   const activeDrag = useRef<CollectionDrag | null>(null);
   const [edit, setEdit] = useState<{ category: string | null; name: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ source: string; target: string | null } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [view, setView] = useState<"list" | "grid">("grid");
 
   useEffect(() => () => {
     if (activeDrag.current) cancelAnimationFrame(activeDrag.current.frame);
@@ -38,7 +39,7 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
   }
 
   function dropTarget(x: number, y: number) {
-    const list = grid.current;
+    const list = collectionList.current;
     if (!list) return null;
     const bounds = list.getBoundingClientRect();
     const hit = document.elementFromPoint(x, y);
@@ -69,7 +70,7 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
 
   function scrollWhileDragging() {
     const pointer = activeDrag.current;
-    const bounds = grid.current?.getBoundingClientRect();
+    const bounds = collectionList.current?.getBoundingClientRect();
     if (!pointer || !bounds) return;
     pointer.frame = 0;
     if (pointer.x < bounds.left || pointer.x > bounds.right || pointer.y < 0 || pointer.y > window.innerHeight) return;
@@ -175,14 +176,24 @@ export default function CollectionCards({ entries, onChange, canAdd }: {
           <h2 id="storefront-collections-heading">Collections</h2>
           <p>Drag a collection by its name or grip, or use the arrows. Save your storefront draft when you’re done.</p>
         </div>
-        <button type="button" className={styles.addCollection} disabled={!canAdd || entries.length >= merchantCollectionLimit}
-          onClick={() => openEditor(null)}><Plus size={17} aria-hidden="true" /> Add collection</button>
+        <div className={styles.collectionHeaderActions}>
+          <div className={styles.collectionViews} role="group" aria-label="Collection view">
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
+              <List size={16} aria-hidden="true" /> List
+            </button>
+            <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>
+              <LayoutGrid size={16} aria-hidden="true" /> Grid
+            </button>
+          </div>
+          <button type="button" className={styles.addCollection} disabled={!canAdd || entries.length >= merchantCollectionLimit}
+            onClick={() => openEditor(null)}><Plus size={17} aria-hidden="true" /> Add collection</button>
+        </div>
       </div>
       {!canAdd && <p>Remove a custom tab to free a slot for collections.</p>}
       {entries.length >= merchantCollectionLimit && <p>All {merchantCollectionLimit} collection slots are in use.</p>}
       {edit?.category === null && nameEditor()}
       {entries.length ? (
-        <ol ref={grid} className={styles.collectionGrid} role="list" aria-label="Storefront collection order">
+        <ol ref={collectionList} className={styles.collectionGrid} data-view={view} role="list" aria-label="Storefront collection order">
           {entries.map((entry, index) => (
             <li key={entry.category} data-collection-card={entry.category} className={styles.collectionCard}
               data-sortable={entries.length > 1 || undefined}
