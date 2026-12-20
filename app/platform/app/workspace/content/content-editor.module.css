@@ -131,7 +131,9 @@
   box-shadow: 0 2px 5px rgb(23 45 39 / .045);
 }
 
-.collectionCard[data-dragging] { opacity: .55; }
+.collectionCard[data-sortable] { cursor: grab; }
+.collectionCard[data-sortable] .collectionCardHeading { touch-action: none; user-select: none; }
+.collectionCard[data-dragging] { opacity: .55; cursor: grabbing; }
 .collectionCard[data-drop-target] {
   border-color: var(--workspace-focus);
   background: var(--workspace-hover);
@@ -165,13 +167,9 @@
   width: 44px;
   height: 44px;
   color: var(--workspace-muted);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
 }
 
-.collectionHandle:hover { background: var(--workspace-hover); }
-.collectionHandle:active { cursor: grabbing; }
+.collectionCard[data-sortable] .collectionCardHeading:hover .collectionHandle { background: var(--workspace-hover); }
 
 .collectionActions {
   flex-wrap: wrap;
@@ -214,6 +212,7 @@
   border: 1px solid var(--workspace-line);
   border-radius: 8px;
   background: var(--workspace-canvas);
+  cursor: default;
 }
 
 .collectionEdit label { margin-top: 0; }
