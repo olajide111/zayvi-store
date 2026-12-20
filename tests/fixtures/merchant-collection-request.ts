@@ -1,13 +1,18 @@
 import type { HammyMerchantCatalogue } from "../../lib/hammy-merchant-catalogue";
 import type { MerchantStorefrontDesign } from "../../lib/merchant-storefront-design";
+import type { MerchantStorefrontTab } from "../../lib/merchant-preview-content";
 
 let hammyCatalogue: HammyMerchantCatalogue | null = null;
 let themes: { draft: MerchantStorefrontDesign; published: MerchantStorefrontDesign } | null = null;
+let collections: MerchantStorefrontTab[] = [];
 export function setHammyBuyerPreview(catalogue: HammyMerchantCatalogue | null) {
   hammyCatalogue = catalogue;
 }
 export function setBuyerPreviewThemes(value: typeof themes) {
   themes = value;
+}
+export function setBuyerPreviewCollections(value: MerchantStorefrontTab[]) {
+  collections = value;
 }
 
 export async function headers() {
@@ -42,7 +47,7 @@ export async function getMerchantPreviewSession() {
           menu: ["collection", "about", "contact"],
           about: "Ola makes travel accessories.",
           contactEmail: "support@example.test",
-          tabs: [{ id: "befc3f06-6dc0-4a97-860e-1d59009cf243", title: "Size guide", body: "Check the product measurements before buying." }],
+          tabs: [...collections, { id: "befc3f06-6dc0-4a97-860e-1d59009cf243", title: "Size guide", body: "Check the product measurements before buying." }],
         } }) },
     },
   };

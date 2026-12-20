@@ -20,7 +20,12 @@ export function OlaCampaignHero() {
   );
 }
 
-export function OlaCampaignCollections({ hrefByName }: { hrefByName: ReadonlyMap<string, string> }) {
+export function OlaCampaignCollections({ collections }: { collections: readonly { name: string; category: string; href: string }[] }) {
+  const tiles = collections.flatMap(collection => {
+    const artwork = featured.find(item => item.name === collection.category);
+    return artwork ? [{ ...collection, image: artwork.image, alt: artwork.alt }] : [];
+  });
+  if (!tiles.length) return null;
   return (
     <section className={styles.collections} id="ola-preview-featured" aria-labelledby="ola-preview-featured-title">
       <div className={styles.heading}>
@@ -28,17 +33,15 @@ export function OlaCampaignCollections({ hrefByName }: { hrefByName: ReadonlyMap
         <p>Illustrative images while we source the collection.</p>
       </div>
       <ul className={styles.grid}>
-        {featured.map(({ name, image, alt }) => {
-          const href = hrefByName.get(name);
-          const tile = <>
+        {tiles.map(({ name, image, alt, href }) => (
+          <li key={href}><Link className={styles.tile} href={href}>
             <div className={styles.photo}>
               <Image src={`/ola-preview/${image}.webp`} alt={alt} fill
                 sizes="(max-width: 760px) 44vw, (max-width: 1500px) 22vw, 325px" />
             </div>
-            <span className={styles.title}>{name}{href && <ArrowUpRight size={18} aria-hidden="true" />}</span>
-          </>;
-          return <li key={name}>{href ? <Link className={styles.tile} href={href}>{tile}</Link> : <div className={styles.tile}>{tile}</div>}</li>;
-        })}
+            <span className={styles.title}>{name}<ArrowUpRight size={18} aria-hidden="true" /></span>
+          </Link></li>
+        ))}
       </ul>
     </section>
   );

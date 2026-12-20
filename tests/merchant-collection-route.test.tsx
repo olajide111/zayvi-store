@@ -3,10 +3,10 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import Page from "../app/platform/app/workspace/preview/collections/[slug]/page";
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
-import { declaredMerchantCollections } from "../lib/merchant-preview-content";
+import { declaredMerchantCollections, merchantCollectionBody, parseMerchantPreviewCopy } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
 import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
-import { setBuyerPreviewThemes, setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
+import { setBuyerPreviewCollections, setBuyerPreviewThemes, setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -55,6 +55,28 @@ test("declared collections keep their order and empty entries without duplicatin
   const catalogue = merchantCollections([{ category: "Aso Oke" }, { category: "Travel" }], declared);
   assert.deepEqual(catalogue.map(item => item.name), ["Aso-Òkè", "Ankara", "Palm & Raffia", "Travel"]);
   assert.equal(catalogue[1].slug, merchantCollections([], ["Ankara"])[0].slug);
+});
+
+test("reordered and renamed collections keep their URLs and catalogue products after being saved", async () => {
+  const body = merchantCollectionBody([
+    { name: "Ankara", category: "Ankara" },
+    { name: "Weekend bags", category: "Travel" },
+  ]);
+  const copy = parseMerchantPreviewCopy({ headline: "Ola", intro: "Shop our collections.", tabs: [{
+    id: "c7ba9e17-338a-45ca-9f03-9f47b8d7ebf4", title: "Collections", body,
+  }] });
+  assert.ok(copy?.tabs);
+  setBuyerPreviewCollections(copy.tabs);
+  try {
+    const home = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG", shop: "collections" } }));
+    assert.match(home, /Ankara<\/a>[\s\S]*Weekend bags<\/a>/);
+    const detail = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "NG" }, collectionSlug: slug }));
+    assert.match(detail, /Weekend bags/);
+    assert.match(detail, /Nigeria travel pouch/);
+    assert.doesNotMatch(detail, /UK ceramic pot|Marketplace-only organiser/);
+  } finally {
+    setBuyerPreviewCollections([]);
+  }
 });
 
 test("each Ola collection renders four concepts and uses only the selected hosted artwork overrides", () => {

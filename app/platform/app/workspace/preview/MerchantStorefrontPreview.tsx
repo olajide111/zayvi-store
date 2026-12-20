@@ -24,7 +24,7 @@ import MarketPicker from "@/components/MarketPicker";
 import { hammyPreviewProducts } from "./hammy-preview-products";
 
 import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview-collections";
-import { declaredMerchantCollections, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
+import { declaredMerchantCollectionEntries, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
 import PreviewBag from "./PreviewBag";
 import previewStyles from "./preview-bag.module.css";
 import styles from "../../../platform.module.css";
@@ -183,22 +183,23 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       ? 'Georgia, "Times New Roman", serif' : "system-ui, sans-serif",
   } as CSSProperties : undefined;
   const catalogueAvailable = (firstProduct !== undefined && catalogue !== null) || hammyCatalogue !== null;
-  const declaredCollections = declaredMerchantCollections(copy?.tabs);
-  const declaredKeys = new Set(declaredCollections.map(merchantCategoryKey));
+  const declaredCollections = declaredMerchantCollectionEntries(copy?.tabs);
+  const declaredKeys = new Set(declaredCollections.map(item => merchantCategoryKey(item.category)));
   const collections = merchantCollections(catalogueAvailable ? cards : [], declaredCollections);
   const legacyName = collectionSlug && declaredCollections.length
     ? merchantCollections(cards).find(item => item.slug === collectionSlug)?.name : undefined;
   const collection = collections.find(item => item.slug === collectionSlug
-    || (legacyName !== undefined && declaredKeys.has(merchantCategoryKey(item.name))
-      && merchantCategoryKey(item.name) === merchantCategoryKey(legacyName)));
+    || (legacyName !== undefined && declaredKeys.has(merchantCategoryKey(item.category))
+      && merchantCategoryKey(item.category) === merchantCategoryKey(legacyName)));
+  const declaredCollection = collection && declaredKeys.has(merchantCategoryKey(collection.category));
   if (catalogueAvailable && collectionSlug && !collection) notFound();
 
-  const visibleCards = collection ? cards.filter(card => declaredKeys.has(merchantCategoryKey(collection.name))
-    ? merchantCategoryKey(card.category) === merchantCategoryKey(collection.name)
-    : card.category === collection.name) : collectionSlug ? []
+  const visibleCards = collection ? cards.filter(card => declaredCollection
+    ? merchantCategoryKey(card.category) === merchantCategoryKey(collection.category)
+    : card.category === collection.category) : collectionSlug ? []
       : declaredCollections.length ? cards.filter(card => declaredKeys.has(merchantCategoryKey(card.category))) : cards;
   const namedCollections = isHammy && !declaredCollections.length
-    ? collections : collections.filter(item => declaredKeys.has(merchantCategoryKey(item.name)));
+    ? collections : collections.filter(item => declaredKeys.has(merchantCategoryKey(item.category)));
   const collectionHref = (slug: string) => `${previewPath}/collections/${slug}?market=${marketCode}${extraSearch}`;
   const collectionNavigation = namedCollections.length > 0 && (
     <nav className={isOla && browseCollections ? previewStyles.olaCollectionDirectory : previewStyles.collectionsNav}
@@ -220,15 +221,13 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     !isMerchantCollectionsTab(tab) && !(isOla && (isOlaDesignArtworkTab(tab.title) || isOlaProductPhotosTab(tab.title)));
   const campaign = olaHomepage ? {
     hero: <OlaCampaignHero />,
-    collections: <OlaCampaignCollections hrefByName={new Map(
-      namedCollections.map(item => [item.name, collectionHref(item.slug)]),
-    )} />,
-    collectionsHref: "#ola-preview-featured",
+    collections: <OlaCampaignCollections collections={namedCollections.map(({ name, category, slug }) => ({ name, category, href: collectionHref(slug) }))} />,
+    collectionsHref: browseHref,
     browseHref,
-    sections: namedCollections.filter(item => ["Men’s Native Wear", "Women’s Native Wear", "Sewing Fabrics & Kits"].includes(item.name))
+    sections: namedCollections.filter(item => ["Men’s Native Wear", "Women’s Native Wear", "Sewing Fabrics & Kits"].includes(item.category))
       .map(item => ({ name: item.name, href: collectionHref(item.slug) })),
   } : undefined;
-  const marketPath = collection && declaredKeys.has(merchantCategoryKey(collection.name))
+  const marketPath = collection && declaredCollection
     ? `${previewPath}/collections/${collection.slug}` : previewPath;
   const marketSelector = <MarketSwitcher market={marketCode} settings={settings} previewPath={marketPath}
     previewSearch={extraSearch + (browseCollections ? "&shop=collections" : "")} compact />;
@@ -242,7 +241,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     ...(copy?.tabs ?? []).filter(isStorePage).map(tab => ({ id: merchantTabAnchor(tab.id), title: tab.title, body: tab.body })),
   ];
 
-  const collectionDesigns = isOla && collection ? <OlaCollectionDesigns collection={collection.name} artwork={artwork} /> : null;
+  const collectionDesigns = isOla && collection ? <OlaCollectionDesigns collection={collection.category} artwork={artwork} /> : null;
   const storeInformation = <>
     {sections.map(section => (
         <section key={section.id} id={section.id} className={`${shop.section} ${previewStyles.storeSection}`} aria-labelledby={section.id + "-title"}>
@@ -325,7 +324,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
           <p role="status">Your catalogue is temporarily unavailable. Try again shortly.</p>
         ) : (
           <div className={previewStyles.emptyCollection}>
-            <p>{collection && declaredKeys.has(merchantCategoryKey(collection.name))
+            <p>{declaredCollection
               ? "Coming soon. We’re sourcing this collection."
               : `No products listed for ${market.name} yet.`}</p>
             <div className={previewStyles.emptyActions}>
