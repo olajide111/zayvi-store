@@ -63,11 +63,17 @@ export default async function MerchantOrderDetail({ params, searchParams }: {
           </section>}
         </div>
         <div className={styles.stack}>
-          {(next || shipping) && <section className={styles.card}>
+          {(next || shipping || order.testRestockAvailable) && <section className={styles.card}>
             <h2>Next action</h2>
             {next && <form action={advanceTestReturn.bind(null, reference, "detail")}>
               <button className={styles.button} name="step" value={next}>{actions[next]}</button>
             </form>}
+            {order.testRestockAvailable && <>
+              <p>If the returned unit can be sold again, put it back in Buyer Preview stock.</p>
+              <form action={advanceTestReturn.bind(null, reference, "detail")}>
+                <button className={styles.button} name="step" value="restock">Restock one test unit</button>
+              </form>
+            </>}
             {shipping && <div className={styles.shipments}>
               <strong>{shipping.productName} × {shipping.quantity}</strong>
               <form action={updateOrderShipment.bind(null, reference)}>
@@ -86,6 +92,7 @@ export default async function MerchantOrderDetail({ params, searchParams }: {
             <h2>Summary</h2>
             <OrderFacts order={order} />
             {order.testReturn?.refundId && <p>Provider refund · {order.testReturn.refundId}</p>}
+            {order.testReturn?.restockedAt && <p role="status">One unit returned to test stock.</p>}
           </section>
         </div>
       </div>

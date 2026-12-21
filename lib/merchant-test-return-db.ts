@@ -3,6 +3,7 @@ import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 import { parseTestCheckoutOrder, type TestCheckoutOrder } from "./merchant-test-checkout";
 import { writeTestCheckoutOrder } from "./merchant-test-checkout-db";
+import { restockPreviewSale } from "./merchant-preview-stock-db";
 import {
   parseTestRefundTarget, parseTestReturnProgress, testReturnSteps,
   type TestRefundTarget, type TestReturnCommand, type TestReturnProgress,
@@ -60,10 +61,31 @@ async function updateKredalOrder(client: StoreDatabaseClient, context: StoreRequ
   return false;
 }
 
+async function saveReturnProgress(client: StoreDatabaseClient, context: StoreRequestContext, reference: string, progress: TestReturnProgress) {
+  const { rows } = await client.query(`
+    UPDATE public.stores SET setup_profile = jsonb_set(
+      setup_profile, '{merchantTestReturns}', COALESCE(setup_profile->'merchantTestReturns', '{}'::jsonb)
+        || jsonb_build_object($3::text,$4::jsonb)
+    )
+    WHERE tenant_id=$1 AND id=$2 RETURNING id
+  `, [context.tenantId, context.store.id, reference, JSON.stringify(progress)]);
+  if (rows.length !== 1) throw new Error("Test return could not be recorded.");
+}
+
 export async function updateMerchantTestReturn(client: StoreDatabaseClient, context: StoreRequestContext, command: TestReturnCommand): Promise<TestRefundTarget | true> {
   const { tenantId, store } = context;
   // The RPC holds the store row lock across the verification and local state updates.
-  const { target, progress, checkout, current } = await readSandboxOrder(client, context, command.reference);
+  const { reference } = command;
+  const { target, progress, checkout, current } = await readSandboxOrder(client, context, reference);
+  if (command.action === "restock") {
+    if (progress?.step !== "refund") throw new Error("Reconcile the full test refund before restocking.");
+    if (progress.restockedAt) return true;
+    if (!await restockPreviewSale(client, { tenantId, storeId: store.id }, reference)) {
+      throw new Error("This test order has no recorded stock sale to restock.");
+    }
+    await saveReturnProgress(client, context, reference, { ...progress, restockedAt: new Date().toISOString() });
+    return true;
+  }
   if (!target) throw new Error("No matching paid sandbox order.");
   if (command.action === "read-refund") {
     if (progress?.step !== "receive" && progress?.step !== "refund") throw new Error("Receive the test return before refunding.");
@@ -93,13 +115,6 @@ export async function updateMerchantTestReturn(client: StoreDatabaseClient, cont
     events: { ...(progress ? { [progress.step]: progress.updatedAt, ...progress.events } : {}), [step]: updatedAt },
     ...(command.action === "record-refund" && command.refundId ? { refundId: command.refundId } : {}),
   };
-  const { rows } = await client.query(`
-    UPDATE public.stores SET setup_profile = jsonb_set(
-      setup_profile, '{merchantTestReturns}', COALESCE(setup_profile->'merchantTestReturns', '{}'::jsonb)
-        || jsonb_build_object($3::text,$4::jsonb)
-    )
-    WHERE tenant_id=$1 AND id=$2 RETURNING id
-  `, [tenantId, store.id, command.reference, JSON.stringify(saved)]);
-  if (rows.length !== 1) throw new Error("Test return could not be recorded.");
+  await saveReturnProgress(client, context, reference, saved);
   return true;
 }
