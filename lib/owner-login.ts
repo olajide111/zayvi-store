@@ -36,6 +36,7 @@ export type MerchantRegistrationDependencies = Omit<OwnerLoginDependencies, 'fin
 export const MERCHANT_SIGN_IN_CALLBACK = '/api/merchant/auth/callback';
 const OWNER_AUTH_CALLBACK = '/api/owner/auth/callback';
 export const MERCHANT_REGISTRATION_CALLBACK = '/api/owner/registration/callback';
+export const COGNITO_AUTHENTICATOR_LEVEL = 'urn:cognito:loa:4';
 
 export function cognitoHostedOrigin(domainPrefix:string, brandedMerchantLogin = false) {
   if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domainPrefix)) {
@@ -53,6 +54,7 @@ function validStoreName(value:unknown):value is string {
 export class OwnerLoginError extends Error {
   constructor(){super('Sign-in could not complete. Please start again.');this.name='OwnerLoginError';}
 }
+export class MerchantAuthenticatorRequired extends OwnerLoginError {}
 const secret=()=>randomBytes(32).toString('base64url');
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 const matches=(left:string,right:string)=>{const a=Buffer.from(left),b=Buffer.from(right);return a.length===b.length&&timingSafeEqual(a,b);};
@@ -120,6 +122,7 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
       if ((registration && resume) || callbackPath === MERCHANT_SIGN_IN_CALLBACK) {
         url.searchParams.set('prompt', 'login');
       }
+      if (registration && resume) url.searchParams.set('acr_values', COGNITO_AUTHENTICATOR_LEVEL);
       // The HTTP adapter must set browserBinding in an HttpOnly, Secure, SameSite=Lax,
       // host-only cookie with Path=/ and Max-Age=600. Never return it in page JSON.
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};
@@ -154,8 +157,9 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
           ...(data.refresh_token?{refreshToken:data.refresh_token}:{}),expiresIn:data.expires_in},attempt.nonce,attempt.registrationStoreName);
         if(!opaque(session.sessionToken))throw new OwnerLoginError();
         return {sessionToken:session.sessionToken,returnTo:attempt.returnTo};
-      }catch{
+      }catch(error){
         dependencies.reportCallbackFailure?.(stage);
+        if (registration && stage === 'merchant_completion' && error instanceof MerchantAuthenticatorRequired) throw error;
         throw new OwnerLoginError();
       }
     },

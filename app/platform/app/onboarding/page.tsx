@@ -16,12 +16,13 @@ export default async function MerchantOnboardingPage({
 }) {
   const { error, resume, view, intent } = await searchParams;
   const destination = merchantWorkspaceResume(resume);
-  const failedAction = error === "registration_failed" ? "signup" :
+  const failedAction = error === "registration_authenticator_required" ? "signup authenticator" :
+    error === "registration_failed" ? "signup" :
     error === "merchant_sign_in_failed" ? "sign in" :
     error === "merchant_unavailable" ? "unavailable" : undefined;
   const session = await getMerchantPreviewSession();
   const explicitEntry = !destination && view !== "brief" && (intent === "signup" || intent === "signin");
-  if (failedAction === "signup" || failedAction === "sign in" || (explicitEntry && !failedAction)) {
+  if (failedAction === "signup" || failedAction === "signup authenticator" || failedAction === "sign in" || (explicitEntry && !failedAction)) {
     return <MerchantOnboardingView accountEnabled={Boolean(session)} destination={destination}
       failedAction={failedAction} intent={intent === "signup" ? "signup" : "signin"} />;
   }

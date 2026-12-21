@@ -297,9 +297,9 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
     mode: "preview" as const, deployment: "preview", origin, domainPrefix: "zayvi-preview", provider: config,
     context: { key: "merchant-registration", defaultPath: "/platform/app/onboarding", allowedPaths: ["/platform/app/onboarding"] },
   };
-  const startRequest = () => new Request(origin + MERCHANT_REGISTRATION_START, {
+  const startRequest = (resume = false) => new Request(origin + MERCHANT_REGISTRATION_START, {
     method: "POST", headers: { origin },
-    body: new URLSearchParams({ storeName: names }),
+    body: new URLSearchParams({ storeName: names, ...(resume ? { mode: "resume" } : {}) }),
   });
   assert.equal((await createPreviewMerchantRegistrationRuntime({ ...runtimeConfig, deployment: "production" }).start(startRequest())).status, 503);
   const handlers = createPreviewMerchantRegistrationRuntime(runtimeConfig, {
@@ -336,8 +336,8 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
       return Response.json({ access_token: pair.accessToken, id_token: pair.idToken, token_type: "Bearer", expires_in: 600 });
     }) as typeof fetch,
   });
-  async function start() {
-    const started = await handlers.start(startRequest());
+  async function start(resume = false) {
+    const started = await handlers.start(startRequest(resume));
     assert.equal(started.status, 303);
     const location = new URL(started.headers.get("location")!);
     authNonce = location.searchParams.get("nonce")!;
@@ -349,11 +349,12 @@ test("Preview signup connects the hosted callback to a dedicated signed private 
   }
   failVerification = true;
   const denied = await handlers.callback(await start());
+  assert.equal(denied.headers.get("location"), origin + "/platform/app/onboarding?error=registration_authenticator_required");
   assert(!denied.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert.equal(message, undefined);
 
   failVerification = false;
-  const completed = await handlers.callback(await start());
+  const completed = await handlers.callback(await start(true));
   assert.equal(completed.headers.get("location"), origin + "/platform/app/onboarding");
   assert(completed.headers.get("set-cookie")!.includes(MERCHANT_SESSION_COOKIE));
   assert(message && committed);
