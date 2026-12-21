@@ -1,3 +1,4 @@
+import { merchantSquareOrderIdentity } from "./merchant-square-order-reference";
 import { createHash } from "node:crypto";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
@@ -45,9 +46,7 @@ export async function recordMerchantSquareOrder(
   const { tenantId, store } = context;
   if (order.storeId !== store.id) return false;
 
-  const digest = createHash("sha256").update(order.squareOrderId).digest("hex");
-  const orderKey = "merchant-square:" + digest;
-  const orderNumber = "SQ-TEST-" + digest.slice(0, 32);
+  const { orderKey, orderNumber } = merchantSquareOrderIdentity(order.squareOrderId);
   const fingerprint = createHash("sha256").update(JSON.stringify([
     order.storeId, order.productId, order.productName, order.squareOrderId, order.paymentId,
     order.amountMinor, order.priceMinor, order.deliveryMinor,

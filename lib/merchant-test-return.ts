@@ -1,6 +1,6 @@
 export const testReturnSteps = ["dispatch", "deliver", "request", "approve", "receive", "refund"] as const;
 export type TestReturnStep = typeof testReturnSteps[number];
-export type TestReturnProgress = { step: TestReturnStep; updatedAt: string; refundId?: string };
+export type TestReturnProgress = { step: TestReturnStep; updatedAt: string; refundId?: string; events?: Partial<Record<TestReturnStep, string>> };
 
 export const testReturnLabels: Record<TestReturnStep, string> = {
   dispatch: "Dispatch simulated",
@@ -22,10 +22,17 @@ export function testReturnStep(value: unknown): value is TestReturnStep {
 
 export function parseTestReturnProgress(value: unknown): TestReturnProgress | null {
   if (!value || typeof value !== "object") return null;
-  const { step, updatedAt, refundId } = value as Record<string, unknown>;
+  const { step, updatedAt, refundId, events } = value as Record<string, unknown>;
   if (!testReturnStep(step) || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt)) ||
       (refundId !== undefined && (step !== "refund" || !testProviderReference(refundId)))) return null;
-  return { step, updatedAt, ...(typeof refundId === "string" ? { refundId } : {}) };
+  const timestamps: Partial<Record<TestReturnStep, string>> = {};
+  if (events && typeof events === "object") {
+    for (const name of testReturnSteps.slice(0, testReturnSteps.indexOf(step) + 1)) {
+      const at = (events as Record<string, unknown>)[name];
+      if (typeof at === "string" && Number.isFinite(Date.parse(at))) timestamps[name] = at;
+    }
+  }
+  return { step, updatedAt, ...(Object.keys(timestamps).length ? { events: timestamps } : {}), ...(typeof refundId === "string" ? { refundId } : {}) };
 }
 
 export function testProviderReference(value: unknown): value is string {

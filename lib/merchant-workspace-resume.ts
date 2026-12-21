@@ -1,3 +1,5 @@
+import { merchantOrderReference, merchantOrdersPath, testOrderTrackingPath } from "./merchant-order-links";
+import { testOrderReference } from "./merchant-test-return";
 import { parseMerchantVariantSku } from "./merchant-variants";
 import { hammyMerchantCataloguePath } from "./hammy-merchant-catalogue";
 import { parseMerchantCheckoutProduct, parseHammySquareVariant } from "./merchant-square-quote";
@@ -17,6 +19,13 @@ export function merchantWorkspaceResume(value: unknown): string | undefined {
       value === preview + "?shop=collections" || value === preview + "?market=GB&shop=collections" ||
       value === preview + "?market=NG&shop=collections" || collection.test(value) || marketplaceCheckout.test(value)) return value;
 
+  if (value.startsWith(merchantOrdersPath + "/")) {
+    try {
+      const reference = decodeURIComponent(value.slice(merchantOrdersPath.length + 1));
+      if (merchantOrderReference(reference) && value === merchantOrdersPath + "/" + encodeURIComponent(reference)) return value;
+    } catch { return undefined; }
+  }
+  if (value.startsWith(testOrderTrackingPath + "/") && testOrderReference(value.slice(testOrderTrackingPath.length + 1))) return value;
   const selected = storefrontCheckout.exec(value);
   if (!selected) return;
   const [, market, product, hammy, variant] = selected;

@@ -1,3 +1,4 @@
+import { testOrderTrackingHref } from "@/lib/merchant-order-links";
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { storeMayUseConnection } from "@/lib/store-payment-scope";
@@ -172,8 +173,8 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
                   {marketplace ? "Return to Marketplace" : `Return to ${store.name}`}
                 </Link>
                 {shopper && order && (
-                  <Link className={checkoutStyles.secondaryAction} href={`${testOrdersPath}&q=${encodeURIComponent(order.reference)}`}>
-                    View this test order <ArrowRight size={17} aria-hidden="true" />
+                  <Link className={checkoutStyles.secondaryAction} href={testOrderTrackingHref(order.reference) ?? testOrdersPath}>
+                    Track this test order <ArrowRight size={17} aria-hidden="true" />
                   </Link>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { merchantOrderReference } from "./merchant-order-links";
 import { parseTestReturnProgress, type TestReturnProgress } from "./merchant-test-return";
 import { parseMerchantVariantSelection, type MerchantVariantSelection } from "./merchant-variants";
 import { parseSupplierSource, type MerchantSupplierSource } from "./merchant-first-product";
@@ -56,6 +57,7 @@ export type MerchantOrderSummary = {
   createdAt: string;
   preview: boolean;
   openReturns: number;
+  items?: Array<{ name: string; quantity: number }>;
   testReturnAvailable?: boolean;
   testReturn?: TestReturnProgress;
   testVariants?: MerchantVariantSelection[];
@@ -236,7 +238,13 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
         return variant ? [variant] : [];
       }) : [];
       const testReturn = preview ? parseTestReturnProgress(order.testReturn) : null;
-      result.push({ ...(preview && order.testReturnAvailable === true ? { testReturnAvailable: true } : {}), ...(testReturn ? { testReturn } : {}), ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const items = Array.isArray(order.items) ? order.items.flatMap((item: unknown) => {
+        if (!item || typeof item !== "object") return [];
+        const { name, quantity } = item as Record<string, unknown>;
+        return typeof name === "string" && name.length > 0 && name.length <= 200 &&
+          typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0 ? [{ name, quantity }] : [];
+      }) : [];
+      result.push({ ...(items.length ? { items } : {}), ...(preview && order.testReturnAvailable === true ? { testReturnAvailable: true } : {}), ...(testReturn ? { testReturn } : {}), ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -244,7 +252,8 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
   return result;
 }
 
-export async function listMerchantOrders(client: StoreDatabaseClient, context: StoreRequestContext) {
+export async function listMerchantOrders(client: StoreDatabaseClient, context: StoreRequestContext, reference?: string) {
+  if (reference !== undefined && !merchantOrderReference(reference)) throw new Error("Invalid order reference.");
   const { rows } = await client.query(`
     WITH commerce AS (
     SELECT o.order_number AS "orderNumber", o.market_code AS market, o.currency_code AS currency,
@@ -339,9 +348,14 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
       (o.source = 'preview' AND o.order_number LIKE 'SQ-TEST-%' AND o.payment_status IN ('paid', 'partially_refunded', 'refunded')) AS "testReturnAvailable",
       CASE WHEN o.source = 'preview' THEN
         (SELECT s.setup_profile->'merchantTestReturns'->o.order_number FROM public.stores s WHERE s.tenant_id = o.tenant_id AND s.id = o.store_id)
-      END AS "testReturn"
+      END AS "testReturn",
+      CASE WHEN $4::text IS NOT NULL THEN (
+        SELECT jsonb_agg(jsonb_build_object('name', line.product_name, 'quantity', line.quantity) ORDER BY line.id)
+        FROM (SELECT i.id, left(i.product_name, 200) AS product_name, i.quantity
+          FROM public.commerce_order_items i WHERE i.tenant_id = o.tenant_id AND i.order_id = o.id ORDER BY i.id LIMIT 100) line
+      ) END AS items
     FROM public.commerce_orders o
-    WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid
+    WHERE o.tenant_id = $1::uuid AND o.store_id = $2::uuid AND ($4::text IS NULL OR o.order_number = $4::text)
     ORDER BY o.created_at DESC, o.id DESC
     LIMIT 50
     ), kredal AS (
@@ -352,10 +366,13 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         true AS preview, 0 AS "openReturns", '[]'::jsonb AS returns, '[]'::jsonb AS shipments, '[]'::jsonb AS "supplierItems", '[]'::jsonb AS "supplierPurchases", NULL::jsonb AS "supplierDelivery",
         jsonb_build_array(history.value->'variant') AS "testVariants",
         (history.value ? 'checkout' OR s.setup_profile->'merchantTestCheckout'->>'reference' = history.key) AS "testReturnAvailable",
-        s.setup_profile->'merchantTestReturns'->history.key AS "testReturn"
+        s.setup_profile->'merchantTestReturns'->history.key AS "testReturn",
+        CASE WHEN $4::text IS NOT NULL THEN jsonb_build_array(jsonb_build_object('name',
+          COALESCE(history.value->'checkout'->'quote'->>'product', CASE WHEN s.setup_profile->'merchantTestCheckout'->>'reference' = history.key
+            THEN s.setup_profile->'merchantTestCheckout'->'quote'->>'product' END), 'quantity', 1)) END AS items
       FROM public.stores s
       CROSS JOIN LATERAL jsonb_each(COALESCE(s.setup_profile->'merchantKredalTestHistory', '{}'::jsonb)) history
-      WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid
+      WHERE s.tenant_id = $1::uuid AND s.id = $2::uuid AND ($4::text IS NULL OR history.key = $4::text)
         AND NOT EXISTS (SELECT 1 FROM commerce c WHERE c."orderNumber" = history.key)
     )
     SELECT * FROM commerce
@@ -363,7 +380,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
     SELECT * FROM kredal
     ORDER BY "createdAt" DESC, "orderNumber" DESC
     LIMIT 50
-  `, [context.tenantId, context.store.id, context.store.status === "active" && hasTenantPermission(context.role, "orders.manage")]);
+  `, [context.tenantId, context.store.id, context.store.status === "active" && hasTenantPermission(context.role, "orders.manage"), reference ?? null]);
   const orders = parseMerchantOrders(rows);
   if (!orders) throw new Error("Stored order summary is invalid.");
   return orders;

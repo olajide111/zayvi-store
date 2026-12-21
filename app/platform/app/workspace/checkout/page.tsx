@@ -1,3 +1,5 @@
+import { testOrderTrackingHref } from "@/lib/merchant-order-links";
+import { merchantSquareOrderIdentity } from "@/lib/merchant-square-order-reference";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -97,26 +99,30 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       : await (marketplace && productId ? readOlaMarketplaceSquareQuote(session, session.token, productId, manualSku ?? undefined)
         : sample ? readSquareSampleQuote(session, session.token) : readSquareQuote(session, session.token, productId, manualSku ?? undefined)).catch(() => null);
     let confirmedQuote: typeof quote = null;
+    let testOrderNumber: string | undefined;
     const result = squareReturn
       ? await verifySquareCheckout((await cookies()).get(squareCheckoutCookie)?.value, session.token, orderId, {
         // Square's hosted Sandbox panel can return without an order ID.
         allowMissingOrderId: true,
-        recordPayment: productId ? (payment, savedQuote) => {
+        recordPayment: productId ? async (payment, savedQuote) => {
           if (!savedQuote || savedQuote.productId !== productId || savedQuote.total !== payment.amountMinor ||
               Boolean(savedQuote.marketplace) !== marketplace) return Promise.resolve(false);
           if (Boolean(savedQuote.variantSku) !== hammyCheckout ||
               (savedQuote.manualVariant?.sku ?? savedQuote.variantSku) !== (variantSku ?? undefined)) return Promise.resolve(false);
           confirmedQuote = savedQuote;
-          return session.runtime.recordSquareOrder(session.token!, {
+          const saved = await session.runtime.recordSquareOrder(session.token!, {
             ...payment, storeId: savedQuote.storeId, productId, productName: savedQuote.product,
             priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
             ...(savedQuote.variantSku ? { variantSku: savedQuote.variantSku } : {}),
             ...(savedQuote.manualVariant ? { manualVariant: savedQuote.manualVariant } : {}),
           });
+          if (saved) testOrderNumber = merchantSquareOrderIdentity(payment.squareOrderId).orderNumber;
+          return saved;
         } : undefined,
       }).catch(() => "unavailable")
       : null;
     const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+    const trackingHref = testOrderNumber && testOrderTrackingHref(testOrderNumber);
     const summaryQuote = squareReturn && productId ? confirmedQuote : quote;
     return (
       <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} summary={summaryQuote && (
@@ -148,6 +154,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 result === "pending" ? "Square has not confirmed payment yet. Refresh this page to check again." :
                 "Zayvi could not verify this test payment. Check the Square sandbox dashboard."}</p>}
               <div className={checkoutStyles.resultLinks}>
+                {result === "paid" && trackingHref && <Link className={checkoutStyles.secondaryAction} href={trackingHref}>Track this test order</Link>}
                 {result === "paid" && productId && (
                   <Link className={checkoutStyles.primaryAction} href="/platform/app/workspace/orders?view=test">View test orders</Link>
                 )}
