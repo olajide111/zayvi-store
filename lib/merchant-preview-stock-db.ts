@@ -5,7 +5,8 @@ import type { PreviewStockReleaseReason } from "./merchant-preview-stock-history
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
-type StockScope = { tenantId: string; storeId: string };
+export type PreviewStockScope = { tenantId: string; storeId: string };
+type StockScope = PreviewStockScope;
 type Stock = { holds: PreviewStockHold[]; used: Record<string, number>; sales: Record<string, string> };
 
 async function readStock(client: StoreDatabaseClient, { tenantId, storeId }: StockScope, lock: boolean): Promise<Stock & { pendingKredalReference?: string }> {
@@ -34,6 +35,23 @@ async function saveStock(client: StoreDatabaseClient, scope: StockScope, { holds
     UPDATE public.stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock}',$3::jsonb)
     WHERE tenant_id=$1 AND id=$2
   `, [scope.tenantId, scope.storeId, JSON.stringify({ holds, used, sales })]);
+}
+
+export async function readExpiredPreviewHolds(client: StoreDatabaseClient, scope: StockScope) {
+  const { holds } = await readStock(client, scope, false);
+  return holds.filter(hold => hold.expiresAt <= Date.now());
+}
+
+export async function releaseExpiredSquareHold(client: StoreDatabaseClient, scope: StockScope,
+  reference: string, square: NonNullable<PreviewStockHold["square"]>) {
+  const stock = await readStock(client, scope, true);
+  const hold = stock.holds.find(item => item.market === "GB" && item.reference === reference && item.expiresAt <= Date.now() &&
+    item.square?.orderId === square.orderId && item.square.linkId === square.linkId);
+  if (!hold) return false;
+  await recordExpiredPreviewStockRelease(client, scope, hold, "cancelled");
+  stock.holds = stock.holds.filter(item => item !== hold);
+  await saveStock(client, scope, stock);
+  return true;
 }
 
 function stockKey({ market, productId, sku }: Pick<PreviewStockHold, "market" | "productId" | "sku">) {

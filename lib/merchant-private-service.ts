@@ -13,6 +13,7 @@ import { createMerchantSessionDispatcher } from "./merchant-session-lifecycle-rp
 import { createPostgresMerchantSessionLifecycle, createPostgresOwnerSessions } from "./owner-sessions";
 import { createStoreDatabaseAdapters, type StoreDatabaseClient, type StoreDatabasePool } from "./store-database";
 import { createTenantMembershipDirectory } from "./tenant-membership-directory";
+import { createPrivatePreviewStockSweep, previewStockSweepOperation, type PreviewStockSweepRequest } from "./merchant-preview-stock-sweep";
 import { createPrivateSquareStock, createPrivateMerchantTestReturn, createPrivateMerchantSquareOrder, createPrivateMerchantOrders, createPrivateMerchantShipment, createPrivateMerchantSupplierPurchase, createPrivateMerchantTestCheckout, createPrivateMerchantKredal, createPrivateMerchantDelivery, createPrivateMerchantContent, createPrivateMerchantFirstProduct, createPrivateMerchantStoreSummary } from "./owner-store-summary-rpc";
 
 /** Direct private Lambda payload only. IAM must authenticate the caller before invocation. */
@@ -57,10 +58,13 @@ export function createMerchantPrivateService(
   const marketplace = createPrivateMarketplaceReview(proofKey, dependencies.registrationPool, database);
   const staffSourcing = createPrivateStaffSourcing(proofKey, dependencies.registrationPool);
   const firstProduct = createPrivateMerchantFirstProduct(config, proofKey, storeAccess);
+  const stockSweep = createPrivatePreviewStockSweep(proofKey, config.providerIssuer, lookup, database);
 
   return async (event: unknown): Promise<unknown> => {
     if (event && typeof event === "object" && "operation" in event) {
       switch (event.operation) {
+        case previewStockSweepOperation:
+          return stockSweep(event as PreviewStockSweepRequest);
         case "owner.attempt.create":
         case "owner.attempt.consume":
           return attempt(event);

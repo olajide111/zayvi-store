@@ -5,6 +5,11 @@ import { merchantPreviewOrigin } from "./merchant-preview-connection";
 const merchantDomainPrefix = "zayvi-preview-merchants-001961766018";
 const merchantClientId = "1ftq5s1goblb1aj2k4cablonu5";
 
+export const merchantPreviewLambda = {
+  roleArn: "arn:aws:iam::001961766018:role/zayvi-preview-merchant-registration-vercel",
+  functionArn: "arn:aws:lambda:eu-west-2:001961766018:function:zayvi-preview-merchant-registration:live",
+};
+
 export function merchantPreviewLogoutUrl() {
   const url = new URL("/logout", cognitoHostedOrigin(merchantDomainPrefix, process.env.ZAYVI_MERCHANT_BRANDED_LOGIN === "true"));
   url.searchParams.set("client_id", merchantClientId);
@@ -49,10 +54,7 @@ export function getMerchantPreviewRuntime(env: Record<string, string | undefined
         clientId: merchantClientId,
         requiredScopes: ["zayvi/store.access"],
       },
-    }, {
-      roleArn: "arn:aws:iam::001961766018:role/zayvi-preview-merchant-registration-vercel",
-      functionArn: "arn:aws:lambda:eu-west-2:001961766018:function:zayvi-preview-merchant-registration:live",
-    }, {
+    }, merchantPreviewLambda, {
       keys: { attemptEncryption, registrationProof, limiterHash },
       tokenEncryption,
       reportFailure(flow, stage) {
