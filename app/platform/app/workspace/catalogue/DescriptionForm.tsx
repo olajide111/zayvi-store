@@ -2,7 +2,9 @@
 
 import { useActionState, useRef, useState } from "react";
 import { merchantSalesChannels, supplierPlatforms, type MerchantSalesChannel, type MerchantSupplierSource } from "@/lib/merchant-first-product";
-import { maxMerchantVariants, maxMerchantVariantStock, type MerchantVariant } from "@/lib/merchant-variants";
+import { mergeMerchantVariantCsv } from "@/lib/merchant-variant-import";
+import ImportVariantCsv from "./ImportVariantCsv";
+import { maxMerchantVariants, maxMerchantVariantStock, parseMerchantVariants, type MerchantVariant } from "@/lib/merchant-variants";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
@@ -84,6 +86,18 @@ export default function DescriptionForm({ id, description, category, supplier, v
             const key = nextRowKey.current++;
             setRows(current => [...current, { key, size: "", sku: "", stock: "0" }]);
           }}>Add size</button>
+        <ImportVariantCsv onImport={imported => {
+          const current = parseMerchantVariants(rows.map(row => ({
+            ...row, stock: /^\d{1,6}$/.test(row.stock) ? Number(row.stock) : null,
+          })));
+          if (!current) return "Complete or remove the unfinished size rows before importing.";
+          const next = mergeMerchantVariantCsv(current, imported);
+          if (!next) return `Check for repeated sizes and keep the draft to ${maxMerchantVariants} sizes or fewer.`;
+          const keys = new Map(rows.map(row => [row.sku.trim().toLowerCase(), row.key]));
+          setRows(next.map(row => ({
+            ...row, stock: String(row.stock), key: keys.get(row.sku.toLowerCase()) ?? nextRowKey.current++,
+          })));
+        }} />
       </fieldset>
       <details className={workspace.draftEstimate}>
         <summary>Edit Source by Link</summary>
