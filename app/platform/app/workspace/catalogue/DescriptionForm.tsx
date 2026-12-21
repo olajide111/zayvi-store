@@ -14,7 +14,7 @@ export default function DescriptionForm({ id, description, category, supplier, v
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [brandValue, setBrandValue] = useState(brand ?? "");
   const [videoValue, setVideoValue] = useState(videoUrl ?? "");
-  const [rows, setRows] = useState(() => variants.map((row, index) => ({ ...row, stock: String(row.stock), key: index })));
+  const [rows, setRows] = useState(() => variants.map((row, index) => ({ ...row, stock: String(row.stock), price: row.price ?? "", sizeNote: row.sizeNote ?? "", key: index })));
   const nextRowKey = useRef(variants.length);
   const [descriptionValue, setDescriptionValue] = useState(description);
   const [source, setSource] = useState({
@@ -62,7 +62,7 @@ export default function DescriptionForm({ id, description, category, supplier, v
       <fieldset className={workspace.variantEditor} disabled={pending}>
         <legend>Size variants</legend>
         <input type="hidden" name="editVariants" value="1" />
-        <p>Set a SKU and available stock for each size. Buyers select a size before adding it to the bag. A stock quantity of zero marks a size as sold out.</p>
+        <p>Set a SKU and available stock for each size. Buyers select a size before adding it to the bag. A stock quantity of zero marks a size as sold out. A blank price uses the product price. Custom size prices apply to your storefront.</p>
         {rows.map((row, index) => (
           <div className={workspace.variantRow} key={row.key}>
             {([["size", "Size"], ["sku", "SKU"], ["stock", "Stock"]] as const).map(([field, label]) => (
@@ -79,23 +79,37 @@ export default function DescriptionForm({ id, description, category, supplier, v
             ))}
             <button type="button" className={styles.secondary} aria-label={`Remove variant ${index + 1}`}
               onClick={() => setRows(current => current.filter(item => item.key !== row.key))}>Remove</button>
+            <label>Storefront price (optional)
+              <input name="variantPrice" type="number" min="0.01" max="99999999.99" step="0.01" value={row.price}
+                onChange={event => {
+                  const price = event.target.value;
+                  setRows(current => current.map(item => item.key === row.key ? { ...item, price } : item));
+                }} />
+            </label>
+            <label className={workspace.variantNote}>Size or fit notes (optional)
+              <input name="variantNote" maxLength={100} value={row.sizeNote}
+                onChange={event => {
+                  const sizeNote = event.target.value;
+                  setRows(current => current.map(item => item.key === row.key ? { ...item, sizeNote } : item));
+                }} />
+            </label>
           </div>
         ))}
         <button type="button" className={styles.secondary} disabled={rows.length >= maxMerchantVariants}
           onClick={() => {
             const key = nextRowKey.current++;
-            setRows(current => [...current, { key, size: "", sku: "", stock: "0" }]);
+            setRows(current => [...current, { key, size: "", sku: "", stock: "0", price: "", sizeNote: "" }]);
           }}>Add size</button>
         <ImportVariantCsv onImport={imported => {
           const current = parseMerchantVariants(rows.map(row => ({
-            ...row, stock: /^\d{1,6}$/.test(row.stock) ? Number(row.stock) : null,
+            ...row, stock: /^\d{1,6}$/.test(row.stock) ? Number(row.stock) : null, price: row.price || undefined,
           })));
           if (!current) return "Complete or remove the unfinished size rows before importing.";
           const next = mergeMerchantVariantCsv(current, imported);
           if (!next) return `Check for repeated sizes and keep the draft to ${maxMerchantVariants} sizes or fewer.`;
           const keys = new Map(rows.map(row => [row.sku.trim().toLowerCase(), row.key]));
           setRows(next.map(row => ({
-            ...row, stock: String(row.stock), key: keys.get(row.sku.toLowerCase()) ?? nextRowKey.current++,
+            ...row, stock: String(row.stock), price: row.price ?? "", sizeNote: row.sizeNote ?? "", key: keys.get(row.sku.toLowerCase()) ?? nextRowKey.current++,
           })));
         }} />
       </fieldset>

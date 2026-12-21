@@ -338,21 +338,20 @@ function checkedCheckoutProduct(value:unknown){
  return productId;
 }
 
-type CheckoutProductInput = { productId: string; variantSku?: string };
-function checkedCheckoutSelection(value: unknown): [productId?: string, variantSku?: string] {
- if(record(value)&&exact(value,['productId','variantSku'])){
-  const productId=checkedCheckoutProduct(value.productId);
-  const sku=parseMerchantVariantSku(value.variantSku);
-  if(!productId||!sku)throw new OwnerOperationUnavailable();
-  return [productId,sku];
- }
- return [checkedCheckoutProduct(value)];
+type CheckoutProductInput = { productId: string; variantSku?: string; marketplace?: true };
+function checkedCheckoutSelection(value: unknown): [productId?: string, variantSku?: string, marketplace?: boolean] {
+ if(!record(value))return [checkedCheckoutProduct(value)];
+ const productId=checkedCheckoutProduct(value.productId);
+ const sku=value.variantSku===undefined?undefined:parseMerchantVariantSku(value.variantSku);
+ if(!productId||sku===null||(value.marketplace!==undefined&&value.marketplace!==true)||
+   !Object.keys(value).every(key=>["productId","variantSku","marketplace"].includes(key)))throw new OwnerOperationUnavailable();
+ return [productId,sku,value.marketplace===true];
 }
 
-function checkoutProductInput(productId?:string,variantSku?:string) {
- if(variantSku===undefined)return checkedCheckoutProduct(productId);
- const [id,sku]=checkedCheckoutSelection({productId,variantSku});
- return {productId:id!,variantSku:sku!};
+function checkoutProductInput(productId?:string,variantSku?:string,marketplace=false) {
+ if(variantSku===undefined&&!marketplace)return checkedCheckoutProduct(productId);
+ const [id,sku,channel]=checkedCheckoutSelection({productId,variantSku,marketplace:marketplace?true:undefined});
+ return {productId:id!,...(sku?{variantSku:sku}:{}),...(channel?{marketplace:true as const}:{})};
 }
 
 function checkedCheckoutReference(value:unknown){
@@ -366,10 +365,10 @@ export function createRemoteMerchantTestCheckout(input:MerchantSummaryConfig,sec
  const save=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-save'),checkoutSaveProtocol,dependencies,checkedCheckout);
  const restart=createRemoteStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,checkedCheckout);
  return {
-  read:(token:string,productId?:string,variantSku?:string)=>read(token,checkoutProductInput(productId,variantSku)),
-  start:(token:string,productId?:string,variantSku?:string)=>start(token,checkoutProductInput(productId,variantSku)),
-  restart:(token:string,reference:string,productId?:string,variantSku?:string)=> {
-   const selection=checkoutProductInput(productId,variantSku);
+  read:(token:string,productId?:string,variantSku?:string,marketplace=false)=>read(token,checkoutProductInput(productId,variantSku,marketplace)),
+  start:(token:string,productId?:string,variantSku?:string,marketplace=false)=>start(token,checkoutProductInput(productId,variantSku,marketplace)),
+  restart:(token:string,reference:string,productId?:string,variantSku?:string,marketplace=false)=> {
+   const selection=checkoutProductInput(productId,variantSku,marketplace);
    const checked=checkedCheckoutReference(reference);
    return restart(token,selection===undefined?checked:typeof selection==='string'
     ?{reference:checked,productId:selection}:{reference:checked,...selection});
@@ -512,9 +511,9 @@ export function createPrivateMerchantTestCheckout(input:MerchantSummaryConfig,se
   (client,context,payment)=>saveTestCheckoutPayment(client,context,checkedCheckoutPayment(payment)));
  const restart=createPrivateStoreOperation(registeredMerchantStore(input,secret,'checkout-restart'),checkoutRestartProtocol,dependencies,
   (client,context,value)=>{
-   if(record(value)&&(exact(value,['reference','productId'])||exact(value,['reference','productId','variantSku']))){
-    const selection=value.variantSku===undefined?value.productId:{productId:value.productId,variantSku:value.variantSku};
-    return startTestCheckout(client,context,checkedCheckoutReference(value.reference),...checkedCheckoutSelection(selection));
+   if(record(value)){
+    const {reference,...selection}=value;
+    return startTestCheckout(client,context,checkedCheckoutReference(reference),...checkedCheckoutSelection(selection));
    }
    return startTestCheckout(client,context,checkedCheckoutReference(value));
   });

@@ -19,7 +19,7 @@ type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>
 };
 type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
 
-export async function readSquareQuote(session: MerchantSession, token: string, productId?: string, variantSku?: string): Promise<SquareQuote | null> {
+export async function readSquareQuote(session: MerchantSession, token: string, productId?: string, variantSku?: string, useListingPrice = false): Promise<SquareQuote | null> {
   if (productId !== undefined && !parseMerchantCheckoutProduct(productId)) return null;
   const [product, delivery, store] = await Promise.all([
     productId === undefined
@@ -28,7 +28,7 @@ export async function readSquareQuote(session: MerchantSession, token: string, p
     session.runtime.delivery.read(token, "GB"),
     session.runtime.readStore(token),
   ]);
-  return store ? buildMerchantSquareQuote(store.id, product, delivery, productId, variantSku) : null;
+  return store ? buildMerchantSquareQuote(store.id, product, delivery, productId, variantSku, useListingPrice) : null;
 }
 
 export async function readSquareSampleQuote(session: MerchantSession, token: string): Promise<SquareQuote | null> {
@@ -41,7 +41,7 @@ export async function readSquareSampleQuote(session: MerchantSession, token: str
 export async function readOlaMarketplaceSquareQuote(session: MerchantSession, token: string, productId: string, variantSku?: string): Promise<SquareQuote | null> {
   const listing = await readOlaMarketplaceCheckoutListing(session.runtime, token, "GB", productId);
   if (!listing) return null;
-  const quote = await readSquareQuote(session, token, productId, variantSku);
+  const quote = await readSquareQuote(session, token, productId, variantSku, true);
   if (!quote || quote.product !== listing.name || quote.price !== Math.round(Number(listing.price) * 100)) return null;
   return { ...quote, marketplace: true };
 }

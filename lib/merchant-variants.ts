@@ -1,5 +1,5 @@
 export type MerchantVariantSelection = { sku: string; size: string };
-export type MerchantVariant = MerchantVariantSelection & { stock: number };
+export type MerchantVariant = MerchantVariantSelection & { stock: number; price?: string; sizeNote?: string };
 
 export const maxMerchantVariants = 12;
 export const maxMerchantVariantStock = 999999;
@@ -24,13 +24,20 @@ export function parseMerchantVariants(value: unknown): MerchantVariant[] | null 
   for (const item of value) {
     const selection = parseMerchantVariantSelection(item);
     const stock = item?.stock;
+    const price = item?.price;
+    const sizeNote = item?.sizeNote;
+    if (price !== undefined && (typeof price !== "string" || !/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0)) return null;
+    if (sizeNote !== undefined && (typeof sizeNote !== "string" || sizeNote.length > 100 || /\p{Cc}/u.test(sizeNote))) return null;
     if (!selection || !Number.isInteger(stock) || stock < 0 || stock > maxMerchantVariantStock) return null;
     const sku = selection.sku.toLowerCase();
     const size = selection.size.toLowerCase();
     if (skus.has(sku) || sizes.has(size)) return null;
     skus.add(sku);
     sizes.add(size);
-    result.push({ ...selection, stock });
+    result.push({
+      ...selection, stock, ...(price !== undefined ? { price: Number(price).toFixed(2) } : {}),
+      ...(sizeNote?.trim() ? { sizeNote: sizeNote.trim() } : {}),
+    });
   }
   return result;
 }
@@ -40,6 +47,10 @@ export function selectMerchantVariant(variants: MerchantVariant[] | undefined, s
   if (!variants?.length && sku === undefined) return undefined;
   const variant = variants?.find(item => item.sku === sku && item.stock > 0);
   return variant ? { sku: variant.sku, size: variant.size } : null;
+}
+
+export function merchantVariantPrice(basePrice: string, variants: MerchantVariant[] | undefined, sku?: string) {
+  return variants?.find(variant => variant.sku === sku && variant.stock > 0)?.price ?? basePrice;
 }
 
 export function previewVariantBagId(productId: string, sku?: string) {

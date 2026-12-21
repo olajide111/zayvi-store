@@ -144,8 +144,9 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     const base = { id, name, price: themeProduct.price, formattedPrice: price, currency, checkoutHref };
     if (!variants?.length) return [base];
     if (id === "first-product") return [];
-    return variants.filter(variant => variant.stock > 0).map(({ sku, size }) => ({
+    return variants.filter(variant => variant.stock > 0).map(({ sku, size, price: sizePrice }) => ({
       ...base, id: previewVariantBagId(id, sku), sku, size,
+      ...(sizePrice ? { price: Number(sizePrice), formattedPrice: formatPrice(sizePrice) } : {}),
       checkoutHref: `${checkoutHref}&variant=${encodeURIComponent(sku)}`,
     }));
   });

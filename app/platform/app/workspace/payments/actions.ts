@@ -121,8 +121,8 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     const checkout = session.runtime.checkout;
     if (intent !== "verify") {
       const { order } = intent === "restart" && typeof previousReference === "string"
-        ? await checkout.restart(session.token, previousReference, productId, variantSku)
-        : await checkout.start(session.token, productId, variantSku);
+        ? await checkout.restart(session.token, previousReference, productId, variantSku, marketplace)
+        : await checkout.start(session.token, productId, variantSku, marketplace);
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (order.connectionId !== connection.id) return { error: "Reopen Payments to refresh your test checkout." };
       if (listing && (order.productId !== listing.id || order.quote.product !== listing.name ||

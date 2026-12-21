@@ -34,7 +34,7 @@ export function mergeMerchantVariantCsv(current: MerchantVariant[], imported: Me
   for (const row of imported) {
     const key = row.sku.toLowerCase();
     const existing = variants.get(key);
-    variants.set(key, existing ? { ...row, sku: existing.sku } : row);
+    variants.set(key, existing ? { ...existing, ...row, sku: existing.sku } : row);
   }
   return parseMerchantVariants([...variants.values()]);
 }

@@ -97,20 +97,22 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
     : null;
   const canReplace = binding === "different_store" || binding === "different_payee" || binding === "revoked";
   const checkout = setup?.ready && binding === "active"
-    ? await session.runtime.checkout.read(session.token, productId, variantSku).catch(() => null)
+    ? await session.runtime.checkout.read(session.token, productId, variantSku, marketplace).catch(() => null)
     : null;
   const order = checkout?.order;
   const payment = order?.payment;
   const canRetry = payment?.status === "expired" || payment?.status === "failed" || payment?.status === "cancelled";
-  const differentSelection = Boolean(order && productId &&
+  const differentProductOrSize = Boolean(order && productId &&
     (order.productId !== productId || order.quote.variant?.sku !== variantSku));
+  const isPaymentReturn = Boolean(order && !differentProductOrSize && testOrder === order.reference);
+  const differentSelection = differentProductOrSize || Boolean(order && productId && !isPaymentReturn &&
+    Boolean(order.marketplace) !== marketplace);
   const replaceCompleted = Boolean(shopper && differentSelection && payment && payment.status !== "pending");
   const quote = replaceCompleted ? checkout?.quote : order?.quote ?? checkout?.quote;
   const replacementQuote = differentSelection ? checkout?.quote : null;
   const currentCheckoutHref = order?.productId
-    ? `/platform/app/workspace/checkout?market=NG&product=${encodeURIComponent(order.productId)}${order.quote.variant ? `&variant=${encodeURIComponent(order.quote.variant.sku)}` : ""}`
+    ? `/platform/app/workspace/checkout?market=NG&product=${encodeURIComponent(order.productId)}${order.quote.variant ? `&variant=${encodeURIComponent(order.quote.variant.sku)}` : ""}${order.marketplace ? "&channel=marketplace" : ""}`
     : "/platform/app/workspace/checkout?market=NG";
-  const isPaymentReturn = Boolean(order && !differentSelection && testOrder === order.reference);
   const verifyOnReturn = isPaymentReturn && payment?.status === "pending";
   const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
 
