@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { cancelKredalPayment, createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
+import { createKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
@@ -13,6 +13,7 @@ import { acceptKredalTestPayment } from "@/lib/merchant-test-checkout-payment";
 import { merchantPreviewOrigin } from "@/lib/merchant-preview-connection";
 import { storeMayUseConnection } from "@/lib/store-payment-scope";
 import { getMerchantPreviewSession } from "../../merchant-session";
+import { verifyKredalTestPayment } from "./verify-test-payment";
 
 const paymentsPath = "/platform/app/workspace/payments";
 const checkoutPath = "/platform/app/workspace/checkout";
@@ -162,13 +163,7 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     } else {
       const { order } = await checkout.read(session.token);
       if (!order?.payment || order.connectionId !== connection.id || order.reference !== previousReference) return { error: "Reload the current test order before verifying payment." };
-      let provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
-      let verified = acceptKredalTestPayment(order, provider);
-      if (verified?.status === "pending" && order.stockHeldUntil && order.stockHeldUntil <= Date.now()) {
-        await cancelKredalPayment(order.connectionId, order.payment.paymentId).catch(() => null);
-        provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
-        verified = acceptKredalTestPayment(order, provider);
-      }
+      const verified = await verifyKredalTestPayment(order);
       if (!verified) throw new Error("Kredal payment verification did not match the test order.");
       const saved = await checkout.save(session.token, verified);
       refreshPaymentPages();
