@@ -3,7 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { parseMerchantCheckoutProduct } from "./merchant-first-product";
 import { finishPreviewStock, readExpiredPreviewHolds, releaseExpiredSquareHold, type PreviewStockScope } from "./merchant-preview-stock-db";
 import { parsePreviewStockReleaseReason } from "./merchant-preview-stock-history";
-import { parseSquareStockIds, type PreviewStockHold } from "./merchant-preview-stock";
+import { parseSquareStockIds, parseSquareStockQuote, type PreviewStockHold } from "./merchant-preview-stock";
+import { recordMerchantSquareOrder } from "./merchant-square-orders-db";
 import { parseTestCheckoutOrder, parseTestCheckoutPayment, type TestCheckoutPayment } from "./merchant-test-checkout";
 import { writeTestCheckoutOrder } from "./merchant-test-checkout-db";
 import type { createStoreDatabaseAdapters, StoreDatabaseClient } from "./store-database";
@@ -12,7 +13,8 @@ export const previewStockSweepOperation = "merchant.stock.sweep";
 export type PreviewStockSweepRequest = { operation: typeof previewStockSweepOperation; proof: string };
 type SweepCommand = { action: "list" } |
   { action: "release-square"; reference: string; square: NonNullable<PreviewStockHold["square"]> } |
-  { action: "release-kredal"; payment: TestCheckoutPayment };
+  { action: "record-square"; reference: string; square: NonNullable<PreviewStockHold["square"]>; paymentId: string; amountMinor: number } |
+  { action: "record-kredal" | "release-kredal"; payment: TestCheckoutPayment };
 const claims = { issuer: "urn:zayvi:preview:stock-worker", audience: "urn:zayvi:preview:merchant-stock-db", typ: "zayvi-stock-sweep+jwt" };
 const batchSize = 4;
 
@@ -55,7 +57,9 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
     });
     const subject = parseMerchantCheckoutProduct(payload.sub);
     const command = payload.command as SweepCommand | undefined;
-    if (!subject || !command || !["list", "release-square", "release-kredal"].includes(command.action)) throw new Error("Invalid stock sweep request.");
+    if (!subject || !command || !["list", "release-square", "record-square", "release-kredal", "record-kredal"].includes(command.action)) {
+      throw new Error("Invalid stock sweep request.");
+    }
     const { rows } = await lookup.query("SELECT tenant_id, store_id FROM zayvi_registration.find_store($1, $2)", [providerIssuer, subject]);
     const tenantId = parseMerchantCheckoutProduct(rows[0]?.tenant_id);
     const storeId = parseMerchantCheckoutProduct(rows[0]?.store_id);
@@ -72,11 +76,25 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
         return Boolean(square && reference && await releaseExpiredSquareHold(client, scope, reference, square));
       }
       const holds = await readExpiredPreviewHolds(client, scope);
+      if (command.action === "record-square") {
+        const square = parseSquareStockIds(command.square);
+        const reference = parseMerchantCheckoutProduct(command.reference);
+        if (!square || !reference || typeof command.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(command.paymentId)) return false;
+        const hold = holds.find(item => item.market === "GB" && item.reference === reference &&
+          item.square?.orderId === square.orderId && item.square.linkId === square.linkId);
+        const quote = parseSquareStockQuote(hold?.squareQuote);
+        if (!hold || !quote || quote.manualVariant.sku !== hold.sku || command.amountMinor !== quote.priceMinor + quote.deliveryMinor) return false;
+        return recordMerchantSquareOrder(client, { tenantId, store: { id: storeId } }, {
+          ...quote, storeId, productId: hold.productId, stockAttempt: reference, squareOrderId: square.orderId,
+          paymentId: command.paymentId, amountMinor: command.amountMinor,
+        });
+      }
       const kredal = await findKredalHold(client, scope, holds);
-      if (command.action === "release-kredal") {
+      if (command.action === "release-kredal" || command.action === "record-kredal") {
         const payment = parseTestCheckoutPayment(command.payment);
-        if (!kredal?.payment || !payment || !parsePreviewStockReleaseReason(payment.status) || payment.reference !== kredal.reference ||
+        if (!kredal?.payment || !payment || payment.reference !== kredal.reference ||
             payment.paymentId !== kredal.payment.paymentId) return false;
+        if (command.action === "record-kredal" ? payment.status !== "paid" : !parsePreviewStockReleaseReason(payment.status)) return false;
         return writeTestCheckoutOrder(client, tenantId, storeId, { ...kredal, payment });
       }
       // Checkout only gives the buyer a link after saving the provider payment.
@@ -91,7 +109,9 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
       // Older unconfirmed payments must not block checks for other expired holds.
       const offset = Math.floor(Date.now() / 60000) % (candidates.length || 1);
       const square = [...candidates.slice(offset), ...candidates.slice(0, offset)].slice(0, batchSize)
-        .map(({ reference, square }) => ({ reference, square }));
+        .map(({ reference, square, squareQuote }) => ({ reference, square,
+          ...(squareQuote ? { amountMinor: squareQuote.priceMinor + squareQuote.deliveryMinor } : {}),
+        }));
       return { square, kredal: kredal?.payment ? kredal : null, ...(unopenedReleased ? { unopenedReleased } : {}),
         seller: { id: storeId, name: store.name } };
     }));

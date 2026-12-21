@@ -50,7 +50,11 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
         if (command) {
           if (!checkout.linkId) throw new Error("Missing Square payment link.");
           const square = { orderId: checkout.orderId, linkId: checkout.linkId };
-          const attached = await session.runtime.squareStock(session.token, { action: "attach", reference: attemptId, square });
+          const attached = await session.runtime.squareStock(session.token, {
+            action: "attach", reference: attemptId, square,
+            quote: quote.manualVariant && { productName: quote.product, priceMinor: quote.price,
+              deliveryMinor: quote.shipping, manualVariant: quote.manualVariant },
+          });
           if (attached.state !== "saved") {
             await closeUnpaidSquareHold(square, true).catch(() => false);
             throw new Error("The stock hold expired before the link could open.");
