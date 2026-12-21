@@ -1,3 +1,4 @@
+import { merchantOrderHref } from "@/lib/merchant-order-links";
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import type { Metadata } from "next";
 import SupplierBuyingQueue from "./SupplierBuyingQueue";
@@ -195,6 +196,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                       <ChevronDown className={ordersStyles.chevron} size={18} aria-hidden="true" />
                     </summary>
                     <div className={ordersStyles.orderBody}>
+                      <Link className={workspace.inlineLink} href={merchantOrderHref(order.orderNumber)}>Open order details</Link>
                       {showTests && order.testReturnAvailable && <section aria-label="Preview delivery and return">
                         <h3>Preview delivery and return</h3>
                         <p>Dispatch, delivery and item receipt are simulated. Refunds are verified with the test payment provider.</p>
@@ -202,7 +204,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                         {testStep && <p>Test tracking · SIM-{order.orderNumber.slice(-8).toUpperCase()}</p>}
                         {order.testReturn?.refundId && <p>Provider refund · {order.testReturn.refundId}</p>}
                         {testStep === "refund" && <p>Verified full refund · {formatTotal(order.market, order.currency, Number(order.total))}</p>}
-                        {nextTestStep && <form action={advanceTestReturn.bind(null, order.orderNumber)}>
+                        {nextTestStep && <form action={advanceTestReturn.bind(null, order.orderNumber, "list")}>
                           <button className={workspace.secondaryButton} type="submit" name="step" value={nextTestStep}>
                             {{ dispatch: "Simulate dispatch", deliver: "Simulate delivery", request: "Request test return",
                               approve: "Approve test return", receive: "Receive test return", refund: "Check or retry test refund" }[nextTestStep]}

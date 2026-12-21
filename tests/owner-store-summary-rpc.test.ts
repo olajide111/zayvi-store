@@ -808,6 +808,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
     UPDATE commerce_payment_connections SET external_connection_id='kc_ola', status='active' WHERE store_id='${storeId}' AND platform='kredal' AND metadata->>'mode'='test';
    `);
    await assert.rejects(update(token,{reference:other,action:'dispatch'}),OwnerOperationUnavailable);
+   assert.deepEqual(await orders(token,other),[]);
+   await assert.rejects(async()=>orders(token,'../bad'),OwnerOperationUnavailable);
    const nigeria=(await orders(token)).find(order=>order.testVariants?.some(v=>v.sku==='NG-SHOE-42'));
    assert.ok(nigeria);
    for(const number of [reference,nigeria.orderNumber]){
@@ -824,8 +826,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
     const refund={reference:number,action:'record-refund',amountMinor:target.amountMinor,refundId:'test-refund-reference'} as const;
     assert.equal(await update(token,refund),true);
     assert.equal(await update(token,refund),true);
-    const order=(await orders(token)).find(order=>order.orderNumber===number);
+    const [order,...others]=await orders(token,number);
+    assert.equal(others.length,0);
+    assert.equal(order?.orderNumber,number);
     assert.equal(order?.testReturn?.step,'refund');
+    assert.equal(Object.keys(order.testReturn?.events ?? {}).length,6);
+    assert.ok(order.testReturn?.events?.deliver && order.testReturn?.events?.refund);
     assert.equal(order?.testReturn?.refundId,'test-refund-reference');
     assert.equal(order?.paymentStatus,'refunded');
     assert.equal(order?.fulfilmentStatus,'unfulfilled');

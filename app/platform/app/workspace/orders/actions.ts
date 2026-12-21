@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { confirmMerchantTestRefund } from "@/lib/merchant-test-refund-provider";
+import { merchantOrderHref, merchantOrderReference, testOrderTrackingHref } from "@/lib/merchant-order-links";
 import { testOrderReference, testReturnStep } from "@/lib/merchant-test-return";
 import { parseShipmentUpdate, parseSupplierPurchase } from "@/lib/merchant-orders";
 import { getMerchantPreviewSession } from "../../merchant-session";
@@ -27,6 +28,15 @@ export async function saveSupplierPurchase(form: FormData) {
 }
 
 export async function saveShipment(form: FormData) {
+  return recordShipment(form, path);
+}
+
+export async function updateOrderShipment(reference: string, form: FormData) {
+  if (!merchantOrderReference(reference)) redirect(path);
+  return recordShipment(form, merchantOrderHref(reference), reference);
+}
+
+async function recordShipment(form: FormData, destination: string, reference?: string) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
 
@@ -37,24 +47,31 @@ export async function saveShipment(form: FormData) {
     carrier: form.get("carrier"),
     trackingNumber: form.get("trackingNumber"),
   });
-  if (!update) redirect(`${path}?shipment=invalid`);
+  if (!update) redirect(`${destination}?shipment=invalid`);
 
   try {
+    if (reference) {
+      const [order] = await session.runtime.readOrders(session.token, reference);
+      if (!order?.shipments?.some(shipment => shipment.orderId === update.orderId &&
+        shipment.allocationId === update.allocationId && shipment.nextAction === update.action)) throw new Error("Shipment changed.");
+    }
     await session.runtime.updateShipment(session.token, update);
   } catch {
-    redirect(`${path}?shipment=unavailable`);
+    redirect(`${destination}?shipment=unavailable`);
   }
 
   revalidatePath(path);
-  redirect(`${path}?shipment=${update.action === "dispatch" ? "dispatched" : "delivered"}`);
+  revalidatePath(destination);
+  redirect(`${destination}?shipment=${update.action === "dispatch" ? "dispatched" : "delivered"}`);
 }
 
-export async function advanceTestReturn(reference: string, form: FormData) {
+export async function advanceTestReturn(reference: string, surface: "list" | "detail" | "buyer", form: FormData) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const action = form.get("step");
-  if (!testOrderReference(reference) || !testReturnStep(action)) redirect(path + "?view=test");
-  const destination = path + "?view=test&q=" + encodeURIComponent(reference);
+  if (!testOrderReference(reference) || !testReturnStep(action) || (surface === "buyer" && action !== "request")) redirect(path + "?view=test");
+  const destination = surface === "buyer" ? testOrderTrackingHref(reference) ?? path : surface === "detail"
+    ? merchantOrderHref(reference) : path + "?view=test&q=" + encodeURIComponent(reference);
   let result = "saved";
   try {
     if (action === "refund") {
@@ -78,5 +95,8 @@ export async function advanceTestReturn(reference: string, form: FormData) {
   }
   revalidatePath(path);
   revalidatePath("/platform/app/workspace/payments");
-  redirect(destination + "&testReturn=" + result);
+  revalidatePath(merchantOrderHref(reference));
+  const tracking = testOrderTrackingHref(reference);
+  if (tracking) revalidatePath(tracking);
+  redirect(destination + (surface === "list" ? "&" : "?") + "testReturn=" + result);
 }

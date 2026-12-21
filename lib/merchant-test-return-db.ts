@@ -87,8 +87,10 @@ export async function updateMerchantTestReturn(client: StoreDatabaseClient, cont
     }
   }
 
+  const updatedAt = new Date().toISOString();
   const saved: TestReturnProgress = {
-    step, updatedAt: new Date().toISOString(),
+    step, updatedAt,
+    events: { ...(progress ? { [progress.step]: progress.updatedAt, ...progress.events } : {}), [step]: updatedAt },
     ...(command.action === "record-refund" && command.refundId ? { refundId: command.refundId } : {}),
   };
   const { rows } = await client.query(`
