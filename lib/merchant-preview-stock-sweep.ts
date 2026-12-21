@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { parseMerchantCheckoutProduct } from "./merchant-first-product";
-import { readExpiredPreviewHolds, releaseExpiredSquareHold, type PreviewStockScope } from "./merchant-preview-stock-db";
+import { finishPreviewStock, readExpiredPreviewHolds, releaseExpiredSquareHold, type PreviewStockScope } from "./merchant-preview-stock-db";
 import { parsePreviewStockReleaseReason } from "./merchant-preview-stock-history";
 import { parseSquareStockIds, type PreviewStockHold } from "./merchant-preview-stock";
 import { parseTestCheckoutOrder, parseTestCheckoutPayment, type TestCheckoutPayment } from "./merchant-test-checkout";
@@ -31,13 +31,16 @@ export function createRemotePreviewStockSweep(proofKey: Uint8Array, subject: str
 async function findKredalHold(client: StoreDatabaseClient, scope: PreviewStockScope, holds: PreviewStockHold[]) {
   if (!holds.some(hold => hold.market === "NG")) return null;
   const { rows: [row] } = await client.query(`
-    SELECT s.setup_profile->'merchantTestCheckout' AS checkout
-    FROM public.stores s JOIN public.commerce_payment_connections c ON c.tenant_id=s.tenant_id AND c.store_id=s.id
-    WHERE s.tenant_id=$1 AND s.id=$2 AND c.platform='kredal' AND c.status='active' AND c.metadata->>'mode'='test'
-      AND c.external_connection_id=s.setup_profile->'merchantTestCheckout'->>'connectionId'
+    SELECT s.setup_profile->'merchantTestCheckout' AS checkout, EXISTS (
+      SELECT 1 FROM public.commerce_payment_connections c WHERE c.tenant_id=s.tenant_id AND c.store_id=s.id
+        AND c.platform='kredal' AND c.status='active' AND c.metadata->>'mode'='test'
+        AND c.external_connection_id=s.setup_profile->'merchantTestCheckout'->>'connectionId'
+    ) AS "connectionActive"
+    FROM public.stores s WHERE s.tenant_id=$1 AND s.id=$2
   `, [scope.tenantId, scope.storeId]);
   const order = parseTestCheckoutOrder(row?.checkout);
-  if (!order?.payeeVerified || order.payment?.status !== "pending" || !order.stockHeldUntil || order.stockHeldUntil > Date.now() ||
+  if (!order?.payeeVerified || (order.payment && (order.payment.status !== "pending" || row.connectionActive !== true)) ||
+      !order.stockHeldUntil || order.stockHeldUntil > Date.now() ||
       !holds.some(hold => hold.market === "NG" && hold.reference === order.reference && hold.productId === order.productId &&
       hold.sku === order.quote.variant?.sku)) return null;
   return order;
@@ -72,16 +75,25 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
       const kredal = await findKredalHold(client, scope, holds);
       if (command.action === "release-kredal") {
         const payment = parseTestCheckoutPayment(command.payment);
-        if (!kredal || !payment || !parsePreviewStockReleaseReason(payment.status) || payment.reference !== kredal.reference ||
-            payment.paymentId !== kredal.payment?.paymentId) return false;
+        if (!kredal?.payment || !payment || !parsePreviewStockReleaseReason(payment.status) || payment.reference !== kredal.reference ||
+            payment.paymentId !== kredal.payment.paymentId) return false;
         return writeTestCheckoutOrder(client, tenantId, storeId, { ...kredal, payment });
+      }
+      // Checkout only gives the buyer a link after saving the provider payment.
+      // This row is locked, so a late save either wins first or sees the retired reference.
+      let unopenedReleased = false;
+      if (kredal && !kredal.payment) {
+        unopenedReleased = await finishPreviewStock(client, scope, kredal.reference, { market: "NG" }, { unpaid: "checkout_not_opened" });
+        if (unopenedReleased) await client.query(`UPDATE public.stores
+          SET setup_profile=setup_profile - 'merchantTestCheckout' WHERE tenant_id=$1 AND id=$2`, [tenantId, storeId]);
       }
       const candidates = holds.filter(hold => hold.market === "GB" && hold.square);
       // Older unconfirmed payments must not block checks for other expired holds.
       const offset = Math.floor(Date.now() / 60000) % (candidates.length || 1);
       const square = [...candidates.slice(offset), ...candidates.slice(0, offset)].slice(0, batchSize)
         .map(({ reference, square }) => ({ reference, square }));
-      return { square, kredal, seller: { id: storeId, name: store.name } };
+      return { square, kredal: kredal?.payment ? kredal : null, ...(unopenedReleased ? { unopenedReleased } : {}),
+        seller: { id: storeId, name: store.name } };
     }));
   };
 }

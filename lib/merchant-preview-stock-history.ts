@@ -6,6 +6,7 @@ export const previewStockReleaseReasons = {
   cancelled: "Checkout cancelled",
   expired: "Payment expired",
   failed: "Payment failed",
+  checkout_not_opened: "Checkout link never issued",
 } as const;
 
 export type PreviewStockReleaseReason = keyof typeof previewStockReleaseReasons;
