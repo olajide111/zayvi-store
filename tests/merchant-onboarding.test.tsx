@@ -7,6 +7,24 @@ import MerchantOnboardingView from "../app/platform/app/onboarding/MerchantOnboa
 import StoreOperations from "../app/platform/app/workspace/StoreOperations";
 import { merchantCheckoutRoute } from "../lib/merchant-checkout-route";
 import type { MerchantOrderSummary } from "../lib/merchant-orders";
+import { setOnboardingSignedIn } from "./fixtures/merchant-onboarding-request";
+
+test("explicit account entry and signup recovery remain reachable with an existing merchant session", async () => {
+  setOnboardingSignedIn(true);
+  try {
+    for (const [query, text] of [
+      [{ intent: "signup" }, /Create merchant account/],
+      [{ intent: "signin" }, /Sign in to your merchant account/],
+      [{ error: "registration_failed" }, /Finish account setup/],
+    ] as const) {
+      assert.match(renderToStaticMarkup(await MerchantOnboardingPage({ searchParams: Promise.resolve(query) })), text);
+    }
+    await assert.rejects(MerchantOnboardingPage({ searchParams: Promise.resolve({}) }),
+      { digest: "NEXT_REDIRECT;replace;/platform/app/workspace;307;" });
+  } finally {
+    setOnboardingSignedIn(false);
+  }
+});
 
 test("signup recovery shows a generic message and preserves the store brief form", async () => {
   const page = await MerchantOnboardingPage({
