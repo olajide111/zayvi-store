@@ -94,7 +94,7 @@ export async function recordMerchantSquareOrder(
   }
 
   if (order.stockAttempt && order.manualVariant && !await finishPreviewStock(client, { tenantId, storeId: store.id },
-    order.stockAttempt, { market: "GB", orderId: order.squareOrderId, productId: order.productId, sku: order.manualVariant.sku }, orderNumber)) return false;
+    order.stockAttempt, { market: "GB", orderId: order.squareOrderId, productId: order.productId, sku: order.manualVariant.sku }, { paidOrder: orderNumber })) return false;
 
   const customer = await client.query(`
     INSERT INTO public.commerce_customers (tenant_id, store_id, email, display_name, first_order_at, last_order_at)

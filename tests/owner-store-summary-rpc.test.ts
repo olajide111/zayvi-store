@@ -42,7 +42,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    INSERT INTO tenants(id,name,slug,status) VALUES('${tenantId}','Hammy tenant','hammy','active');
    INSERT INTO tenant_memberships(id,tenant_id,identity_subject,email,role,status) VALUES('${member}','${tenantId}','legacy','owner@example.test','owner','active');
    INSERT INTO stores(id,tenant_id,name,slug) VALUES('${storeId}','${tenantId}','Hammy Store','hammy');`);
-  await db.exec(readFileSync('database/migrations/0029_store_setup.sql','utf8'));
+  for (const file of ['0024_operations_audit.sql','0029_store_setup.sql']) await db.exec(readFileSync(`database/migrations/${file}`,'utf8'));
   for(const file of ['identity-membership-directory.sql','owner-login-attempts.sql','owner-sessions.sql'])await db.exec(readFileSync(`database/proposals/${file}`,'utf8'));
   await db.query('INSERT INTO zayvi_identity.membership_directory VALUES($1,$2,$3,$4)',[providerIssuer,subject,tenantId,member]);await db.exec('SET ROLE zayvi_app');
   const queries:string[]=[];
@@ -373,7 +373,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const catalogueService=createPrivateMerchantFirstProduct(config,secret,privateAccess);
    const products=createRemoteMerchantFirstProduct(config,secret,{
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
-    invoke:req=>req.operation==='merchant.product.describe'?catalogueService.describe(req):catalogueService.list(req),
+    invoke:req=>req.operation==='merchant.product.describe'?catalogueService.describe(req):
+     req.operation==='merchant.product.stock-history'?catalogueService.stockHistory(req):catalogueService.list(req),
    });
    const token=await login();
    const product=(await products.list(token)).find(item=>item.isFirst && item.market==='GB');
@@ -395,6 +396,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0});
    const findExpired={action:'find-expired',productId:product.id,sku} as const;
    assert.equal((await update(token,findExpired)).state,'unavailable');
+   assert.deepEqual(await products.stockHistory(token,product.id),[]);
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:2,sku}]}),true);
    const partiallyHeld=await readProduct();
    assert.equal(partiallyHeld?.previewStock,undefined);
@@ -410,6 +412,11 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
    assert.equal((await update(token,{action:'release',reference:first,square:{...square,linkId:'other-link'}})).state,'unavailable');
    assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
+   assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
+   const releaseHistory=await products.stockHistory(token,product.id);
+   assert.equal(releaseHistory.length,1);
+   assert.deepEqual(releaseHistory.map(({sku,provider,reason})=>({sku,provider,reason})),[{sku,provider:'square',reason:'cancelled'}]);
+   assert.deepEqual(await products.stockHistory(token,'62000000-0000-4000-8000-000000000001'),[]);
    assert.equal((await readProduct())?.previewStock,undefined);
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:0,sold:0,available:1});
    assert.equal((await update(token,findExpired)).state,'unavailable');
@@ -475,7 +482,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
    });
    const products=createRemoteMerchantFirstProduct(config,secret,{
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
-    invoke:request=>request.operation==="merchant.product.describe"?privateProducts.describe(request):privateProducts.list(request),
+    invoke:request=>request.operation==="merchant.product.describe"?privateProducts.describe(request):
+     request.operation==="merchant.product.stock-history"?privateProducts.stockHistory(request):privateProducts.list(request),
    });
    const catalogue=await products.list(token);
    const nigeriaProduct=catalogue.find(item=>item.name==="Linen bag");
@@ -630,12 +638,16 @@ test('signed private store read checks current PostgreSQL access in the data tra
     const payment=acceptKredalTestPayment(attached.order,provider);
     assert.ok(payment);
     assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
+    assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
     assert.equal((await readNigeriaListing())?.previewStock,undefined);
     assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:0,sold:0,available:1});
     newTest=await checkout.restart(signedInAgain,reference,nigeriaProduct.id,size.sku);
     assert.ok(newTest.order);
     assert.notEqual(newTest.order.reference,reference);
    }
+   const ngReleaseHistory=await products.stockHistory(signedInAgain,nigeriaProduct.id);
+   assert.deepEqual(ngReleaseHistory.map(({reason})=>reason).sort(),['expired','failed']);
+   assert.ok(ngReleaseHistory.every(entry=>entry.sku===size.sku && entry.provider==='kredal'));
    assert.ok(newTest.order);
    const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:365375,currency:'NGN',payment_state:'succeeded'};
    const variantPending=acceptKredalTestPayment(newTest.order,{...variantResponse,checkout_url:'https://pay.kredal.africa/test'},true);
@@ -668,7 +680,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
   });
   await t.test('seller orders isolate store-specific shipments and open returns',async()=>{
    for (const file of ['0011_inventory_ledger.sql','0012_supplier_registry.sql','0013_fulfilment_planning.sql',
-    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql','0024_operations_audit.sql']) {
+    '0014_fulfilment_execution.sql','0022_returns_reverse_inventory.sql']) {
     await admin(readFileSync(`database/migrations/${file}`,'utf8'));
    }
    await admin(`
