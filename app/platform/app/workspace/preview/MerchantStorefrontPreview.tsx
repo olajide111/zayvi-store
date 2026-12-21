@@ -23,6 +23,7 @@ import { INITIAL_MARKETS } from "@/lib/commerce-intelligence";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import MarketPicker from "@/components/MarketPicker";
 import { hammyPreviewProducts } from "./hammy-preview-products";
+import { checkBuyerPreviewAvailability } from "../catalogue/stock-actions";
 
 import { merchantCategoryKey, merchantCollections } from "@/lib/merchant-preview-collections";
 import { declaredMerchantCollectionEntries, isMerchantCollectionsTab, merchantMenuDestinations, merchantPreviewMenu, merchantTabAnchor } from "@/lib/merchant-preview-content";
@@ -89,8 +90,10 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     const merchantVariants = item.variants?.map(variant => {
       const availability = item.previewStock?.[variant.sku];
       if (!availability) return variant;
-      return { ...variant, stock: 0, ...(availability === "held" && checkoutHref && item.id !== "first-product" && channel === "storefront"
-        ? { stockCheckHref: `${checkoutHref}&variant=${encodeURIComponent(variant.sku)}` } : {}) };
+      const held = availability === "held" && checkoutHref && item.id !== "first-product" && channel === "storefront";
+      return { ...variant, stock: 0, ...(held ? isOla
+        ? { stockCheck: checkBuyerPreviewAvailability.bind(null, marketCode, item.id, variant.sku) }
+        : { stockCheckHref: `${checkoutHref}&variant=${encodeURIComponent(variant.sku)}` } : {}) };
     });
     return {
       id: item.id,

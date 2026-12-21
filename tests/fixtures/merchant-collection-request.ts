@@ -19,6 +19,10 @@ export async function headers() {
   return new Headers({ "x-vercel-ip-country": "GB" });
 }
 
+export async function checkBuyerPreviewAvailability(_market: string, _productId: string, _sku: string): Promise<string> {
+  throw new Error("The stock check requires a buyer interaction.");
+}
+
 export async function getMerchantPreviewSession() {
   if (hammyCatalogue) return {
     token: "hammy-test-session",
@@ -35,7 +39,8 @@ export async function getMerchantPreviewSession() {
       firstProduct: {
         read: async () => null,
         list: async () => [
-          { id: "ng-travel", category: "Travel", name: "Nigeria travel pouch", market: "NG", price: "3500.00" },
+          { id: "ng-travel", category: "Travel", name: "Nigeria travel pouch", market: "NG", price: "3500.00",
+            variants: [{ sku: "POUCH-S", size: "Small", stock: 1 }], previewStock: { "POUCH-S": "held" } },
           { id: "gb-home", category: "Home", name: "UK ceramic pot", market: "GB", price: "24.00" },
           { id: "ng-market", category: "Travel", name: "Marketplace-only organiser", market: "NG", price: "6900.00", salesChannel: "marketplace" },
           { id: "ng-both", category: "Travel", name: "Both-channel luggage tag", market: "NG", price: "1700.00", salesChannel: "both" },
