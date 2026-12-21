@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Children, isValidElement } from "react";
 import Page from "../app/platform/app/workspace/preview/collections/[slug]/page";
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
+import MerchantThemeShop from "../app/platform/app/workspace/preview/MerchantThemeShop";
+import CheckoutFrame from "../app/platform/app/workspace/checkout/CheckoutFrame";
 import { declaredMerchantCollections, merchantCollectionBody, parseMerchantPreviewCopy } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
+import { merchantCheckoutPreviewReturn } from "../lib/merchant-storefront-design";
 import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
 import { setBuyerPreviewCollections, setBuyerPreviewThemes, setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
@@ -47,6 +51,38 @@ test("a theme trial keeps the real collection and published copy in the private 
   assert.match(markup, /market=NG&amp;theme=soho&amp;palette=night&amp;font=serif&amp;shop=collections/);
   assert.match(markup, /View published Preview/);
   assert.doesNotMatch(markup, /Draft tab|This must stay private/);
+});
+
+test("both markets can return from checkout to the collection or theme trial they came from", async () => {
+  for (const { market, theme, collectionSlug } of [
+    { market: "GB", theme: "camden", collectionSlug: merchantCollections([{ category: "Home" }])[0].slug },
+    { market: "NG", theme: "canvas", collectionSlug: slug },
+  ] as const) {
+    const page = await MerchantStorefrontPreview({ query: { market, theme, view: "draft" }, collectionSlug });
+    const shop = Children.toArray(page.props.children).find(child => isValidElement(child) && child.type === MerchantThemeShop);
+    assert.ok(isValidElement<{ bagProducts: { id: string; checkoutHref: string }[] }>(shop));
+    const product = shop.props.bagProducts.find(item => item.id === (market === "GB" ? "gb-home" : "ng-both"));
+    assert.ok(product);
+    const checkout = new URL(product.checkoutHref, "https://preview.example");
+    const source = checkout.searchParams.get("fromPreview");
+    const expected = `/platform/app/workspace/preview/collections/${collectionSlug}?market=${market}&view=draft&theme=${theme}&palette=signature&font=theme`;
+    assert.equal(source, expected);
+    const backHref = merchantCheckoutPreviewReturn(source, market);
+    assert.equal(backHref, expected);
+    const html = renderToStaticMarkup(<CheckoutFrame market={market} provider="Test" previewReturn={backHref}>Payment</CheckoutFrame>);
+    assert.ok(html.includes(`href="${expected.replaceAll("&", "&amp;")}">`));
+  }
+});
+
+test("checkout accepts only a canonical private Preview destination in the same market", () => {
+  const preview = "/platform/app/workspace/preview?market=NG";
+  const browse = `${preview}&view=draft&theme=canvas&palette=signature&font=theme&shop=collections`;
+  assert.equal(merchantCheckoutPreviewReturn(browse, "NG"), browse);
+  for (const value of [browse + "&market=GB", browse + "#elsewhere", browse + "&channel=marketplace", [browse, preview],
+    "//example.com" + preview, "https://example.com" + preview, preview.replace("/preview", "/preview/collections/../content")]) {
+    assert.equal(merchantCheckoutPreviewReturn(value, "NG"), undefined);
+  }
+  assert.equal(merchantCheckoutPreviewReturn(browse, "GB"), undefined);
 });
 
 test("declared collections keep their order and empty entries without duplicating accented category names", () => {

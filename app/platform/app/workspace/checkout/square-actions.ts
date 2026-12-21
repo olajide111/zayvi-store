@@ -7,9 +7,10 @@ import type { SquareStockCommand } from "@/lib/merchant-preview-stock";
 import { parseMerchantVariantSku } from "@/lib/merchant-variants";
 import { parseHammySquareVariant, parseMerchantCheckoutProduct } from "@/lib/merchant-square-quote";
 import { merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
+import { merchantCheckoutPreviewReturn } from "@/lib/merchant-storefront-design";
 import { getMerchantPreviewSession } from "../../merchant-session";
 
-export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false, hammy = false) {
+export async function startSquareSandbox(attemptId: string, reviewedQuote: string, sample: boolean, productId?: string, variantSku?: string, marketplace = false, hammy = false, fromPreview?: string) {
   const params = new URLSearchParams();
   if (sample || productId !== undefined) params.set("market", "GB");
   if (productId && parseMerchantCheckoutProduct(productId)) params.set("product", productId);
@@ -20,7 +21,8 @@ export async function startSquareSandbox(attemptId: string, reviewedQuote: strin
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect(merchantWorkspaceSignIn(destination));
 
-  const checkoutPath = destination + (params.size ? "&" : "?");
+  const previewReturn = !sample && !marketplace && productId ? merchantCheckoutPreviewReturn(fromPreview, "GB") : undefined;
+  const checkoutPath = previewReturn ? `${destination}&fromPreview=${encodeURIComponent(previewReturn)}&` : destination + (params.size ? "&" : "?");
   if (!/^[0-9a-f-]{36}$/.test(attemptId)) redirect(checkoutPath + "squareError=1");
 
   let url: string | undefined;

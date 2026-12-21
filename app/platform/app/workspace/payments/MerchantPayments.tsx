@@ -33,13 +33,14 @@ const testPaymentStatus = {
   partially_refunded: "Test payment partially refunded",
 };
 
-export default async function MerchantPayments({ testOrder, productId, variantSku, shopper = false, marketplace = false, requestedMarket }: {
+export default async function MerchantPayments({ testOrder, productId, variantSku, shopper = false, marketplace = false, requestedMarket, previewReturn }: {
   testOrder?: string | string[];
   productId?: string;
   variantSku?: string;
   shopper?: boolean;
   marketplace?: boolean;
   requestedMarket?: string | string[];
+  previewReturn?: string;
 }) {
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
@@ -124,7 +125,7 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
       <CheckoutIssue title={binding && binding !== "active" ? "Confirm the payee first" : "Nigeria checkout setup is incomplete"}>
         <p>{binding && binding !== "active" ? "Confirm the store’s Kredal Pay payee in Payments before trying again." : "Choose a Nigeria product, set delivery and connect Kredal Pay in test mode."}</p>
         <div className={checkoutStyles.resultLinks}><Link className={checkoutStyles.secondaryAction} href={`${paymentsPath}?market=NG`}>Open payment setup</Link>
-          <Link className={checkoutStyles.secondaryAction} href={nigeriaPreviewHref}>Choose a product</Link></div>
+          <Link className={checkoutStyles.secondaryAction} href={previewReturn ?? nigeriaPreviewHref}>Choose a product</Link></div>
       </CheckoutIssue>
     ) : shopper && !isPaymentReturn && order?.stockHeldUntil && payment?.status === "pending" ? (
       <>
@@ -211,7 +212,7 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
     )}
   </>;
 
-  if (shopper) return <CheckoutFrame market="NG" provider="Kredal Pay" summary={totals} marketplace={marketplace}>{paymentContent}</CheckoutFrame>;
+  if (shopper) return <CheckoutFrame market="NG" provider="Kredal Pay" summary={totals} marketplace={marketplace} previewReturn={previewReturn}>{paymentContent}</CheckoutFrame>;
 
   return (
     <div className={styles.innerPage}>

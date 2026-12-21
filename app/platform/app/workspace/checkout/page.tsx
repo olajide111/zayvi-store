@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { isOnMerchantSalesChannel } from "@/lib/merchant-first-product";
 import { parseMerchantVariantSku, selectMerchantVariant } from "@/lib/merchant-variants";
 import { merchantCheckoutRoute } from "@/lib/merchant-checkout-route";
+import { merchantCheckoutPreviewReturn } from "@/lib/merchant-storefront-design";
 import { olaMarketplaceCheckoutHref, readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { merchantCheckoutDestination, merchantWorkspaceSignIn } from "@/lib/merchant-workspace-resume";
 import { cookies } from "next/headers";
@@ -22,8 +23,8 @@ import checkoutStyles from "./checkout.module.css";
 
 export const metadata: Metadata = { title: "Checkout | Zayvi", robots: { index: false, follow: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ product?: string | string[]; testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[]; market?: string | string[]; hammy?: string; variant?: string | string[]; channel?: string | string[] }> }) {
-  const { testOrder, squareReturned, squareError, orderId, market, product: selectedProduct, hammy, variant, channel } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ product?: string | string[]; testOrder?: string | string[]; squareReturned?: string; squareError?: string; orderId?: string | string[]; market?: string | string[]; hammy?: string; variant?: string | string[]; channel?: string | string[]; fromPreview?: string | string[] }> }) {
+  const { testOrder, squareReturned, squareError, orderId, market, product: selectedProduct, hammy, variant, channel, fromPreview } = await searchParams;
   const marketplace = channel === "marketplace";
   const selection = merchantCheckoutRoute(market, selectedProduct);
   const session = await getMerchantPreviewSession();
@@ -41,6 +42,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   if (route.kind === "select-product") return <CheckoutMarketChoice invalidProduct market={route.market} />;
   const { sample } = route;
   const productId = "productId" in route ? route.productId : undefined;
+  const previewReturn = !marketplace && productId ? merchantCheckoutPreviewReturn(fromPreview, route.market) : undefined;
   const hammyCheckout = hammy === "1" && route.market === "GB" && Boolean(productId);
   const squareReturn = route.market === "GB" && squareReturned === "1";
   if (marketplace && (!productId || hammyCheckout || (!squareReturn &&
@@ -67,13 +69,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     const manualSelection = selectMerchantVariant(product.variants, variantSku ?? undefined);
     if (product.variants?.length && !manualSelection) {
       return (
-        <CheckoutFrame market={route.market} provider={route.market === "GB" ? "Square Sandbox" : "Kredal Pay"} marketplace={marketplace}>
+        <CheckoutFrame market={route.market} provider={route.market === "GB" ? "Square Sandbox" : "Kredal Pay"} marketplace={marketplace} previewReturn={previewReturn}>
           <CheckoutIssue title={variant !== undefined ? "That size is unavailable" : "Choose a size"}>
             <p>{product.name}</p>
             <form method="get" className={checkoutStyles.variantForm}>
               <input type="hidden" name="market" value={route.market} />
               <input type="hidden" name="product" value={productId} />
               {marketplace && <input type="hidden" name="channel" value="marketplace" />}
+              {previewReturn && <input type="hidden" name="fromPreview" value={previewReturn} />}
               <label>Size
                 <select name="variant" defaultValue="" required>
                   <option value="" disabled>Choose a size</option>
@@ -126,7 +129,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     const trackingHref = testOrderNumber && testOrderTrackingHref(testOrderNumber);
     const summaryQuote = squareReturn && productId ? confirmedQuote : quote;
     return (
-      <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} summary={summaryQuote && (
+      <CheckoutFrame market="GB" provider="Square Sandbox" sample={sample} marketplace={marketplace} previewReturn={previewReturn} summary={summaryQuote && (
         <CheckoutTotals product={[summaryQuote.product, summaryQuote.manualVariant?.size ?? summaryQuote.variantLabel].filter(Boolean).join(" · ")}
           sku={summaryQuote.manualVariant?.sku} delivery={summaryQuote.area}
           subtotal={money.format(summaryQuote.price / 100)} shipping={money.format(summaryQuote.shipping / 100)} total={money.format(summaryQuote.total / 100)} />
@@ -137,6 +140,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               <input type="hidden" name="market" value="GB" />
               <input type="hidden" name="hammy" value="1" />
               <input type="hidden" name="product" value={productId} />
+              {previewReturn && <input type="hidden" name="fromPreview" value={previewReturn} />}
               <label>Colour and size
                 <select name="variant" defaultValue={variantSku ?? ""} required>
                   <option value="" disabled>Choose a variant</option>
@@ -166,7 +170,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <CheckoutIssue title="The order total is unavailable">
               <p>Choose a UK product and confirm UK delivery settings before continuing.</p>
               <div className={checkoutStyles.resultLinks}>
-                <Link className={checkoutStyles.secondaryAction} href={marketplace ? "/marketplace?market=GB" : "/platform/app/workspace/preview?market=GB"}>Choose a product</Link>
+                <Link className={checkoutStyles.secondaryAction} href={marketplace ? "/marketplace?market=GB" : previewReturn ?? "/platform/app/workspace/preview?market=GB"}>Choose a product</Link>
                 <Link className={styles.textLink} href="/platform/app/workspace/delivery?market=GB">Open delivery settings</Link>
               </div>
             </CheckoutIssue>
@@ -176,7 +180,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               {hammyCheckout && <p>UK test delivery address<br />{hammySquareTestAddress.line1}, {hammySquareTestAddress.city}, {hammySquareTestAddress.postcode}, United Kingdom</p>}
               <p>Continue to Square to enter your sandbox card details.</p>
               {quote.manualVariant && <p>This checkout holds one unit of test stock for three minutes.</p>}
-              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.manualVariant?.sku ?? quote.variantSku, marketplace, hammyCheckout)}>
+              <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.manualVariant?.sku ?? quote.variantSku, marketplace, hammyCheckout, previewReturn)}>
                 <button className={checkoutStyles.primaryAction}>Continue to Square</button>
               </form>
             </>
@@ -188,5 +192,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </CheckoutFrame>
     );
   }
-  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} variantSku={manualSku ?? undefined} shopper marketplace={marketplace} />;
+  return <MerchantPayments testOrder={testOrder} productId={productId ?? undefined} variantSku={manualSku ?? undefined} shopper marketplace={marketplace} previewReturn={previewReturn} />;
 }
