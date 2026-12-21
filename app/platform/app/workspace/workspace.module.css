@@ -589,3 +589,9 @@
 
 .variantImport p { margin-block: .65rem; }
 .variantImport textarea { width: 100%; }
+
+.variantNote { grid-column: span 3; }
+
+@media (max-width: 560px) {
+  .variantNote { grid-column: 1 / -1; }
+}

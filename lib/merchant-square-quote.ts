@@ -1,4 +1,4 @@
-import { selectMerchantVariant } from "./merchant-variants";
+import { merchantVariantPrice, selectMerchantVariant } from "./merchant-variants";
 import type { MerchantDelivery } from "./merchant-delivery";
 import type { MerchantFirstProduct } from "./merchant-first-product";
 import type { HammyMerchantListing } from "./hammy-merchant-catalogue";
@@ -23,11 +23,12 @@ export function buildMerchantSquareQuote(
   delivery: MerchantDelivery | null,
   productId?: string,
   variantSku?: string,
+  useListingPrice = false,
 ) {
   if (product?.market !== "GB" || delivery?.market !== "GB" || !delivery.settings) return null;
   const manualVariant = selectMerchantVariant(product.variants, variantSku);
   if (manualVariant === null || (manualVariant && !productId)) return null;
-  const price = Math.round(Number(product.price) * 100);
+  const price = Math.round(Number(useListingPrice ? product.price : merchantVariantPrice(product.price, product.variants, manualVariant?.sku)) * 100);
   const shipping = Math.round(Number(delivery.settings.fee) * 100);
   const total = price + shipping;
   if (!Number.isSafeInteger(total) || price <= 0 || shipping < 0) return null;

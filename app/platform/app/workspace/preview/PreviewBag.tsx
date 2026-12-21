@@ -75,7 +75,10 @@ export default function PreviewBag({ children, cards, bagItems, storeId, market,
                 {card.checkoutHref ? (
                   <>
                     {Boolean(variants?.length) && <MerchantSizePicker variants={variants!} sku={sku}
-                      onSelect={value => setSizes(current => ({ ...current, [card.id]: value }))} />}
+                      onSelect={value => setSizes(current => ({ ...current, [card.id]: value }))}
+                      formatPrice={amount => new Intl.NumberFormat(market === "GB" ? "en-GB" : "en-NG", {
+                        style: "currency", currency: market === "GB" ? "GBP" : "NGN",
+                      }).format(Number(amount))} />}
                     <button type="button" className={`${shop.choose} ${styles.addToBag}`} disabled={!canAdd || selected?.id === bagId} onClick={() => selectProduct(bagId)}>
                       {selected?.id === bagId ? "In your bag" : selected ? "Replace item in bag" : "Add to bag"}
                     </button>

@@ -139,6 +139,11 @@ test("Ola UK requires an in-stock size and records it in the paid Sandbox order 
   const quote = buildMerchantSquareQuote(storeId, listingProduct, delivery, productId, variant.sku);
   assert.ok(quote);
   assert.deepEqual(quote.manualVariant, variant);
+  const pricedListing = { ...listingProduct, variants: [{ ...variant, stock: 2, price: "44.99", sizeNote: "20 inches" }, soldOut] };
+  const pricedQuote = buildMerchantSquareQuote(storeId, pricedListing, delivery, productId, variant.sku);
+  assert.equal(pricedQuote?.total, 4894);
+  assert.deepEqual(pricedQuote?.manualVariant, variant);
+  assert.equal(buildMerchantSquareQuote(storeId, pricedListing, delivery, productId, variant.sku, true)?.total, 4394);
   const payment = parseMerchantSquareOrder({ storeId, productId, productName: quote.product,
     squareOrderId: "square-ola-variant", paymentId: "square-test-paid", amountMinor: quote.total,
     priceMinor: quote.price, deliveryMinor: quote.shipping, manualVariant: quote.manualVariant });
@@ -173,10 +178,10 @@ test("merchant variant CSV stages changes by SKU and retains untouched sizes", a
   const imported = parseMerchantVariantCsv(file);
   assert.ok("variants" in imported);
   assert.deepEqual(mergeMerchantVariantCsv([
-    { sku: "TROLLEY-S", size: "Small", stock: 2 },
+    { sku: "TROLLEY-S", size: "Small", stock: 2, price: "44.99", sizeNote: "20 inches" },
     { sku: "TROLLEY-L", size: "Large", stock: 5 },
   ], imported.variants), [
-    { sku: "TROLLEY-S", size: "Small, 20 in", stock: 4 },
+    { sku: "TROLLEY-S", size: "Small, 20 in", stock: 4, price: "44.99", sizeNote: "20 inches" },
     { sku: "TROLLEY-L", size: "Large", stock: 5 },
     { sku: "TROLLEY-M", size: "Medium", stock: 0 },
   ]);

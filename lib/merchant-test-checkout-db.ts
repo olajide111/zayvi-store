@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { selectMerchantVariant } from "./merchant-variants";
+import { merchantVariantPrice, selectMerchantVariant } from "./merchant-variants";
 import { readMerchantDelivery } from "./merchant-delivery-db";
 import { listMerchantDraftProducts } from "./merchant-first-product-db";
 import { readMerchantKredalSetup } from "./merchant-kredal-connection-db";
@@ -26,7 +26,7 @@ function minorUnits(amount: string) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-async function readQuote(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string, variantSku?: string) {
+async function readQuote(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string, variantSku?: string, marketplace = false) {
   const product = (await listMerchantDraftProducts(client, context))
     .find(item => item.market === "NG" && (productId === undefined || item.id === productId));
   const delivery = await readMerchantDelivery(client, context, "NG");
@@ -39,7 +39,7 @@ async function readQuote(client: StoreDatabaseClient, context: StoreRequestConte
       product: product.name,
       ...(variant ? { variant } : {}),
       area: delivery.settings.area,
-      priceMinor: minorUnits(product.price),
+      priceMinor: minorUnits(marketplace ? product.price : merchantVariantPrice(product.price, product.variants, variant?.sku)),
       deliveryMinor: minorUnits(delivery.settings.fee),
     },
   };
@@ -50,16 +50,16 @@ function usableOrder(order: TestCheckoutOrder | null, connectionId: string) {
   return order.payeeVerified || (order.payment && order.payment.status !== "pending") ? order : null;
 }
 
-export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string, variantSku?: string): Promise<TestCheckout> {
+export async function readTestCheckout(client: StoreDatabaseClient, context: StoreRequestContext, productId?: string, variantSku?: string, marketplace = false): Promise<TestCheckout> {
   const stored = await readOrder(client, context);
   const { connection } = await readMerchantKredalSetup(client, context);
   if (connection?.status !== "active") {
     return { quote: null, order: null };
   }
   const order = usableOrder(stored, connection.id);
-  const quote = order && (productId === undefined || (order.productId === productId && order.quote.variant?.sku === variantSku))
+  const quote = order && (productId === undefined || (order.productId === productId && order.quote.variant?.sku === variantSku && Boolean(order.marketplace) === marketplace))
     ? order.quote
-    : (await readQuote(client, context, productId, variantSku))?.quote ?? null;
+    : (await readQuote(client, context, productId, variantSku, marketplace))?.quote ?? null;
   return { quote, order };
 }
 
@@ -94,7 +94,7 @@ export async function writeTestCheckoutOrder(
 }
 
 export async function startTestCheckout(
-  client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string, productId?: string, variantSku?: string,
+  client: StoreDatabaseClient, context: StoreRequestContext, previousReference?: string, productId?: string, variantSku?: string, marketplace = false,
 ): Promise<TestCheckout> {
   const stored = await readOrder(client, context);
   const { connection } = await readMerchantKredalSetup(client, context);
@@ -104,7 +104,7 @@ export async function startTestCheckout(
   const existing = usableOrder(stored, connection.id);
   if (previousReference === undefined) {
     if (existing) {
-      if (productId !== undefined && (existing.productId !== productId || existing.quote.variant?.sku !== variantSku)) {
+      if (productId !== undefined && (existing.productId !== productId || existing.quote.variant?.sku !== variantSku || Boolean(existing.marketplace) !== marketplace)) {
         throw new Error("Finish the current test payment before changing the selection.");
       }
       return { quote: existing.quote, order: existing };
@@ -114,11 +114,12 @@ export async function startTestCheckout(
   }
 
   const selection = productId ?? existing?.productId;
-  const selected = await readQuote(client, context, selection, productId === undefined ? existing?.quote.variant?.sku : variantSku);
+  const marketListing = productId === undefined ? Boolean(existing?.marketplace) : marketplace;
+  const selected = await readQuote(client, context, selection, productId === undefined ? existing?.quote.variant?.sku : variantSku, marketListing);
   if (!selected) throw new Error("Choose a Nigeria catalogue product and set Nigeria delivery.");
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
   const order = { payeeVerified: true as const, quote: selected.quote, productId: selected.productId, connectionId: connection.id,
-    reference: "zayvi-test-" + randomUUID(), payment: null };
+    reference: "zayvi-test-" + randomUUID(), payment: null, ...(marketListing ? { marketplace: true as const } : {}) };
   if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, order, existing ?? order)) {
     throw new Error("Test checkout could not be saved.");
   }

@@ -104,13 +104,19 @@ export async function saveCatalogueDescription(id: string, _state: DescriptionSt
   if (brand === null) return { error: "Enter a brand name of up to 80 characters.", description };
   const sizes = data.getAll("variantSize");
   const stockValues = data.getAll("variantStock");
+  const prices = data.getAll("variantPrice");
+  const sizeNotes = data.getAll("variantNote");
   const variants = data.has("editVariants")
     ? parseMerchantVariants(data.getAll("variantSku").map((sku, index) => {
       const stock = stockValues[index];
-      return { sku, size: sizes[index], stock: typeof stock === "string" && /^\d{1,6}$/.test(stock) ? Number(stock) : null };
+      const price = prices[index];
+      const sizeNote = sizeNotes[index];
+      return { sku, size: sizes[index], stock: typeof stock === "string" && /^\d{1,6}$/.test(stock) ? Number(stock) : null,
+        price: price === "" ? undefined : price, sizeNote: sizeNote === "" ? undefined : sizeNote };
+
     }))
     : undefined;
-  if (variants === null) return { error: "Enter a unique size and SKU for each variant and a whole stock quantity from 0 to 999,999. SKUs can use letters, numbers, dots, hyphens and underscores.", description };
+  if (variants === null) return { error: "Enter a unique size and SKU for each variant and a whole stock quantity from 0 to 999,999. Use a positive amount with up to two decimal places for a custom price. SKUs can use letters, numbers, dots, hyphens and underscores.", description };
   const rawChannel = data.get("salesChannel");
   const salesChannel = rawChannel === null ? undefined : parseMerchantSalesChannel(rawChannel);
   if (salesChannel === null) return { error: "Choose where the product should appear.", description };

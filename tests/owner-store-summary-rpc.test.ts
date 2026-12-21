@@ -491,7 +491,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
-   const size = { sku: 'NG-SHOE-42', size: 'EU 42', stock: 2 };
+   const size = { sku: 'NG-SHOE-42', size: 'EU 42', stock: 2, price: '3650.00', sizeNote: 'Regular fit' };
    const soldOut = { sku: 'NG-SHOE-43', size: 'EU 43', stock: 0 };
    assert.equal(await products.describe(signedInAgain,{id:nigeriaProduct.id,description:nigeriaProduct.description,variants:[size,soldOut]}),true);
    assert.deepEqual((await products.list(signedInAgain)).find(item=>item.id===nigeriaProduct.id)?.variants,[size,soldOut]);
@@ -499,6 +499,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id)).quote,null);
    assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,soldOut.sku)).quote,null);
    assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,size.sku)).quote?.variant?.size,size.size);
+   assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,size.sku,true)).quote?.priceMinor,350000);
    await assert.rejects(checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,soldOut.sku),OwnerOperationUnavailable);
    const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,size.sku);
    assert.ok(newTest.order);
@@ -506,7 +507,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(newTest.order.connectionId,order.connectionId);
    assert.equal(newTest.order.payment,null);
    assert.equal(newTest.order.quote.deliveryMinor,375);
-   assert.equal(newTest.order.quote.priceMinor,350000);
+   assert.equal(newTest.order.quote.priceMinor,365000);
    assert.equal(newTest.order.productId,nigeriaProduct.id);
    assert.deepEqual(newTest.order.quote.variant,{sku:size.sku,size:size.size});
    assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id,size.sku),newTest);
@@ -514,7 +515,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
-   const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:350375,currency:'NGN',payment_state:'succeeded'};
+   const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:365375,currency:'NGN',payment_state:'succeeded'};
    const variantPending=acceptKredalTestPayment(newTest.order,{...variantResponse,checkout_url:'https://pay.kredal.africa/test'},true);
    assert.ok(variantPending);
    const variantAttached=await checkout.save(signedInAgain,variantPending);
@@ -609,7 +610,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const kredalHistory = history.filter(order => order.orderNumber.startsWith('zayvi-test-'));
    assert.equal(kredalHistory.length, 2);
    const legacyOrder = kredalHistory.find(order => order.total === '15.40');
-   const variantOrder = kredalHistory.find(order => order.total === '3503.75');
+   const variantOrder = kredalHistory.find(order => order.total === '3653.75');
    assert.equal(legacyOrder?.paymentStatus, 'paid');
    assert.equal(legacyOrder?.preview, true);
    assert.equal(legacyOrder?.testVariants, undefined);
@@ -821,7 +822,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
     }
     const target=await update(token,{reference:number,action:'read-refund'});
     assert.ok(target!==true);
-    assert.equal(target.amountMinor, number===reference?4394:350375);
+    assert.equal(target.amountMinor, number===reference?4394:365375);
     await assert.rejects(update(token,{reference:number,action:'record-refund',amountMinor:target.amountMinor-1}),OwnerOperationUnavailable);
     const refund={reference:number,action:'record-refund',amountMinor:target.amountMinor,refundId:'test-refund-reference'} as const;
     assert.equal(await update(token,refund),true);
