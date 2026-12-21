@@ -18,6 +18,9 @@ test("private collection route carries the market and sends the All products lin
   const markup = renderToStaticMarkup(await MerchantStorefrontPreview(element.props));
   assert.match(markup, /Nigeria travel pouch/);
   assert.doesNotMatch(markup, /UK ceramic pot/);
+  assert.match(markup, /<option value="POUCH-S" disabled="">Small \(temporarily held\)<\/option>/);
+  assert.match(markup, /<button[^>]*>Check availability for Small<\/button>/);
+  assert.doesNotMatch(markup, /<a[^>]*>Check availability for Small<\/a>/);
   assert.match(markup, /href="\/platform\/app\/workspace\/preview\?market=NG#merchant-preview-collection">All products<\/a>/);
   assert.match(markup, /About Us/);
   assert.match(markup, /Contact Us/);
@@ -121,6 +124,7 @@ test("Ola's private buyer previews respect the chosen channel and market", async
   assert.match(market, /Both-channel luggage tag/);
   assert.match(market, /checkout\?market=NG&amp;product=ng-market/);
   assert.doesNotMatch(market, /Nigeria travel pouch|UK ceramic pot/);
+  assert.doesNotMatch(market, /Check availability for/);
 });
 
 test("Hammy buyer preview offers the UK test bag for a listing with visible mapped variants", async () => {

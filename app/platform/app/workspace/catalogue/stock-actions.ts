@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { getKredalStoreConnection } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
-import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
+import { isOnMerchantSalesChannel, parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
 import { parseMerchantVariantSku } from "@/lib/merchant-variants";
 import { closeUnpaidSquareHold } from "@/lib/merchant-square-preview";
+import { isOlaCollectionStore } from "@/lib/ola-collection-designs";
 import { getMerchantPreviewSession } from "../../merchant-session";
 import { verifyKredalTestPayment } from "../payments/verify-test-payment";
 
@@ -16,7 +17,47 @@ export async function checkExpiredPreviewHold(market: string, productId: string,
   const session = await getMerchantPreviewSession();
   if (!session?.token) return "Sign in to Ola Preview again before checking this hold.";
   const { runtime, token } = session;
+  return reconcileExpiredPreviewHold(runtime, token, market, productId, variantSku);
+}
 
+export async function checkBuyerPreviewAvailability(market: string, productId: string, variantSku: string) {
+  if ((market !== "GB" && market !== "NG") || !parseMerchantCheckoutProduct(productId) || !parseMerchantVariantSku(variantSku)) {
+    return "Choose a size in Buyer Preview before checking availability.";
+  }
+  const session = await getMerchantPreviewSession();
+  if (!session?.token) return "Sign in to Ola Preview again to check availability.";
+  const { runtime, token } = session;
+
+  async function readStock() {
+    const products = await runtime.firstProduct.list(token);
+    const product = products?.find(item => item.id === productId && item.market === market && isOnMerchantSalesChannel(item.salesChannel, "storefront"));
+    const variant = product?.variants?.find(item => item.sku === variantSku);
+    return variant && product?.previewStockTotals?.[variant.sku];
+  }
+
+  try {
+    const store = await runtime.readStore(token);
+    if (!store || !isOlaCollectionStore(store)) return "This availability check is available in Ola Buyer Preview.";
+    let stock = await readStock();
+    if (stock?.expiredHold) {
+      await reconcileExpiredPreviewHold(runtime, token, market, productId, variantSku);
+      stock = await readStock();
+    }
+    if (!stock) return "This size is unavailable in Buyer Preview.";
+    if (stock.available > 0) return "This size is available again. Select it to add it to your bag.";
+    if (stock.held > 0) return "This size is still held in a test checkout. Check again shortly.";
+    return "This size is sold out in Buyer Preview.";
+  } catch {
+    return "Availability could not be checked. Try again shortly.";
+  } finally {
+    refresh();
+  }
+}
+
+async function reconcileExpiredPreviewHold(
+  runtime: NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>["runtime"],
+  token: string, market: "GB" | "NG", productId: string, variantSku: string,
+) {
   try {
     if (market === "GB") {
       const hold = await runtime.squareStock(token, { action: "find-expired", productId, sku: variantSku });

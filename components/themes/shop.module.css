@@ -88,3 +88,14 @@
   background: var(--canvas);
   font: inherit;
 }
+
+.stockCheck {
+  min-height: 44px;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.stockCheck:disabled {
+  opacity: 0.6;
+}
