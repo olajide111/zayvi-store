@@ -94,7 +94,7 @@ export async function writeTestCheckoutOrder(
   `, [tenantId, storeId, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary), completed.connectionId]);
   if (rows.length !== 1) return false;
   if (completed.stockHeldUntil && payment && ["paid", "failed", "expired", "cancelled"].includes(payment.status)) {
-    await finishPreviewStock(client, { tenantId, storeId }, completed.reference, { market: "NG" }, payment.status === "paid");
+    await finishPreviewStock(client, { tenantId, storeId }, completed.reference, { market: "NG" }, payment.status === "paid" ? completed.reference : undefined);
   }
   return true;
 }
@@ -110,7 +110,7 @@ export async function startTestCheckout(
   const existing = usableOrder(stored, connection.id);
   const abandoned = existing?.stockHeldUntil && !existing.payment && existing.stockHeldUntil <= Date.now();
   if (abandoned && existing) {
-    await finishPreviewStock(client, { tenantId: context.tenantId, storeId: context.store.id }, existing.reference, { market: "NG" }, false);
+    await finishPreviewStock(client, { tenantId: context.tenantId, storeId: context.store.id }, existing.reference, { market: "NG" });
   }
   if (previousReference === undefined) {
     if (existing && !abandoned) {

@@ -2,6 +2,9 @@ import { hammyCatalogueUuid } from "../lib/hammy-catalogue-ids";
 import { mappingBySku } from "../lib/hammy-fulfilment-map";
 import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
 import { createPrivateSquareStock, createRemoteSquareStock, createPrivateMerchantTestReturn, createRemoteMerchantTestReturn } from "../lib/owner-store-summary-rpc";
+import { createPrivateMerchantSquareOrder, createRemoteMerchantSquareOrder } from "../lib/owner-store-summary-rpc";
+import { merchantSquareOrderIdentity } from "../lib/merchant-square-order-reference";
+import { finishPreviewStock, holdPreviewStock } from "../lib/merchant-preview-stock-db";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -361,7 +364,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await sessions.revoke(token);
    await assert.rejects(kredal.read(token),OwnerOperationUnavailable);
   });
-  await t.test('UK stock only reopens after a matching Square link is released', async () => {
+  await t.test('UK stock requires a matching cancellation or a fully refunded return with an explicit restock', async () => {
    const privateAccess={...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client)};
    const service=createPrivateSquareStock(config,secret,privateAccess);
    const update=createRemoteSquareStock(config,secret,{
@@ -390,7 +393,38 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal((await update(token,{action:'release',reference:first,square:{...square,linkId:'other-link'}})).state,'unavailable');
    assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
    assert.equal((await update(token,{...claim,reference:second})).state,'held');
+   await admin(readFileSync('database/migrations/0025_order_delivery_address.sql','utf8'));
+   const paidLink={orderId:'square-paid-order-test',linkId:'square-paid-link-test'};
+   assert.equal((await update(token,{action:'attach',reference:second,square:paidLink})).state,'saved');
+   const assurance={loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified})};
+   const recordOrder=createRemoteMerchantSquareOrder(config,secret,{
+    ...assurance,invoke:createPrivateMerchantSquareOrder(config,secret,privateAccess),
+   });
+   const advanceReturn=createRemoteMerchantTestReturn(config,secret,{
+    ...assurance,invoke:createPrivateMerchantTestReturn(config,secret,privateAccess),
+   });
+   const capture={storeId,productId:product.id,productName:product.name,squareOrderId:paidLink.orderId,
+    paymentId:'square-paid-payment-test',amountMinor:4394,priceMinor:3999,deliveryMinor:395,
+    manualVariant:{size:'Small',sku},stockAttempt:second};
+   assert.equal(await recordOrder(token,capture),true);
+   const {orderNumber:reference}=merchantSquareOrderIdentity(paidLink.orderId);
+   await assert.rejects(advanceReturn(token,{reference,action:'restock'}),OwnerOperationUnavailable);
+   for (const action of ['dispatch','deliver','request','approve','receive'] as const) assert.equal(await advanceReturn(token,{reference,action}),true);
+   await assert.rejects(advanceReturn(token,{reference,action:'restock'}),OwnerOperationUnavailable);
+   assert.equal(await advanceReturn(token,{reference,action:'record-refund',amountMinor:4394}),true);
+   assert.equal((await update(token,{...claim,reference:first})).state,'unavailable');
+   assert.equal(await advanceReturn(token,{reference,action:'restock'}),true);
+   assert.equal(await advanceReturn(token,{reference,action:'restock'}),true);
+   assert.equal(await recordOrder(token,capture),true);
+   assert.equal((await update(token,{...claim,reference:first})).state,'held');
+   assert.equal((await update(token,{...claim,reference:second})).state,'blocked');
+   const verificationLink={orderId:'square-restocked-test-order',linkId:'square-restocked-test-link'};
+   assert.equal((await update(token,{action:'attach',reference:first,square:verificationLink})).state,'saved');
+   assert.equal((await update(token,{action:'release',reference:first,square:verificationLink})).state,'saved');
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[]}),true);
+   await admin(`DELETE FROM commerce_payment_attempts WHERE order_id IN (SELECT id FROM commerce_orders WHERE order_number='${reference}');
+    DELETE FROM commerce_order_items WHERE order_id IN (SELECT id FROM commerce_orders WHERE order_number='${reference}');
+    DELETE FROM commerce_orders WHERE order_number='${reference}';`);
   });
   await t.test('merchant checkout pins the quote and connection, reuses the reference and verifies the matching payment',async()=>{
    const service=createPrivateMerchantTestCheckout(config,secret,{
@@ -863,6 +897,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.ok(nigeria);
    for(const number of [reference,nigeria.orderNumber]){
     await assert.rejects(update(token,{reference:number,action:'read-refund'}),OwnerOperationUnavailable);
+    await assert.rejects(update(token,{reference:number,action:'restock'}),OwnerOperationUnavailable);
     await assert.rejects(update(token,{reference:number,action:'deliver'}),OwnerOperationUnavailable);
     for(const action of ['dispatch','deliver','request','approve','receive'] as const){
      assert.equal(await update(token,{reference:number,action}),true);
@@ -884,6 +919,32 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.equal(order?.testReturn?.refundId,'test-refund-reference');
     assert.equal(order?.paymentStatus,'refunded');
     assert.equal(order?.fulfilmentStatus,'unfulfilled');
+    if(number===reference){
+     assert.equal(order?.testRestockAvailable,undefined);
+     await assert.rejects(update(token,{reference:number,action:'restock'}),OwnerOperationUnavailable);
+    } else {
+     const checkRestockedUnit=()=>adapters.transactions.withTenantTransaction(tenantId,()=>adapters.withTenantClient(tenantId,async scoped=>{
+      const {rows:[saved]}=await scoped.query(`SELECT
+        setup_profile->'merchantKredalTestHistory'->$2::text->'checkout'->>'productId' AS "productId"
+        FROM stores WHERE id=$1`,[storeId,number]);
+      assert.ok(typeof saved?.productId==='string');
+      const scope={tenantId,storeId}, market='NG' as const;
+      const attempt='zayvi-test-88888888-8888-4888-8888-888888888888';
+      const result=await holdPreviewStock(scoped,scope,{market,productId:saved.productId,sku:'NG-SHOE-42',reference:attempt},1);
+      if(result.state==='held') await finishPreviewStock(scoped,scope,attempt,{market});
+      return result.state;
+     }));
+     assert.equal(order?.testRestockAvailable,true);
+     assert.equal(await checkRestockedUnit(),'unavailable');
+     assert.equal(await update(token,{reference:number,action:'restock'}),true);
+     assert.equal(await checkRestockedUnit(),'held');
+     const [restocked]=await orders(token,number);
+     assert.ok(restocked?.testReturn?.restockedAt);
+     assert.equal(restocked?.testRestockAvailable,undefined);
+     assert.equal(restocked?.paymentStatus,'refunded');
+     assert.equal(await update(token,{reference:number,action:'restock'}),true);
+     assert.deepEqual((await orders(token,number))[0],restocked);
+    }
    }
   });
   await t.test('a proof that expires while database access is checked cannot execute the data read',async()=>{

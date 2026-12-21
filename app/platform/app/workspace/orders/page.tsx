@@ -204,6 +204,7 @@ export default async function SellerOrders({ searchParams }: { searchParams: Pro
                         {testStep && <p>Test tracking · SIM-{order.orderNumber.slice(-8).toUpperCase()}</p>}
                         {order.testReturn?.refundId && <p>Provider refund · {order.testReturn.refundId}</p>}
                         {testStep === "refund" && <p>Verified full refund · {formatTotal(order.market, order.currency, Number(order.total))}</p>}
+                        {order.testReturn?.restockedAt && <p>One unit returned to test stock.</p>}
                         {nextTestStep && <form action={advanceTestReturn.bind(null, order.orderNumber, "list")}>
                           <button className={workspace.secondaryButton} type="submit" name="step" value={nextTestStep}>
                             {{ dispatch: "Simulate dispatch", deliver: "Simulate delivery", request: "Request test return",

@@ -59,6 +59,7 @@ export type MerchantOrderSummary = {
   openReturns: number;
   items?: Array<{ name: string; quantity: number }>;
   testReturnAvailable?: boolean;
+  testRestockAvailable?: boolean;
   testReturn?: TestReturnProgress;
   testVariants?: MerchantVariantSelection[];
   shipments: MerchantShipment[] | null;
@@ -244,7 +245,9 @@ export function parseMerchantOrders(value: unknown): MerchantOrderSummary[] | nu
         return typeof name === "string" && name.length > 0 && name.length <= 200 &&
           typeof quantity === "number" && Number.isSafeInteger(quantity) && quantity > 0 ? [{ name, quantity }] : [];
       }) : [];
-      result.push({ ...(items.length ? { items } : {}), ...(preview && order.testReturnAvailable === true ? { testReturnAvailable: true } : {}), ...(testReturn ? { testReturn } : {}), ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
+      const testRestockAvailable = paymentStatus === "refunded" && testReturn?.step === "refund" &&
+        !testReturn.restockedAt && order.testRestockAvailable === true;
+      result.push({ ...(items.length ? { items } : {}), ...(preview && order.testReturnAvailable === true ? { testReturnAvailable: true } : {}), ...(testRestockAvailable ? { testRestockAvailable: true } : {}), ...(testReturn ? { testReturn } : {}), ...(testVariants.length ? { testVariants } : {}), ...(supplierPurchases.length ? { supplierPurchases } : {}), ...(supplierDelivery ? { supplierDelivery } : {}), ...(supplierItems.length ? { supplierItems } : {}), orderNumber, market, currency, total, orderStatus, paymentStatus, fulfilmentStatus, createdAt, preview, openReturns, shipments, returns });
     } catch {
       return null;
     }
@@ -349,6 +352,10 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
       CASE WHEN o.source = 'preview' THEN
         (SELECT s.setup_profile->'merchantTestReturns'->o.order_number FROM public.stores s WHERE s.tenant_id = o.tenant_id AND s.id = o.store_id)
       END AS "testReturn",
+      CASE WHEN o.source = 'preview' AND o.payment_status = 'refunded' THEN (
+        SELECT (s.setup_profile->'merchantPreviewStock'->'sales') ? o.order_number
+        FROM public.stores s WHERE s.tenant_id = o.tenant_id AND s.id = o.store_id
+      ) END AS "testRestockAvailable",
       CASE WHEN $4::text IS NOT NULL THEN (
         SELECT jsonb_agg(jsonb_build_object('name', line.product_name, 'quantity', line.quantity) ORDER BY line.id)
         FROM (SELECT i.id, left(i.product_name, 200) AS product_name, i.quantity
@@ -367,6 +374,7 @@ export async function listMerchantOrders(client: StoreDatabaseClient, context: S
         jsonb_build_array(history.value->'variant') AS "testVariants",
         (history.value ? 'checkout' OR s.setup_profile->'merchantTestCheckout'->>'reference' = history.key) AS "testReturnAvailable",
         s.setup_profile->'merchantTestReturns'->history.key AS "testReturn",
+        (s.setup_profile->'merchantPreviewStock'->'sales') ? history.key AS "testRestockAvailable",
         CASE WHEN $4::text IS NOT NULL THEN jsonb_build_array(jsonb_build_object('name',
           COALESCE(history.value->'checkout'->'quote'->>'product', CASE WHEN s.setup_profile->'merchantTestCheckout'->>'reference' = history.key
             THEN s.setup_profile->'merchantTestCheckout'->'quote'->>'product' END), 'quantity', 1)) END AS items

@@ -69,7 +69,8 @@ export async function advanceTestReturn(reference: string, surface: "list" | "de
   const session = await getMerchantPreviewSession();
   if (!session?.token) redirect("/platform/app/onboarding");
   const action = form.get("step");
-  if (!testOrderReference(reference) || !testReturnStep(action) || (surface === "buyer" && action !== "request")) redirect(path + "?view=test");
+  if (!testOrderReference(reference) || (!testReturnStep(action) && action !== "restock") ||
+    (surface === "buyer" && action !== "request") || (action === "restock" && surface !== "detail")) redirect(path + "?view=test");
   const destination = surface === "buyer" ? testOrderTrackingHref(reference) ?? path : surface === "detail"
     ? merchantOrderHref(reference) : path + "?view=test&q=" + encodeURIComponent(reference);
   let result = "saved";
