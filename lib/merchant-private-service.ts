@@ -96,6 +96,8 @@ export function createMerchantPrivateService(
           return firstProduct.list(event);
         case "merchant.product.stock-history":
           return firstProduct.stockHistory(event);
+        case "merchant.product.stock-schedule":
+          return firstProduct.stockSchedule(event);
         case "merchant.product.hammy.read":
           return firstProduct.readHammy(event);
         case "merchant.product.hammy.save":

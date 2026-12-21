@@ -8,10 +8,12 @@ import { recordMerchantSquareOrder } from "./merchant-square-orders-db";
 import { parseTestCheckoutOrder, parseTestCheckoutPayment, type TestCheckoutPayment } from "./merchant-test-checkout";
 import { writeTestCheckoutOrder } from "./merchant-test-checkout-db";
 import type { createStoreDatabaseAdapters, StoreDatabaseClient } from "./store-database";
+import { parsePreviewStockRun, type PreviewStockRun } from "./merchant-preview-stock-status";
+import { recordPreviewStockRun } from "./merchant-preview-stock-status-db";
 
 export const previewStockSweepOperation = "merchant.stock.sweep";
 export type PreviewStockSweepRequest = { operation: typeof previewStockSweepOperation; proof: string };
-type SweepCommand = { action: "list" } |
+type SweepCommand = { action: "list" } | { action: "report"; run: PreviewStockRun } |
   { action: "release-square"; reference: string; square: NonNullable<PreviewStockHold["square"]> } |
   { action: "record-square"; reference: string; square: NonNullable<PreviewStockHold["square"]>; paymentId: string; amountMinor: number } |
   { action: "record-kredal" | "release-kredal"; payment: TestCheckoutPayment };
@@ -57,7 +59,7 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
     });
     const subject = parseMerchantCheckoutProduct(payload.sub);
     const command = payload.command as SweepCommand | undefined;
-    if (!subject || !command || !["list", "release-square", "record-square", "release-kredal", "record-kredal"].includes(command.action)) {
+    if (!subject || !command || !["list", "report", "release-square", "record-square", "release-kredal", "record-kredal"].includes(command.action)) {
       throw new Error("Invalid stock sweep request.");
     }
     const { rows } = await lookup.query("SELECT tenant_id, store_id FROM zayvi_registration.find_store($1, $2)", [providerIssuer, subject]);
@@ -70,6 +72,10 @@ export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIss
         WHERE tenant_id=$1 AND id=$2 AND (slug='ola' OR lower(btrim(name))='ola') AND status IN ('draft','active')
         FOR NO KEY UPDATE`, [tenantId, storeId]);
       if (typeof store?.name !== "string") throw new Error("Ola Preview stock sweep is unavailable.");
+      if (command.action === "report") {
+        const run = parsePreviewStockRun(command.run);
+        return Boolean(run && await recordPreviewStockRun(client, scope, run));
+      }
       if (command.action === "release-square") {
         const square = parseSquareStockIds(command.square);
         const reference = parseMerchantCheckoutProduct(command.reference);

@@ -381,7 +381,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const products=createRemoteMerchantFirstProduct(config,secret,{
     loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
     invoke:req=>req.operation==='merchant.product.describe'?catalogueService.describe(req):
-     req.operation==='merchant.product.stock-history'?catalogueService.stockHistory(req):catalogueService.list(req),
+     req.operation==='merchant.product.stock-history'?catalogueService.stockHistory(req):
+      req.operation==='merchant.product.stock-schedule'?catalogueService.stockSchedule(req):catalogueService.list(req),
    });
    const token=await login();
    const product=(await products.list(token)).find(item=>item.isFirst && item.market==='GB');
@@ -398,7 +399,22 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const square={orderId:'square-order-test',linkId:'square-link-test'};
    assert.equal((await update(token,{action:'attach',reference:first,square})).state,'saved');
    await assert.rejects(sweep({action:'list'}),/Ola Preview stock sweep is unavailable/);
+   const idle={startedAt:Date.now(),checked:0,released:0,recorded:0,unresolved:0,errors:0};
+   await assert.rejects(sweep({action:'report',run:idle}),/Ola Preview stock sweep is unavailable/);
    await admin(`UPDATE stores SET name='Ola' WHERE id='${storeId}'`);
+   assert.deepEqual(await products.stockSchedule(token),{lastRun:null,lastActivity:null,expiredHolds:0});
+   const now=Date.now();
+   const worked={...idle,startedAt:now-4000,checked:2,released:1,errors:1};
+   assert.equal(await sweep({action:'report',run:{...worked,startedAt:now+120000}}),false);
+   assert.equal(await sweep({action:'report',run:{...worked,recorded:3}}),false);
+   assert.equal(await sweep({action:'report',run:worked}),true);
+   assert.equal(await sweep({action:'report',run:{...idle,startedAt:now-2000}}),true);
+   assert.equal(await sweep({action:'report',run:{...worked,startedAt:now-6000,released:0,recorded:1}}),true);
+   const health=await products.stockSchedule(token);
+   assert.equal(health.lastRun?.startedAt,now-2000);
+   assert.equal(health.lastRun?.errors,0);
+   assert.equal(health.lastActivity?.released,1);
+   assert.equal(health.lastActivity?.recorded,0);
    assert.equal(await sweep({action:'release-square',reference:first,square}),false);
    const blocked=await update(token,{...claim,reference:second});
    assert.deepEqual(blocked,{state:'blocked',existing:{reference:first,square,canExpire:false}});
@@ -415,6 +431,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:1,sku}]}),true);
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds,0,expiresAt}','1')
     WHERE id='${storeId}';`);
+   assert.equal((await products.stockSchedule(token)).expiredHolds,1);
    assert.deepEqual(await update(token,{...claim,reference:second}),{state:'blocked',existing:{reference:first,square,canExpire:true}});
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0,expiredHold:true,nextHoldExpiry:1});
@@ -425,6 +442,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await sweep({action:'list'}),{square:[{reference:first,square}],kredal:null,seller:{id:storeId,name:'Ola'}});
    assert.equal(await sweep({action:'release-square',reference:first,square}),true);
    assert.equal(await sweep({action:'release-square',reference:first,square}),false);
+   assert.equal((await products.stockSchedule(token)).expiredHolds,0);
    await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
    assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
    const releaseHistory=await products.stockHistory(token,product.id);

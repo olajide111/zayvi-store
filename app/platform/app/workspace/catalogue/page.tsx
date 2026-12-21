@@ -15,6 +15,7 @@ import FirstProductForm from "../FirstProductForm";
 import MarketPicker from "@/components/MarketPicker";
 import DescriptionForm from "./DescriptionForm";
 import HammyListingEditor from "./HammyListingEditor";
+import StockScheduleStatus from "./StockScheduleStatus";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
@@ -28,15 +29,17 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   const olaPhotos = isOlaCollectionStore(store);
   const olaMarketplace = isOlaMarketplaceStore(store.name);
   const isHammy = isHammyMerchantStore(store);
-  const [products, content, reviews, hammyCatalogue] = await Promise.all([
+  const { saved, market, source, view, draft, listing, hammyEdit } = await searchParams;
+  const showStockSchedule = olaPhotos && view !== "add" && !source && !draft;
+  const [products, content, reviews, hammyCatalogue, stockSchedule] = await Promise.all([
     session.runtime.firstProduct.list(session.token).catch(() => null),
     olaPhotos ? session.runtime.content.read(session.token).catch(() => null) : null,
     olaMarketplace ? session.runtime.firstProduct.marketplaceRead(session.token).catch(() => null) : null,
     isHammy ? session.runtime.firstProduct.readHammy(session.token).catch(() => null) : null,
+    showStockSchedule ? session.runtime.firstProduct.stockSchedule(session.token).catch(() => null) : null,
   ]);
   const draftPhotos = olaArtworkOverrides((content?.draft ?? content?.published)?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
   const publishedPhotos = olaArtworkOverrides(content?.published?.tabs?.find(tab => isOlaProductPhotosTab(tab.title))?.body);
-  const { saved, market, source, view, draft, listing, hammyEdit } = await searchParams;
   const preferredMarket = isHammy ? "GB" : marketCode(market);
   const preferredFulfilment = source === "own" ? "own_stock" : source === "link" ? "supplier_fulfilled" : undefined;
   const visibleProducts = products?.filter(product => !preferredMarket || product.market === preferredMarket) ?? [];
@@ -154,6 +157,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
           <Link className={workspace.secondaryButton} href={`/platform/app/workspace/preview?market=${preferredMarket ?? "GB"}&channel=marketplace`}>Marketplace preview <Eye size={15} aria-hidden /></Link>
         </nav>
       )}
+      {showStockSchedule && <StockScheduleStatus status={stockSchedule} />}
       {isHammy && !showAdd && !selectedDraft && <HammyListingEditor catalogue={hammyCatalogue} result={hammyEdit} />}
       {listing === "saved" && <p role="status">Marketplace submission updated.</p>}
       {listing === "failed" && <p role="alert">The Marketplace submission could not be updated. Check the product and try again.</p>}
