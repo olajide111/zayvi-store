@@ -8,11 +8,13 @@ import ImportVariantCsv from "./ImportVariantCsv";
 import type { PreviewVariantStockTotals } from "@/lib/merchant-preview-stock";
 import { maxMerchantVariants, maxMerchantVariantStock, parseMerchantVariants, type MerchantVariant } from "@/lib/merchant-variants";
 import { saveCatalogueDescription } from "../actions";
+import { checkExpiredPreviewHold } from "./stock-actions";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
-export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront", variants = [], previewStockTotals }: {
+export default function DescriptionForm({ id, market, description, category, supplier, videoUrl, brand, salesChannel = "storefront", variants = [], previewStockTotals }: {
   id: string;
+  market: string;
   description: string;
   category?: string;
   supplier?: MerchantSupplierSource;
@@ -24,6 +26,8 @@ export default function DescriptionForm({ id, description, category, supplier, v
 }) {
   const router = useRouter();
   const [refreshingStock, refreshStock] = useTransition();
+  const [checkingHold, checkHold] = useTransition();
+  const [holdFeedback, setHoldFeedback] = useState("");
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [brandValue, setBrandValue] = useState(brand ?? "");
@@ -76,7 +80,7 @@ export default function DescriptionForm({ id, description, category, supplier, v
       {variants.length > 0 && <section className={workspace.previewStockTotals} aria-labelledby={`${id}-preview-stock-heading`}>
         <div className={workspace.previewStockHeading}>
           <h3 id={`${id}-preview-stock-heading`}>Buyer Preview stock</h3>
-          <button type="button" className={workspace.secondaryButton} disabled={refreshingStock || pending}
+          <button type="button" className={workspace.secondaryButton} disabled={refreshingStock || checkingHold || pending}
             onClick={() => refreshStock(() => router.refresh())}>{refreshingStock ? "Refreshing stock…" : "Refresh stock"}</button>
         </div>
         <p>These totals use saved stock. Sold units count against availability until restocked.</p>
@@ -90,12 +94,22 @@ export default function DescriptionForm({ id, description, category, supplier, v
               const totals = previewStockTotals && Object.hasOwn(previewStockTotals, sku) ? previewStockTotals[sku] : undefined;
               return <tr key={sku}>
                 <th scope="row">{size}<span>{sku}</span></th><td>{stock}</td>
-                <td>{totals?.held ?? "—"}</td><td>{totals?.sold ?? "—"}</td><td><strong>{totals?.available ?? "—"}</strong></td>
+                <td>
+                  {totals?.held ?? "—"}
+                  {totals?.expiredHold && <button type="button" className={workspace.previewHoldAction}
+                    aria-label={`Check expired hold for ${size}`} disabled={checkingHold || refreshingStock || pending}
+                    onClick={() => checkHold(async () => {
+                      setHoldFeedback("");
+                      setHoldFeedback(await checkExpiredPreviewHold(market, id, sku));
+                      router.refresh();
+                    })}>{checkingHold ? "Checking hold…" : "Check expired hold"}</button>}
+                </td><td>{totals?.sold ?? "—"}</td><td><strong>{totals?.available ?? "—"}</strong></td>
               </tr>;
             })}</tbody>
           </table>
         </div>
         {!previewStockTotals && <p role="status">The checkout totals are temporarily unavailable.</p>}
+        {holdFeedback && <p role="status">{holdFeedback}</p>}
       </section>}
       <fieldset className={workspace.variantEditor} disabled={pending}>
         <legend>Size variants</legend>

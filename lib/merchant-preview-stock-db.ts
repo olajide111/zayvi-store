@@ -6,9 +6,11 @@ import type { StoreDatabaseClient } from "./store-database";
 type StockScope = { tenantId: string; storeId: string };
 type Stock = { holds: PreviewStockHold[]; used: Record<string, number>; sales: Record<string, string> };
 
-async function readStock(client: StoreDatabaseClient, { tenantId, storeId }: StockScope, lock: boolean): Promise<Stock> {
+async function readStock(client: StoreDatabaseClient, { tenantId, storeId }: StockScope, lock: boolean): Promise<Stock & { pendingKredalReference?: string }> {
   const { rows: [row] } = await client.query(`
-    SELECT setup_profile->'merchantPreviewStock' AS stock
+    SELECT setup_profile->'merchantPreviewStock' AS stock,
+      CASE WHEN setup_profile->'merchantTestCheckout'->'payment'->>'status' = 'pending'
+      THEN setup_profile->'merchantTestCheckout'->>'reference' END AS "pendingKredalReference"
     FROM public.stores WHERE tenant_id=$1 AND id=$2
     ${lock ? "FOR NO KEY UPDATE" : ""}
   `, [tenantId, storeId]);
@@ -21,14 +23,15 @@ async function readStock(client: StoreDatabaseClient, { tenantId, storeId }: Sto
   if (stock.sales !== undefined && (!stock.sales || typeof stock.sales !== "object" || Array.isArray(stock.sales))) {
     throw new Error("Stored Preview stock sales are invalid.");
   }
-  return { holds: stock.holds, used: stock.used, sales: stock.sales ?? {} };
+  return { holds: stock.holds, used: stock.used, sales: stock.sales ?? {},
+    ...(typeof row.pendingKredalReference === "string" ? { pendingKredalReference: row.pendingKredalReference } : {}) };
 }
 
-async function saveStock(client: StoreDatabaseClient, scope: StockScope, stock: Stock) {
+async function saveStock(client: StoreDatabaseClient, scope: StockScope, { holds, used, sales }: Stock) {
   await client.query(`
     UPDATE public.stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock}',$3::jsonb)
     WHERE tenant_id=$1 AND id=$2
-  `, [scope.tenantId, scope.storeId, JSON.stringify(stock)]);
+  `, [scope.tenantId, scope.storeId, JSON.stringify({ holds, used, sales })]);
 }
 
 function stockKey({ market, productId, sku }: Pick<PreviewStockHold, "market" | "productId" | "sku">) {
@@ -48,10 +51,12 @@ export async function listMerchantDraftProductsWithPreviewStock(client: StoreDat
   const stock = await readStock(client, { tenantId: context.tenantId, storeId: context.store.id }, false);
   const now = Date.now();
   const heldByVariant = new Map<string, number>();
+  const expiredByVariant = new Set<string>();
   for (const hold of stock.holds) {
     if (!countsAgainstStock(hold, now)) continue;
     const key = stockKey(hold);
     heldByVariant.set(key, (heldByVariant.get(key) ?? 0) + 1);
+    if (hold.expiresAt <= now && (hold.market === "GB" || hold.reference === stock.pendingKredalReference)) expiredByVariant.add(key);
   }
 
   return products.map(product => {
@@ -61,7 +66,7 @@ export async function listMerchantDraftProductsWithPreviewStock(client: StoreDat
     for (const variant of product.variants) {
       const key = stockKey({ market: product.market, productId: product.id, sku: variant.sku });
       const totals = previewVariantStockTotals(variant.stock, heldByVariant.get(key) ?? 0, stock.used[key] ?? 0);
-      previewStockTotals[variant.sku] = totals;
+      previewStockTotals[variant.sku] = expiredByVariant.has(key) ? { ...totals, expiredHold: true } : totals;
       if (variant.stock === 0) continue;
       if (totals.sold >= variant.stock) previewStock[variant.sku] = "sold-out";
       else if (totals.available === 0) previewStock[variant.sku] = "held";
@@ -135,6 +140,13 @@ export async function updateSquareStock(client: StoreDatabaseClient, context: St
     const variant = listing?.variants?.find(item => item.sku === command.sku);
     if (!variant) return { state: "unavailable" };
     return holdPreviewStock(client, scope, { reference: command.reference, productId: command.productId, sku: command.sku, market: "GB" }, variant.stock);
+  }
+  if (command.action === "find-expired") {
+    const stock = await readStock(client, scope, false);
+    const key = stockKey({ market: "GB", productId: command.productId, sku: command.sku });
+    const now = Date.now();
+    const hold = stock.holds.find(row => row.square && row.expiresAt <= now && stockKey(row) === key);
+    return hold?.square ? { state: "expired", reference: hold.reference, square: hold.square } : { state: "unavailable" };
   }
   const stock = await readStock(client, scope, true);
   const hold = stock.holds.find(item => item.reference === command.reference && item.market === "GB");

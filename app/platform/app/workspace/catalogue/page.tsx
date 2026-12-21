@@ -83,7 +83,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
             <a className={workspace.secondaryButton} href={product.supplier.url} target="_blank" rel="noopener noreferrer">Open supplier listing</a>
           </details>
         )}
-        <DescriptionForm key={product.id} id={product.id} variants={product.variants} previewStockTotals={product.previewStockTotals}
+        <DescriptionForm key={product.id} id={product.id} market={product.market} variants={product.variants} previewStockTotals={product.previewStockTotals}
           description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl}
           brand={product.brand} salesChannel={product.salesChannel} />
         {olaMarketplace && (optedIn || openReview) && (

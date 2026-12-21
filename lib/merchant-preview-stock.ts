@@ -4,7 +4,7 @@ import { parseMerchantVariantSku } from "./merchant-variants";
 export const previewStockHoldMs = 3 * 60 * 1000;
 
 export type PreviewVariantAvailability = "held" | "sold-out";
-export type PreviewVariantStockTotals = { held: number; sold: number; available: number };
+export type PreviewVariantStockTotals = { held: number; sold: number; available: number; expiredHold?: true };
 
 export function previewVariantStockTotals(configured: number, held: number, sold: number): PreviewVariantStockTotals {
   return { held, sold, available: Math.max(0, configured - held - sold) };
@@ -23,11 +23,13 @@ type SquarePaymentLink = NonNullable<PreviewStockHold["square"]>;
 
 export type SquareStockCommand =
   | { action: "hold"; reference: string; productId: string; sku: string }
+  | { action: "find-expired"; productId: string; sku: string }
   | { action: "attach" | "release"; reference: string; square: SquarePaymentLink };
 
 export type SquareStockResult =
   | { state: "held"; expiresAt: number }
   | { state: "blocked"; existing?: { reference: string; square: SquarePaymentLink; canExpire: boolean } }
+  | { state: "expired"; reference: string; square: SquarePaymentLink }
   | { state: "saved" | "unavailable" };
 
 const asRecord = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
@@ -40,7 +42,8 @@ export function parsePreviewVariantStockTotals(value: unknown, configured: numbe
   if (typeof held !== "number" || !Number.isSafeInteger(held) || held < 0 ||
       typeof sold !== "number" || !Number.isSafeInteger(sold) || sold < 0) return null;
   const totals = previewVariantStockTotals(configured, held, sold);
-  return available === totals.available ? totals : null;
+  if (available !== totals.available || (row.expiredHold !== undefined && (row.expiredHold !== true || held === 0))) return null;
+  return row.expiredHold ? { ...totals, expiredHold: true } : totals;
 }
 
 export function parseSquareStockIds(value: unknown): SquarePaymentLink | null {
@@ -51,13 +54,20 @@ export function parseSquareStockIds(value: unknown): SquarePaymentLink | null {
 
 export function parseSquareStockCommand(value: unknown): SquareStockCommand | null {
   const row = asRecord(value);
-  if (!row || typeof row.reference !== "string" || !parseMerchantCheckoutProduct(row.reference)) return null;
-  if (row.action === "hold" && typeof row.productId === "string" && parseMerchantCheckoutProduct(row.productId) &&
-      typeof row.sku === "string" && parseMerchantVariantSku(row.sku)) {
-    return { action: "hold", reference: row.reference, productId: row.productId, sku: row.sku };
+  if (!row) return null;
+  if (row.action === "hold" || row.action === "find-expired") {
+    const productId = parseMerchantCheckoutProduct(row.productId);
+    const sku = parseMerchantVariantSku(row.sku);
+    if (!productId || !sku) return null;
+    if (row.action === "find-expired") return { action: row.action, productId, sku };
+    if (typeof row.reference === "string" && parseMerchantCheckoutProduct(row.reference)) {
+      return { action: row.action, reference: row.reference, productId, sku };
+    }
+    return null;
   }
   const square = parseSquareStockIds(row.square);
-  if ((row.action === "attach" || row.action === "release") && square) return { action: row.action, reference: row.reference, square };
+  if ((row.action === "attach" || row.action === "release") && square && typeof row.reference === "string" &&
+      parseMerchantCheckoutProduct(row.reference)) return { action: row.action, reference: row.reference, square };
   return null;
 }
 
@@ -67,6 +77,11 @@ export function parseSquareStockResult(value: unknown): SquareStockResult | null
   if (row.state === "saved" || row.state === "unavailable") return { state: row.state };
   if (row.state === "held" && typeof row.expiresAt === "number" && Number.isSafeInteger(row.expiresAt)) {
     return { state: "held", expiresAt: row.expiresAt };
+  }
+  if (row.state === "expired") {
+    const square = parseSquareStockIds(row.square);
+    return square && typeof row.reference === "string" && parseMerchantCheckoutProduct(row.reference)
+      ? { state: "expired", reference: row.reference, square } : null;
   }
   if (row.state === "blocked") {
     const existing = asRecord(row.existing);

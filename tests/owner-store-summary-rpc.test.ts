@@ -393,6 +393,8 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
    assert.equal((await readProduct())?.variants?.[0].stock,1);
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0});
+   const findExpired={action:'find-expired',productId:product.id,sku} as const;
+   assert.equal((await update(token,findExpired)).state,'unavailable');
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:2,sku}]}),true);
    const partiallyHeld=await readProduct();
    assert.equal(partiallyHeld?.previewStock,undefined);
@@ -402,10 +404,15 @@ test('signed private store read checks current PostgreSQL access in the data tra
     WHERE id='${storeId}';`);
    assert.deepEqual(await update(token,{...claim,reference:second}),{state:'blocked',existing:{reference:first,square,canExpire:true}});
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
+   assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0,expiredHold:true});
+   assert.equal((await update(token,{...findExpired,sku:'OTHER-SKU'})).state,'unavailable');
+   assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
+   assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
    assert.equal((await update(token,{action:'release',reference:first,square:{...square,linkId:'other-link'}})).state,'unavailable');
    assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
    assert.equal((await readProduct())?.previewStock,undefined);
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:0,sold:0,available:1});
+   assert.equal((await update(token,findExpired)).state,'unavailable');
    assert.equal((await update(token,{...claim,reference:second})).state,'held');
    await admin(readFileSync('database/migrations/0025_order_delivery_address.sql','utf8'));
    const paidLink={orderId:'square-paid-order-test',linkId:'square-paid-link-test'};
@@ -615,6 +622,11 @@ test('signed private store read checks current PostgreSQL access in the data tra
     const attached=await checkout.save(signedInAgain,opened);
     assert.ok(attached.order);
     assert.equal((await checkout.start(signedInAgain,nigeriaProduct.id,size.sku)).stock,'held');
+    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds}',(
+     SELECT jsonb_agg(CASE WHEN hold->>'reference'='${reference}' THEN jsonb_set(hold,'{expiresAt}','1') ELSE hold END)
+     FROM jsonb_array_elements(setup_profile->'merchantPreviewStock'->'holds') hold
+    )) WHERE id='${storeId}'`);
+    assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:1,sold:0,available:0,expiredHold:true});
     const payment=acceptKredalTestPayment(attached.order,provider);
     assert.ok(payment);
     assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
