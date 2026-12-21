@@ -58,7 +58,7 @@ type StoreOperation=SourcingOperation|MerchantOrdersRequest['operation']|Content
 const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:owner-web',audience:'urn:zayvi:preview:owner-store',typ:'zayvi-owner-store-read+jwt'} as const;
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
 const ordersProtocol={...merchantProtocol,operation:'merchant.orders.list',typ:'zayvi-merchant-orders-list+jwt',resultKey:'orders',inputKey:'orderReference',optionalInput:true,permission:'orders.read'} as const;
-const squareOrderProtocol={...ordersProtocol,operation:'merchant.orders.square.record',typ:'zayvi-merchant-square-order+jwt',resultKey:'squareOrder',inputKey:'squareOrder',optionalInput:false,permission:'finance.manage'} as const;
+const squareOrderProtocol={...ordersProtocol,operation:'merchant.orders.square.record',typ:'zayvi-merchant-square-order+jwt',resultKey:'squareOrder',inputKey:'squareOrder',optionalInput:false,permission:'finance.manage',lockStore:true} as const;
 const squareStockProtocol={...squareOrderProtocol,operation:'merchant.orders.square-stock',typ:'zayvi-preview-square-stock+jwt',
  resultKey:'squareStock',inputKey:'squareStock',lockStore:true} as const;
 const testReturnProtocol={...ordersProtocol,operation:'merchant.orders.test-return',typ:'zayvi-merchant-test-return+jwt',

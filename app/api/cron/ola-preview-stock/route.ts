@@ -9,7 +9,7 @@ import { parsePreviewStockReleaseReason } from "@/lib/merchant-preview-stock-his
 import { parseSquareStockIds } from "@/lib/merchant-preview-stock";
 import { createRemotePreviewStockSweep } from "@/lib/merchant-preview-stock-sweep";
 import { parseMerchantCheckoutProduct } from "@/lib/merchant-first-product";
-import { closeUnpaidSquareHold } from "@/lib/merchant-square-preview";
+import { reconcileSquareSandboxHold } from "@/lib/merchant-square-preview";
 import { parseTestCheckoutOrder } from "@/lib/merchant-test-checkout";
 import { verifyKredalTestPayment } from "@/app/platform/app/workspace/payments/verify-test-payment";
 
@@ -17,6 +17,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Sweep = ReturnType<typeof createRemotePreviewStockSweep>;
+type Reconciled = "released" | "recorded" | null;
 
 async function run(sweep: Sweep) {
   const response = await sweep({ action: "list" }) as { square?: unknown[]; kredal?: unknown; unopenedReleased?: boolean;
@@ -25,23 +26,33 @@ async function run(sweep: Sweep) {
       !parseMerchantCheckoutProduct(response.seller.id) || typeof response.seller.name !== "string") throw new Error("Invalid sweep reply.");
   const seller = response.seller;
   const order = parseTestCheckoutOrder(response.kredal);
-  const tasks = squareSandboxConfigured() ? response.square.map(async entry => {
-    const { reference, square } = entry as { reference?: unknown; square?: unknown };
+  const tasks: Promise<Reconciled>[] = squareSandboxConfigured() ? response.square.map(async entry => {
+    const { reference, square, amountMinor } = entry as { reference?: unknown; square?: unknown; amountMinor?: unknown };
     const parsedReference = parseMerchantCheckoutProduct(reference);
     const ids = parseSquareStockIds(square);
-    return Boolean(parsedReference && ids && await closeUnpaidSquareHold(ids, true) &&
-      await sweep({ action: "release-square", reference: parsedReference, square: ids }) === true);
+    if (!parsedReference || !ids || (amountMinor !== undefined &&
+        (typeof amountMinor !== "number" || !Number.isSafeInteger(amountMinor) || amountMinor <= 0))) return null;
+    const resolution = await reconcileSquareSandboxHold(ids, true, amountMinor);
+    if (resolution?.state === "paid") {
+      const saved = await sweep({ action: "record-square", reference: parsedReference, square: ids,
+        paymentId: resolution.paymentId, amountMinor: resolution.amountMinor });
+      return saved === true ? "recorded" : null;
+    }
+    return resolution?.state === "released" && await sweep({ action: "release-square", reference: parsedReference, square: ids }) === true
+      ? "released" : null;
   }) : [];
   if (order && process.env.KREDAL_MODE === "test" && process.env.KREDAL_PLATFORM_KEY) tasks.push((async () => {
     const connection = await getKredalStoreConnection(order.connectionId);
-    if (kredalSellerBinding(connection, order.connectionId, seller) !== "active") return false;
+    if (kredalSellerBinding(connection, order.connectionId, seller) !== "active") return null;
     const payment = await verifyKredalTestPayment(order);
-    return Boolean(payment && parsePreviewStockReleaseReason(payment.status) &&
-      await sweep({ action: "release-kredal", payment }) === true);
+    if (!payment) return null;
+    if (payment.status === "paid") return await sweep({ action: "record-kredal", payment }) === true ? "recorded" : null;
+    return parsePreviewStockReleaseReason(payment.status) && await sweep({ action: "release-kredal", payment }) === true ? "released" : null;
   })());
   const results = await Promise.allSettled(tasks);
   if (tasks.length || response.unopenedReleased) console.info("ola_preview_stock_sweep", {
-    checked: tasks.length, released: results.filter(result => result.status === "fulfilled" && result.value).length,
+    checked: tasks.length, released: results.filter(result => result.status === "fulfilled" && result.value === "released").length,
+    recorded: results.filter(result => result.status === "fulfilled" && result.value === "recorded").length,
     errors: results.filter(result => result.status === "rejected").length,
     ...(response.unopenedReleased ? { unopenedReleased: 1 } : {}),
   });

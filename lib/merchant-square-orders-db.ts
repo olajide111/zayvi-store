@@ -44,7 +44,7 @@ export function parseMerchantSquareOrder(value: unknown): MerchantSquareOrder {
 }
 
 export async function recordMerchantSquareOrder(
-  client: StoreDatabaseClient, context: StoreRequestContext, order: MerchantSquareOrder,
+  client: StoreDatabaseClient, context: { tenantId: string; store: Pick<StoreRequestContext["store"], "id"> }, order: MerchantSquareOrder,
 ) {
   const { tenantId, store } = context;
   if (order.storeId !== store.id) return false;

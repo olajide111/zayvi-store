@@ -139,27 +139,40 @@ function validSquareId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,192}$/.test(value);
 }
 
-export async function closeUnpaidSquareHold(target: { orderId: string; linkId: string }, canExpire: boolean) {
+export async function reconcileSquareSandboxHold(target: { orderId: string; linkId: string }, canExpire: boolean, amountMinor?: number) {
   const read = async () => {
     const { order } = await squareRequest("/orders/" + encodeURIComponent(target.orderId));
     if (order?.id !== target.orderId || order.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID) return null;
-    if (!order.tenders?.length) return { cancelled: order.state === "CANCELED", failed: false };
+    if (amountMinor !== undefined && (order.total_money?.currency !== "GBP" || order.total_money?.amount !== amountMinor)) return null;
+    if (order.tenders === undefined || (Array.isArray(order.tenders) && !order.tenders.length)) {
+      return order.state === "COMPLETED" ? null : { state: "unpaid" as const, cancelled: order.state === "CANCELED", failed: false };
+    }
     if (!Array.isArray(order.tenders) || order.tenders.length !== 1) return null;
     const id = order.tenders[0].payment_id ?? order.tenders[0].id;
     if (!validSquareId(id)) return null;
     const { payment } = await squareRequest("/payments/" + encodeURIComponent(id));
-    if (payment?.id !== id || payment.order_id !== target.orderId || payment.location_id !== order.location_id ||
-        (payment.status !== "FAILED" && payment.status !== "CANCELED")) return null;
-    return { cancelled: order.state === "CANCELED", failed: true };
+    if (payment?.id !== id || payment.order_id !== target.orderId || payment.location_id !== order.location_id) return null;
+    if (payment.status === "COMPLETED" && amountMinor !== undefined && payment.amount_money?.currency === "GBP" &&
+        payment.amount_money?.amount === amountMinor && (payment.refunded_money?.amount ?? 0) === 0 && order.state !== "CANCELED") {
+      return { state: "paid" as const, paymentId: id, amountMinor };
+    }
+    if (payment.status !== "FAILED" && payment.status !== "CANCELED") return null;
+    return { state: "unpaid" as const, cancelled: order.state === "CANCELED", failed: true };
   };
 
   const before = await read();
-  if (!before) return false;
-  if (before.cancelled) return true;
-  if (!before.failed && !canExpire) return false;
+  if (!before || before.state === "paid") return before;
+  if (before.cancelled) return { state: "released" as const };
+  if (!before.failed && !canExpire) return null;
 
   await squareRequest("/online-checkout/payment-links/" + encodeURIComponent(target.linkId), { method: "DELETE" }).catch(() => null);
-  return (await read())?.cancelled === true;
+  const after = await read();
+  if (after?.state === "paid") return after;
+  return after?.cancelled ? { state: "released" as const } : null;
+}
+
+export async function closeUnpaidSquareHold(target: { orderId: string; linkId: string }, canExpire: boolean) {
+  return (await reconcileSquareSandboxHold(target, canExpire))?.state === "released";
 }
 
 function signCheckout(body: string, sessionToken: string) {

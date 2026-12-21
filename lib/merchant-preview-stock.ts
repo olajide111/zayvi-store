@@ -1,5 +1,5 @@
 import { parseMerchantCheckoutProduct } from "./merchant-first-product";
-import { parseMerchantVariantSku } from "./merchant-variants";
+import { parseMerchantVariantSelection, parseMerchantVariantSku, type MerchantVariantSelection } from "./merchant-variants";
 
 export const previewStockHoldMs = 3 * 60 * 1000;
 
@@ -17,14 +17,17 @@ export type PreviewStockHold = {
   market: "GB" | "NG";
   expiresAt: number;
   square?: { orderId: string; linkId: string };
+  squareQuote?: SquareStockQuote;
 };
 
 type SquarePaymentLink = NonNullable<PreviewStockHold["square"]>;
+type SquareStockQuote = { productName: string; priceMinor: number; deliveryMinor: number; manualVariant: MerchantVariantSelection };
 
 export type SquareStockCommand =
   | { action: "hold"; reference: string; productId: string; sku: string }
   | { action: "find-expired"; productId: string; sku: string }
-  | { action: "attach" | "release"; reference: string; square: SquarePaymentLink };
+  | { action: "attach"; reference: string; square: SquarePaymentLink; quote?: SquareStockQuote }
+  | { action: "release"; reference: string; square: SquarePaymentLink };
 
 export type SquareStockResult =
   | { state: "held"; expiresAt: number }
@@ -34,6 +37,18 @@ export type SquareStockResult =
 
 const asRecord = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
   ? value as Record<string, unknown> : null;
+
+export function parseSquareStockQuote(value: unknown): SquareStockQuote | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const { productName, priceMinor, deliveryMinor } = row;
+  const manualVariant = parseMerchantVariantSelection(row.manualVariant);
+  if (!manualVariant || typeof productName !== "string" || !productName.trim() || productName.length > 200 ||
+      typeof priceMinor !== "number" || !Number.isSafeInteger(priceMinor) || priceMinor <= 0 ||
+      typeof deliveryMinor !== "number" || !Number.isSafeInteger(deliveryMinor) || deliveryMinor < 0 ||
+      !Number.isSafeInteger(priceMinor + deliveryMinor)) return null;
+  return { productName, priceMinor, deliveryMinor, manualVariant };
+}
 
 export function parsePreviewVariantStockTotals(value: unknown, configured: number): PreviewVariantStockTotals | null {
   const row = asRecord(value);
@@ -67,8 +82,13 @@ export function parseSquareStockCommand(value: unknown): SquareStockCommand | nu
     return null;
   }
   const square = parseSquareStockIds(row.square);
-  if ((row.action === "attach" || row.action === "release") && square && typeof row.reference === "string" &&
-      parseMerchantCheckoutProduct(row.reference)) return { action: row.action, reference: row.reference, square };
+  const reference = parseMerchantCheckoutProduct(row.reference);
+  if (!square || !reference) return null;
+  if (row.action === "release") return { action: row.action, reference, square };
+  if (row.action === "attach") {
+    const quote = row.quote === undefined ? undefined : parseSquareStockQuote(row.quote);
+    return quote === null ? null : { action: row.action, reference, square, ...(quote ? { quote } : {}) };
+  }
   return null;
 }
 

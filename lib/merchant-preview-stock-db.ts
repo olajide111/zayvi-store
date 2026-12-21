@@ -182,8 +182,10 @@ export async function updateSquareStock(client: StoreDatabaseClient, context: St
   if (!hold) return { state: command.action === "release" ? "saved" : "unavailable" };
   const sameLink = hold.square?.orderId === command.square.orderId && hold.square.linkId === command.square.linkId;
   if (command.action === "attach") {
-    if (hold.expiresAt <= Date.now() || (hold.square && !sameLink)) return { state: "unavailable" };
+    if (hold.expiresAt <= Date.now() || (hold.square && !sameLink) ||
+        (command.quote && command.quote.manualVariant.sku !== hold.sku)) return { state: "unavailable" };
     hold.square = command.square;
+    if (command.quote && !hold.squareQuote) hold.squareQuote = command.quote;
   } else {
     if (!sameLink) return { state: "unavailable" };
     if (hold.expiresAt <= Date.now()) await recordExpiredPreviewStockRelease(client, scope, hold, "cancelled", context.membershipId);

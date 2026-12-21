@@ -437,7 +437,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal((await update(token,{...claim,reference:second})).state,'held');
    await admin(readFileSync('database/migrations/0025_order_delivery_address.sql','utf8'));
    const paidLink={orderId:'square-paid-order-test',linkId:'square-paid-link-test'};
-   assert.equal((await update(token,{action:'attach',reference:second,square:paidLink})).state,'saved');
+   const quote={productName:product.name,priceMinor:3999,deliveryMinor:395,manualVariant:{size:'Small',sku}};
+   assert.equal((await update(token,{action:'attach',reference:second,square:paidLink,
+    quote:{...quote,manualVariant:{...quote.manualVariant,sku:'OTHER-SKU'}}})).state,'unavailable');
+   assert.equal((await update(token,{action:'attach',reference:second,square:paidLink,quote})).state,'saved');
    const assurance={loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified})};
    const recordOrder=createRemoteMerchantSquareOrder(config,secret,{
     ...assurance,invoke:createPrivateMerchantSquareOrder(config,secret,privateAccess),
@@ -448,6 +451,16 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const capture={storeId,productId:product.id,productName:product.name,squareOrderId:paidLink.orderId,
     paymentId:'square-paid-payment-test',amountMinor:4394,priceMinor:3999,deliveryMinor:395,
     manualVariant:{size:'Small',sku},stockAttempt:second};
+   const settle={action:'record-square',reference:second,square:paidLink,paymentId:capture.paymentId,amountMinor:capture.amountMinor} as const;
+   await admin(`UPDATE stores SET name='Ola' WHERE id='${storeId}'`);
+   assert.equal(await sweep(settle),false);
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds,0,expiresAt}','1') WHERE id='${storeId}'`);
+   assert.deepEqual(await sweep({action:'list'}),{square:[{reference:second,square:paidLink,amountMinor:4394}],kredal:null,seller:{id:storeId,name:'Ola'}});
+   assert.equal(await sweep({...settle,amountMinor:4395}),false);
+   assert.equal(await sweep({...settle,square:{...paidLink,orderId:'different-order'}}),false);
+   assert.equal(await sweep(settle),true);
+   assert.equal(await sweep(settle),false);
+   await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
    assert.equal(await recordOrder(token,capture),true);
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'sold-out'});
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:0,sold:1,available:0});
@@ -705,6 +718,13 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(await products.describe(signedInAgain,{id:nigeriaProduct.id,description:nigeriaProduct.description,variants:[]}),true);
    const variantVerified=acceptKredalTestPayment(variantAttached.order,variantResponse);
    assert.ok(variantVerified);
+   await admin(`UPDATE stores SET name='Ola', setup_profile=jsonb_set(
+     jsonb_set(setup_profile,'{merchantTestCheckout,stockHeldUntil}','1'),
+     '{merchantPreviewStock,holds,0,expiresAt}','1') WHERE id='${storeId}'`);
+   assert.equal(await sweep({action:'record-kredal',payment:{...variantVerified,paymentId:'rq_other'}}),false);
+   assert.equal(await sweep({action:'record-kredal',payment:variantVerified}),true);
+   assert.equal(await sweep({action:'record-kredal',payment:variantVerified}),false);
+   await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
    assert.equal((await checkout.save(signedInAgain,variantVerified)).order?.payment?.status,'paid');
    const historyVariant=await adapters.transactions.withTenantTransaction(tenantId,()=>adapters.withTenantClient(tenantId,async scoped=>
     (await scoped.query("SELECT setup_profile->'merchantKredalTestHistory'->($2::text)->'variant' AS variant FROM stores WHERE id=$1::uuid",[storeId,newTest.order!.reference])).rows[0]?.variant));
