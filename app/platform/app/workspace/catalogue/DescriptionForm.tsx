@@ -1,15 +1,29 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { merchantSalesChannels, supplierPlatforms, type MerchantSalesChannel, type MerchantSupplierSource } from "@/lib/merchant-first-product";
 import { mergeMerchantVariantCsv } from "@/lib/merchant-variant-import";
 import ImportVariantCsv from "./ImportVariantCsv";
+import type { PreviewVariantStockTotals } from "@/lib/merchant-preview-stock";
 import { maxMerchantVariants, maxMerchantVariantStock, parseMerchantVariants, type MerchantVariant } from "@/lib/merchant-variants";
 import { saveCatalogueDescription } from "../actions";
 import styles from "../../../platform.module.css";
 import workspace from "../workspace.module.css";
 
-export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront", variants = [] }: { id: string; description: string; category?: string; supplier?: MerchantSupplierSource; videoUrl?: string; brand?: string; salesChannel?: MerchantSalesChannel; variants?: MerchantVariant[] }) {
+export default function DescriptionForm({ id, description, category, supplier, videoUrl, brand, salesChannel = "storefront", variants = [], previewStockTotals }: {
+  id: string;
+  description: string;
+  category?: string;
+  supplier?: MerchantSupplierSource;
+  videoUrl?: string;
+  brand?: string;
+  salesChannel?: MerchantSalesChannel;
+  variants?: MerchantVariant[];
+  previewStockTotals?: Record<string, PreviewVariantStockTotals>;
+}) {
+  const router = useRouter();
+  const [refreshingStock, refreshStock] = useTransition();
   const [state, submit, pending] = useActionState(saveCatalogueDescription.bind(null, id), {});
   const [categoryValue, setCategoryValue] = useState(category ?? "");
   const [brandValue, setBrandValue] = useState(brand ?? "");
@@ -59,10 +73,34 @@ export default function DescriptionForm({ id, description, category, supplier, v
           <input id={id + "-video"} name="videoUrl" type="url" maxLength={500} value={videoValue} onChange={event => setVideoValue(event.target.value)} disabled={pending} />
         </div>
       </div>
+      {variants.length > 0 && <section className={workspace.previewStockTotals} aria-labelledby={`${id}-preview-stock-heading`}>
+        <div className={workspace.previewStockHeading}>
+          <h3 id={`${id}-preview-stock-heading`}>Buyer Preview stock</h3>
+          <button type="button" className={workspace.secondaryButton} disabled={refreshingStock || pending}
+            onClick={() => refreshStock(() => router.refresh())}>{refreshingStock ? "Refreshing stock…" : "Refresh stock"}</button>
+        </div>
+        <p>These totals use saved stock. Sold units count against availability until restocked.</p>
+        <div className={workspace.previewStockScroll} role="region" aria-label="Stock by size" tabIndex={0}>
+          <table className={workspace.previewStockTable}>
+            <thead><tr>
+              <th scope="col">Size and SKU</th><th scope="col">Configured</th><th scope="col">Held</th>
+              <th scope="col">Sold</th><th scope="col">Available</th>
+            </tr></thead>
+            <tbody>{variants.map(({ size, sku, stock }) => {
+              const totals = previewStockTotals && Object.hasOwn(previewStockTotals, sku) ? previewStockTotals[sku] : undefined;
+              return <tr key={sku}>
+                <th scope="row">{size}<span>{sku}</span></th><td>{stock}</td>
+                <td>{totals?.held ?? "—"}</td><td>{totals?.sold ?? "—"}</td><td><strong>{totals?.available ?? "—"}</strong></td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        {!previewStockTotals && <p role="status">The checkout totals are temporarily unavailable.</p>}
+      </section>}
       <fieldset className={workspace.variantEditor} disabled={pending}>
         <legend>Size variants</legend>
         <input type="hidden" name="editVariants" value="1" />
-        <p>Set a SKU and available stock for each size. Buyers select a size before adding it to the bag. A stock quantity of zero marks a size as sold out. A blank price uses the product price. Custom size prices apply to your storefront.</p>
+        <p>Set a SKU and stock quantity for each size. A stock quantity of zero marks a size as sold out. A blank price uses the product price.</p>
         {rows.map((row, index) => (
           <div className={workspace.variantRow} key={row.key}>
             {([["size", "Size"], ["sku", "SKU"], ["stock", "Stock"]] as const).map(([field, label]) => (

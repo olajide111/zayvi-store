@@ -7,7 +7,7 @@ import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type 
 import { readSellerSourcing, writeSellerSourcing } from "./merchant-sourcing-db";
 import { parseTestRefundTarget, parseTestReturnCommand, type TestReturnCommand } from "./merchant-test-return";
 import { updateMerchantTestReturn } from "./merchant-test-return-db";
-import { parseSquareStockCommand, parseSquareStockResult, type PreviewVariantAvailability, type SquareStockCommand } from "./merchant-preview-stock";
+import { parsePreviewVariantStockTotals, parseSquareStockCommand, parseSquareStockResult, type PreviewVariantAvailability, type PreviewVariantStockTotals, type SquareStockCommand } from "./merchant-preview-stock";
 import { listMerchantDraftProductsWithPreviewStock, updateSquareStock } from "./merchant-preview-stock-db";
 import { merchantOrderReference } from "./merchant-order-links";
 import { parseMerchantSquareOrder, recordMerchantSquareOrder, type MerchantSquareOrder } from './merchant-square-orders-db';
@@ -261,13 +261,15 @@ export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,sec
    if(!record(row)||!isUuid(row.id))throw new OwnerOperationUnavailable();
    const product = checkedProduct(row);
    const previewStock: Record<string, PreviewVariantAvailability> = {};
-   if (record(row.previewStock)) {
-    for (const { sku } of product.variants ?? []) {
-     const status = row.previewStock[sku];
-     if (status === "held" || status === "sold-out") previewStock[sku] = status;
-    }
+   const previewStockTotals: Record<string, PreviewVariantStockTotals> = {};
+   for (const { sku, stock } of product.variants ?? []) {
+    const status = record(row.previewStock) ? row.previewStock[sku] : undefined;
+    if (status === "held" || status === "sold-out") previewStock[sku] = status;
+    const totals = record(row.previewStockTotals) ? parsePreviewVariantStockTotals(row.previewStockTotals[sku], stock) : null;
+    if (totals) previewStockTotals[sku] = totals;
    }
-   return {id:row.id,isFirst:row.isFirst===true,...product,...(Object.keys(previewStock).length ? {previewStock} : {})};
+   return {id:row.id,isFirst:row.isFirst===true,...product,...(Object.keys(previewStock).length ? {previewStock} : {}),
+    ...(Object.keys(previewStockTotals).length ? {previewStockTotals} : {})};
   });
  });
  const add = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,value=>value===true);

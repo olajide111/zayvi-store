@@ -4,6 +4,11 @@ import { parseMerchantVariantSku } from "./merchant-variants";
 export const previewStockHoldMs = 3 * 60 * 1000;
 
 export type PreviewVariantAvailability = "held" | "sold-out";
+export type PreviewVariantStockTotals = { held: number; sold: number; available: number };
+
+export function previewVariantStockTotals(configured: number, held: number, sold: number): PreviewVariantStockTotals {
+  return { held, sold, available: Math.max(0, configured - held - sold) };
+}
 
 export type PreviewStockHold = {
   reference: string;
@@ -27,6 +32,16 @@ export type SquareStockResult =
 
 const asRecord = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
   ? value as Record<string, unknown> : null;
+
+export function parsePreviewVariantStockTotals(value: unknown, configured: number): PreviewVariantStockTotals | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const { held, sold, available } = row;
+  if (typeof held !== "number" || !Number.isSafeInteger(held) || held < 0 ||
+      typeof sold !== "number" || !Number.isSafeInteger(sold) || sold < 0) return null;
+  const totals = previewVariantStockTotals(configured, held, sold);
+  return available === totals.available ? totals : null;
+}
 
 export function parseSquareStockIds(value: unknown): SquarePaymentLink | null {
   const row = asRecord(value);
