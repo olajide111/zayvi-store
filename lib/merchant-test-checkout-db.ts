@@ -1,4 +1,5 @@
 import { finishPreviewStock, holdPreviewStock } from "./merchant-preview-stock-db";
+import { parsePreviewStockReleaseReason } from "./merchant-preview-stock-history";
 import { randomUUID } from "node:crypto";
 import { merchantVariantPrice, selectMerchantVariant } from "./merchant-variants";
 import { readMerchantDelivery } from "./merchant-delivery-db";
@@ -66,7 +67,8 @@ export async function readTestCheckout(client: StoreDatabaseClient, context: Sto
 }
 
 export async function writeTestCheckoutOrder(
-  client: StoreDatabaseClient, tenantId: string, storeId: string, order: TestCheckoutOrder, completed = order,
+  client: StoreDatabaseClient, tenantId: string, storeId: string, order: TestCheckoutOrder,
+  { completed = order, membershipId }: { completed?: TestCheckoutOrder; membershipId?: string } = {},
 ) {
   const payment = completed.payment;
   const summary = payment && ['paid', 'partially_refunded', 'refunded'].includes(payment.status)
@@ -93,8 +95,9 @@ export async function writeTestCheckoutOrder(
     RETURNING s.id
   `, [tenantId, storeId, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary), completed.connectionId]);
   if (rows.length !== 1) return false;
-  if (completed.stockHeldUntil && payment && ["paid", "failed", "expired", "cancelled"].includes(payment.status)) {
-    await finishPreviewStock(client, { tenantId, storeId }, completed.reference, { market: "NG" }, payment.status === "paid" ? completed.reference : undefined);
+  if (completed.stockHeldUntil && payment && (payment.status === "paid" || parsePreviewStockReleaseReason(payment.status))) {
+    const outcome = payment.status === "paid" ? { paidOrder: completed.reference } : { unpaid: payment.status, membershipId };
+    await finishPreviewStock(client, { tenantId, storeId }, completed.reference, { market: "NG" }, outcome);
   }
   return true;
 }
@@ -140,7 +143,7 @@ export async function startTestCheckout(
   const order = { payeeVerified: true as const, quote: selected.quote, productId: selected.productId, connectionId: connection.id,
     reference, payment: null, ...(marketListing ? { marketplace: true as const } : {}),
     ...(hold?.state === "held" ? { stockHeldUntil: hold.expiresAt } : {}) };
-  if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, order, existing ?? order)) {
+  if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, order, { completed: existing ?? order })) {
     throw new Error("Test checkout could not be saved.");
   }
   return { quote: order.quote, order };
@@ -169,7 +172,7 @@ export async function saveTestCheckoutPayment(
     return { quote: order.quote, order };
   }
   const saved = { ...order, payment };
-  if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, saved)) {
+  if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, saved, { membershipId: context.membershipId })) {
     throw new Error("Test checkout could not be saved.");
   }
   return { quote: saved.quote, order: saved };

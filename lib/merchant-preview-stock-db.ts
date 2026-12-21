@@ -1,5 +1,7 @@
 import { listMerchantDraftProducts } from "./merchant-first-product-db";
 import { previewStockHoldMs, previewVariantStockTotals, type PreviewStockHold, type PreviewVariantAvailability, type PreviewVariantStockTotals, type SquareStockCommand, type SquareStockResult } from "./merchant-preview-stock";
+import { recordExpiredPreviewStockRelease } from "./merchant-preview-stock-history-db";
+import type { PreviewStockReleaseReason } from "./merchant-preview-stock-history";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
@@ -103,17 +105,21 @@ export async function holdPreviewStock(client: StoreDatabaseClient, scope: Stock
 }
 
 export async function finishPreviewStock(client: StoreDatabaseClient, scope: StockScope, reference: string,
-  expected: { market: "NG" } | { market: "GB"; orderId: string; productId: string; sku: string }, paidOrder?: string) {
+  expected: { market: "NG" } | { market: "GB"; orderId: string; productId: string; sku: string },
+  outcome?: { paidOrder: string } | { unpaid: PreviewStockReleaseReason; membershipId?: string }) {
   const stock = await readStock(client, scope, true);
   const hold = stock.holds.find(item => item.reference === reference);
   if (!hold || hold.market !== expected.market) return false;
   if (expected.market === "GB" && (hold.square?.orderId !== expected.orderId ||
       hold.productId !== expected.productId || hold.sku !== expected.sku)) return false;
-  if (paidOrder) {
+  if (outcome && "paidOrder" in outcome) {
+    const { paidOrder } = outcome;
     if (Object.hasOwn(stock.sales, paidOrder)) return false;
     const key = stockKey(hold);
     stock.used[key] = (stock.used[key] ?? 0) + 1;
     stock.sales[paidOrder] = key;
+  } else if (outcome && hold.expiresAt <= Date.now()) {
+    await recordExpiredPreviewStockRelease(client, scope, hold, outcome.unpaid, outcome.membershipId);
   }
   stock.holds = stock.holds.filter(item => item.reference !== reference);
   await saveStock(client, scope, stock);
@@ -157,6 +163,7 @@ export async function updateSquareStock(client: StoreDatabaseClient, context: St
     hold.square = command.square;
   } else {
     if (!sameLink) return { state: "unavailable" };
+    if (hold.expiresAt <= Date.now()) await recordExpiredPreviewStockRelease(client, scope, hold, "cancelled", context.membershipId);
     stock.holds = stock.holds.filter(item => item.reference !== command.reference);
   }
   await saveStock(client, scope, stock);

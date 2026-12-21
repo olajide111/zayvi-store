@@ -2,6 +2,7 @@ import { isOlaMarketplaceStore, marketplaceReviewStates } from "@/lib/marketplac
 import { isHammyMerchantStore } from "@/lib/hammy-merchant-catalogue";
 import { updateMarketplaceSubmission } from "./marketplace-actions";
 import { merchantSalesChannels, supplierPlatforms } from "@/lib/merchant-first-product";
+import { previewStockReleaseReasons } from "@/lib/merchant-preview-stock-history";
 import { randomUUID } from "node:crypto";
 import { ArrowLeft, Box, ChevronRight, Eye, Plus } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +57,7 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
   let draftEditor;
   if (selectedDraft) {
     const product = selectedDraft;
+    const releaseHistory = await session.runtime.firstProduct.stockHistory(session.token, product.id).catch(() => null);
     const market = INITIAL_MARKETS[product.market];
     const marketPrice = new Intl.NumberFormat(market.locale, { style: "currency", currency: market.currency });
     const price = marketPrice.format(Number(product.price));
@@ -67,6 +69,10 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
     const review = reviews?.find(item => item.draftId === product.id);
     const optedIn = product.salesChannel === "marketplace" || product.salesChannel === "both";
     const openReview = review && ["submitted", "approved", "published"].includes(review.state);
+    const releasedAt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric",
+      hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+    });
     draftEditor = (
       <article key={product.id} id={`draft-${product.id}`} className={`${styles.onboardingForm} ${workspace.catalogueCard} ${workspace.catalogueDraft}`}>
         <header className={workspace.catalogueDraftHeading}>
@@ -86,6 +92,19 @@ export default async function Catalogue({ searchParams }: { searchParams: Promis
         <DescriptionForm key={product.id} id={product.id} market={product.market} variants={product.variants} previewStockTotals={product.previewStockTotals}
           description={product.description} category={product.category} supplier={product.supplier} videoUrl={product.videoUrl}
           brand={product.brand} salesChannel={product.salesChannel} />
+        {Boolean(releaseHistory?.length || product.variants?.length) && <section className={workspace.previewStockTotals}
+          aria-labelledby={`${product.id}-hold-releases-heading`}>
+          <h3 id={`${product.id}-hold-releases-heading`}>Recent test hold releases</h3>
+          {releaseHistory === null ? <p role="status">Hold release history is temporarily unavailable.</p>
+            : releaseHistory.length === 0 ? <p>There are no recorded releases for this product yet.</p>
+            : <ul className={workspace.previewHoldHistory}>
+              {releaseHistory.map(entry => <li key={entry.id}>
+                <strong>{entry.sku}</strong>
+                <span>{entry.provider === "square" ? "Square Sandbox" : "Kredal Pay Test"} · {previewStockReleaseReasons[entry.reason]}</span>
+                <time dateTime={entry.recordedAt}>{releasedAt.format(new Date(entry.recordedAt))}</time>
+              </li>)}
+            </ul>}
+        </section>}
         {olaMarketplace && (optedIn || openReview) && (
           <section aria-label="Marketplace review">
             <p><strong>Marketplace:</strong> {reviews === null ? "Status unavailable" :

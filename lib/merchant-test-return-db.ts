@@ -57,7 +57,7 @@ async function updateKredalOrder(client: StoreDatabaseClient, context: StoreRequ
   const refunded = { ...checkout, payment: { ...checkout.payment, status: "refunded" as const, checkoutUrl: null } };
   // Preserve a more recent checkout while updating the older paid order's history.
   if (current) return writeTestCheckoutOrder(client, context.tenantId, context.store.id,
-    current.reference === refunded.reference ? refunded : current, refunded);
+    current.reference === refunded.reference ? refunded : current, { completed: refunded });
   return false;
 }
 
