@@ -528,6 +528,49 @@
   .merchantOverview, .cataloguePage { width: calc(100% - 32px); }
 }
 
+.previewStockTotals {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: .75rem;
+  background: var(--workspace-surface);
+}
+
+.previewStockHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+}
+
+.previewStockTotals p {
+  margin-block: .45rem .85rem;
+  color: var(--workspace-muted);
+  font-size: .875rem;
+}
+
+.previewStockScroll { overflow-x: auto; }
+.previewStockScroll:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
+
+.previewStockTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.previewStockTable :is(th, td) {
+  padding: .6rem .55rem;
+  border-bottom: 1px solid var(--workspace-line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.previewStockTable tr > :first-child { text-align: left; }
+.previewStockTable tbody th span { display: block; color: var(--workspace-muted); font-size: .75rem; font-weight: 400; }
+.previewStockTable tbody tr:last-child > * { border-bottom: 0; }
+
 .variantEditor {
   min-width: 0;
   margin: 0;

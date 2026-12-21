@@ -1,5 +1,5 @@
 import { listMerchantDraftProducts } from "./merchant-first-product-db";
-import { previewStockHoldMs, type PreviewStockHold, type PreviewVariantAvailability, type SquareStockCommand, type SquareStockResult } from "./merchant-preview-stock";
+import { previewStockHoldMs, previewVariantStockTotals, type PreviewStockHold, type PreviewVariantAvailability, type PreviewVariantStockTotals, type SquareStockCommand, type SquareStockResult } from "./merchant-preview-stock";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
@@ -55,15 +55,18 @@ export async function listMerchantDraftProductsWithPreviewStock(client: StoreDat
   }
 
   return products.map(product => {
+    if (!product.variants?.length) return product;
     const previewStock: Record<string, PreviewVariantAvailability> = {};
-    for (const variant of product.variants ?? []) {
+    const previewStockTotals: Record<string, PreviewVariantStockTotals> = {};
+    for (const variant of product.variants) {
       const key = stockKey({ market: product.market, productId: product.id, sku: variant.sku });
-      const remaining = variant.stock - (stock.used[key] ?? 0);
+      const totals = previewVariantStockTotals(variant.stock, heldByVariant.get(key) ?? 0, stock.used[key] ?? 0);
+      previewStockTotals[variant.sku] = totals;
       if (variant.stock === 0) continue;
-      if (remaining <= 0) previewStock[variant.sku] = "sold-out";
-      else if ((heldByVariant.get(key) ?? 0) >= remaining) previewStock[variant.sku] = "held";
+      if (totals.sold >= variant.stock) previewStock[variant.sku] = "sold-out";
+      else if (totals.available === 0) previewStock[variant.sku] = "held";
     }
-    return Object.keys(previewStock).length ? { ...product, previewStock } : product;
+    return { ...product, previewStockTotals, ...(Object.keys(previewStock).length ? { previewStock } : {}) };
   });
 }
 
