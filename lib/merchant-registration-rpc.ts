@@ -6,7 +6,7 @@ import {
   type createVerifiedMerchantRegistrationWriter,
   validateRegistrationStoreName,
 } from "./merchant-registration-completion";
-import { OwnerLoginError, type OwnerLoginTokens } from "./owner-login";
+import { MerchantAuthenticatorRequired, OwnerLoginError, type OwnerLoginTokens } from "./owner-login";
 import { assertVerifiedOwnerLogin } from "./owner-session-completion-rpc";
 import type { OwnerSessionRecord } from "./owner-login-completion";
 
@@ -99,8 +99,9 @@ function createRemoteCompletion<T extends Protocol>(
       stage = "token_storage";
       await dependencies.retainAccessToken?.(sessionToken, tokens.accessToken);
       return { sessionToken };
-    } catch {
+    } catch (error) {
       dependencies.reportCompletionFailure?.(stage);
+      if (operation === registration.operation && stage === "identity_verification" && error instanceof MerchantAuthenticatorRequired) throw error;
       throw new OwnerLoginError();
     }
   };

@@ -16,6 +16,7 @@ test("explicit account entry and signup recovery remain reachable with an existi
       [{ intent: "signup" }, /Create merchant account/],
       [{ intent: "signin" }, /Sign in to your merchant account/],
       [{ error: "registration_failed" }, /Finish account setup/],
+      [{ error: "registration_authenticator_required" }, /Your email is verified/],
     ] as const) {
       assert.match(renderToStaticMarkup(await MerchantOnboardingPage({ searchParams: Promise.resolve(query) })), text);
     }

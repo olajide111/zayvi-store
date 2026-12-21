@@ -1,7 +1,7 @@
 import {merchantWorkspaceResume} from './merchant-workspace-resume';
 import {BRANDED_MERCHANT_PREVIEW_LOGIN_ORIGIN} from './merchant-login-origin';
 import {createOwnerLoginContext,type OwnerLoginContext} from './owner-login-context';
-import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
+import {MERCHANT_REGISTRATION_CALLBACK,MERCHANT_SIGN_IN_CALLBACK,MerchantAuthenticatorRequired,type createMerchantRegistrationFlow,type createOwnerLogin} from './owner-login';
 import type {StoredOwnerSession} from './owner-sessions';
 export const OWNER_BINDING_COOKIE='__Host-zayvi_owner_binding';
 export const MERCHANT_REGISTRATION_COOKIE='__Host-zayvi_merchant_registration';
@@ -134,9 +134,11 @@ function createHostedOwnerHandlers(
         const session=await dependencies!.sessions.load(result.sessionToken),ttl=session?Math.min(3600,session.expiresAt-Math.floor(Date.now()/1000)):0;
         if(ttl<=0||!Number.isInteger(ttl))throw new Error();
         h.append('Set-Cookie',setCookie(sessionCookie,result.sessionToken,ttl));h.set('Location',new URL(result.returnTo,origin).toString());
-      }catch{
+      }catch(error){
         if(completed)dependencies!.reportSessionFailure?.();
-        h.set('Location',new URL(failurePath,origin).toString());
+        const recoveryPath=registration&&error instanceof MerchantAuthenticatorRequired
+          ? '/platform/app/onboarding?error=registration_authenticator_required' : failurePath;
+        h.set('Location',new URL(recoveryPath,origin).toString());
       }
       return new Response(null,{status:303,headers:h});
     },

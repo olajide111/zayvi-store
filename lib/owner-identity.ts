@@ -1,5 +1,5 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-import type {OwnerLoginTokens} from './owner-login';
+import {COGNITO_AUTHENTICATOR_LEVEL,MerchantAuthenticatorRequired,type OwnerLoginTokens} from './owner-login';
 import {createRemoteJWKSet,jwtVerify,type JWTPayload,type JWTVerifyGetKey} from 'jose';
 import {TenantAccessError,type IdentityProviderAdapter} from './tenant-access';
 
@@ -31,7 +31,7 @@ function hasExpectedTokenType(typ: string | undefined) {
 
 function hasCognitoAuthenticatorMfa(payload: JWTPayload) {
   const methods = payload.amr;
-  return payload.acr === 'urn:cognito:loa:4' && Array.isArray(methods) &&
+  return payload.acr === COGNITO_AUTHENTICATOR_LEVEL && Array.isArray(methods) &&
     methods.includes('pwd') && methods.includes('otp') && methods.includes('mfa') &&
     !methods.includes('fed');
 }
@@ -147,13 +147,14 @@ function createLoginTokenVerifier(config:OwnerIdentityConfig,verifySession:Login
       if(expiresAt<=Math.floor(Date.now()/1000)||(requireEmail&&id.email===null))throw denied();
       const assurance=await verifySession({...access.session},{accessToken:tokens.accessToken,idToken:tokens.idToken},
         {authenticatorMfa:access.authenticatorMfa&&id.authenticatorMfa});
-      if(assurance.active!==true||assurance.mfaVerified!==true)throw denied();
+      if(assurance.active!==true)throw denied();
+      if(assurance.mfaVerified!==true)throw requireEmail?new MerchantAuthenticatorRequired():denied();
       const login:VerifiedOwnerLogin={
         identity:{issuer:access.session.issuer,subject:access.session.subject,authenticationTime:access.session.authenticationTime,mfaVerified:true},
         providerSession:access.session,expiresAt,
       };
       return {login,email:id.email};
-    }catch{throw denied();}
+    }catch(error){if(error instanceof MerchantAuthenticatorRequired)throw error;throw denied();}
   };
 }
 
