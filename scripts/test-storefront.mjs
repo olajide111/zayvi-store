@@ -12,6 +12,11 @@ try{
           return {path:join(process.cwd(),'tests/fixtures/merchant-collection-request.ts')};
         }
       });
+      build.onResolve({filter:/^\.\.\/\.\.\/\.\.\/\.\.\/merchant-session$/},args=>{
+        if(args.importer.endsWith('/themes/[themeId]/catalogue/page.tsx')) {
+          return {path:join(process.cwd(),'tests/fixtures/merchant-collection-request.ts')};
+        }
+      });
       build.onResolve({filter:/^\.\.\/\.\.\/\.\.\/merchant-session$/},args=>{
         if(args.importer.endsWith('/catalogue/hammy/page.tsx')) {
           return {path:join(process.cwd(),'tests/fixtures/hammy-catalogue-request.ts')};

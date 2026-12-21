@@ -241,7 +241,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     </nav>
   );
 
-  const sharedTheme = design && (isHammy || isOla || design.theme.id === "adire" || design.theme.id === "accra") && catalogueAvailable;
+  const sharedTheme = design && catalogueAvailable;
   const olaHomepage = !collectionSlug && !browseCollections && design?.theme.id === "adire" && isOla;
   const artwork = isOla ? copy?.tabs?.find(tab => isOlaDesignArtworkTab(tab.title))?.body : undefined;
   const isStorePage = (tab: { title: string; id: string; body: string }) =>

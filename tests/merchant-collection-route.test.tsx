@@ -4,13 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Children, isValidElement } from "react";
 import Page from "../app/platform/app/workspace/preview/collections/[slug]/page";
 import MerchantStorefrontPreview from "../app/platform/app/workspace/preview/MerchantStorefrontPreview";
+import MerchantThemeCatalogue from "../app/platform/app/workspace/themes/[themeId]/catalogue/page";
 import MerchantThemeShop from "../app/platform/app/workspace/preview/MerchantThemeShop";
 import CheckoutFrame from "../app/platform/app/workspace/checkout/CheckoutFrame";
 import { declaredMerchantCollections, merchantCollectionBody, parseMerchantPreviewCopy } from "../lib/merchant-preview-content";
 import { merchantCollections } from "../lib/merchant-preview-collections";
 import { merchantCheckoutPreviewReturn } from "../lib/merchant-storefront-design";
 import { olaArtworkOverrides, olaCollectionDesigns, olaProductPhoto } from "../lib/ola-collection-designs";
-import { setBuyerPreviewCollections, setBuyerPreviewThemes, setHammyBuyerPreview } from "./fixtures/merchant-collection-request";
+import { setBuyerPreviewCollections, setBuyerPreviewThemes, setHammyBuyerPreview, useIndependentMerchant } from "./fixtures/merchant-collection-request";
 import OlaCollectionDesigns from "../app/platform/app/workspace/preview/OlaCollectionDesigns";
 
 const [{ slug }] = merchantCollections([{ category: "Travel" }]);
@@ -83,6 +84,40 @@ test("checkout accepts only a canonical private Preview destination in the same 
     assert.equal(merchantCheckoutPreviewReturn(value, "NG"), undefined);
   }
   assert.equal(merchantCheckoutPreviewReturn(browse, "GB"), undefined);
+});
+
+test("an independent merchant can trial a theme with its own catalogue and return from checkout", async () => {
+  useIndependentMerchant(true);
+  setBuyerPreviewThemes({
+    draft: { themeId: "camden", palette: "signature", font: "theme" },
+    published: { themeId: "canvas", palette: "signature", font: "theme" },
+  });
+  try {
+    for (const [market, theme, product, sku] of [
+      ["GB", "camden", "Juniper travel pouch", "JUNIPER-S"],
+      ["NG", "canvas", "Juniper canvas tote", null],
+    ] as const) {
+      const expected = `/platform/app/workspace/preview?market=${market}&view=draft&theme=${theme}&palette=signature&font=theme`;
+      await assert.rejects(MerchantThemeCatalogue({ params: Promise.resolve({ themeId: theme }), searchParams: Promise.resolve({ market }) }),
+        { digest: `NEXT_REDIRECT;replace;${expected};307;` });
+      const page = await MerchantStorefrontPreview({ query: { market, theme, view: "draft" } });
+      const html = renderToStaticMarkup(page);
+      assert.match(html, new RegExp(`data-merchant-theme=""[^>]*data-theme="${theme}"`));
+      assert.ok(html.includes(product));
+      assert.doesNotMatch(html, /Ola makes travel accessories|UK ceramic pot|Nigeria travel pouch/);
+      const shop = Children.toArray(page.props.children).find(child => isValidElement(child) && child.type === MerchantThemeShop);
+      assert.ok(isValidElement<{ bagProducts: { sku?: string; checkoutHref: string }[] }>(shop));
+      assert.equal(shop.props.bagProducts.length, 1);
+      const checkout = new URL(shop.props.bagProducts[0].checkoutHref, "https://preview.example");
+      assert.equal(checkout.searchParams.get("variant"), sku);
+      assert.equal(merchantCheckoutPreviewReturn(checkout.searchParams.get("fromPreview"), market), expected);
+    }
+    const published = renderToStaticMarkup(await MerchantStorefrontPreview({ query: { market: "GB" } }));
+    assert.match(published, /data-merchant-theme=""[^>]*data-theme="canvas"/);
+  } finally {
+    useIndependentMerchant(false);
+    setBuyerPreviewThemes(null);
+  }
 });
 
 test("declared collections keep their order and empty entries without duplicating accented category names", () => {

@@ -5,6 +5,10 @@ import type { MerchantStorefrontTab } from "../../lib/merchant-preview-content";
 let hammyCatalogue: HammyMerchantCatalogue | null = null;
 let themes: { draft: MerchantStorefrontDesign; published: MerchantStorefrontDesign } | null = null;
 let collections: MerchantStorefrontTab[] = [];
+let independentMerchant = false;
+export function useIndependentMerchant(value: boolean) {
+  independentMerchant = value;
+}
 export function setHammyBuyerPreview(catalogue: HammyMerchantCatalogue | null) {
   hammyCatalogue = catalogue;
 }
@@ -24,6 +28,21 @@ export async function checkBuyerPreviewAvailability(_market: string, _productId:
 }
 
 export async function getMerchantPreviewSession() {
+  if (independentMerchant) return {
+    token: "independent-test-session",
+    runtime: {
+      readStore: async () => ({ id: "independent-store", name: "Juniper Shop", slug: "juniper" }),
+      firstProduct: {
+        read: async () => null,
+        list: async () => [
+          { id: "juniper-gb", name: "Juniper travel pouch", category: "Travel", market: "GB", price: "19.50", isFirst: true,
+            variants: [{ sku: "JUNIPER-S", size: "Small", stock: 3 }] },
+          { id: "juniper-ng", name: "Juniper canvas tote", category: "Bags", market: "NG", price: "8500.00", isFirst: false },
+        ],
+      },
+      content: { read: async () => themes ? { draft: { design: themes.draft }, published: { design: themes.published } } : null },
+    },
+  };
   if (hammyCatalogue) return {
     token: "hammy-test-session",
     runtime: {
