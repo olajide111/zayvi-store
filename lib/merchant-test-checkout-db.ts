@@ -1,3 +1,4 @@
+import { finishPreviewStock, holdPreviewStock } from "./merchant-preview-stock-db";
 import { randomUUID } from "node:crypto";
 import { merchantVariantPrice, selectMerchantVariant } from "./merchant-variants";
 import { readMerchantDelivery } from "./merchant-delivery-db";
@@ -35,6 +36,7 @@ async function readQuote(client: StoreDatabaseClient, context: StoreRequestConte
   if (variant === null) return null;
   return {
     productId: product.id,
+    stock: product.variants?.find(item => item.sku === variant?.sku)?.stock ?? 0,
     quote: {
       product: product.name,
       ...(variant ? { variant } : {}),
@@ -90,7 +92,11 @@ export async function writeTestCheckoutOrder(
       )
     RETURNING s.id
   `, [tenantId, storeId, JSON.stringify(order), completed.reference, summary && JSON.stringify(summary), completed.connectionId]);
-  return rows.length === 1;
+  if (rows.length !== 1) return false;
+  if (completed.stockHeldUntil && payment && ["paid", "failed", "expired", "cancelled"].includes(payment.status)) {
+    await finishPreviewStock(client, { tenantId, storeId }, completed.reference, { market: "NG" }, payment.status === "paid");
+  }
+  return true;
 }
 
 export async function startTestCheckout(
@@ -102,14 +108,21 @@ export async function startTestCheckout(
     throw new Error("An active Nigeria test connection is required.");
   }
   const existing = usableOrder(stored, connection.id);
+  const abandoned = existing?.stockHeldUntil && !existing.payment && existing.stockHeldUntil <= Date.now();
+  if (abandoned && existing) {
+    await finishPreviewStock(client, { tenantId: context.tenantId, storeId: context.store.id }, existing.reference, { market: "NG" }, false);
+  }
   if (previousReference === undefined) {
-    if (existing) {
+    if (existing && !abandoned) {
       if (productId !== undefined && (existing.productId !== productId || existing.quote.variant?.sku !== variantSku || Boolean(existing.marketplace) !== marketplace)) {
         throw new Error("Finish the current test payment before changing the selection.");
       }
+      if (existing.stockHeldUntil && (!existing.payment || existing.payment.status === "pending")) {
+        return { quote: existing.quote, order: null, stock: "held" };
+      }
       return { quote: existing.quote, order: existing };
     }
-  } else if (existing?.reference !== previousReference || !existing.payment || existing.payment.status === "pending") {
+  } else if (existing?.reference !== previousReference || (!abandoned && (!existing.payment || existing.payment.status === "pending"))) {
     throw new Error("Only the current completed test checkout can be replaced.");
   }
 
@@ -118,8 +131,15 @@ export async function startTestCheckout(
   const selected = await readQuote(client, context, selection, productId === undefined ? existing?.quote.variant?.sku : variantSku, marketListing);
   if (!selected) throw new Error("Choose a Nigeria catalogue product and set Nigeria delivery.");
   // This record stays in the private workspace, outside commerce orders and stock fulfilment.
+  const reference = "zayvi-test-" + randomUUID();
+  const variant = selected.quote.variant;
+  const hold = variant ? await holdPreviewStock(client, { tenantId: context.tenantId, storeId: context.store.id }, {
+    reference, productId: selected.productId, sku: variant.sku, market: "NG",
+  }, selected.stock) : null;
+  if (hold && hold.state !== "held") return { quote: selected.quote, order: null, stock: hold.state === "blocked" ? "held" : "unavailable" };
   const order = { payeeVerified: true as const, quote: selected.quote, productId: selected.productId, connectionId: connection.id,
-    reference: "zayvi-test-" + randomUUID(), payment: null, ...(marketListing ? { marketplace: true as const } : {}) };
+    reference, payment: null, ...(marketListing ? { marketplace: true as const } : {}),
+    ...(hold?.state === "held" ? { stockHeldUntil: hold.expiresAt } : {}) };
   if (!await writeTestCheckoutOrder(client, context.tenantId, context.store.id, order, existing ?? order)) {
     throw new Error("Test checkout could not be saved.");
   }
@@ -135,7 +155,13 @@ export async function saveTestCheckoutPayment(
     throw new Error("Kredal payment does not match the reserved test checkout.");
   }
 
+  if (!order.payment && payment.status === "pending" && order.stockHeldUntil && order.stockHeldUntil <= Date.now()) {
+    throw new Error("The test stock hold expired before the checkout link could open.");
+  }
   const previous = order.payment?.status;
+  if (order.stockHeldUntil && previous && ["failed", "expired", "cancelled"].includes(previous)) {
+    return { quote: order.quote, order };
+  }
   if (previous === "refunded" ||
       (previous === "partially_refunded" && payment.status !== "refunded") ||
       (previous === "paid" && !["refunded", "partially_refunded"].includes(payment.status)) ||

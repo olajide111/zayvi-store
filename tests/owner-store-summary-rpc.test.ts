@@ -1,7 +1,7 @@
 import { hammyCatalogueUuid } from "../lib/hammy-catalogue-ids";
 import { mappingBySku } from "../lib/hammy-fulfilment-map";
 import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
-import { createPrivateMerchantTestReturn, createRemoteMerchantTestReturn } from "../lib/owner-store-summary-rpc";
+import { createPrivateSquareStock, createRemoteSquareStock, createPrivateMerchantTestReturn, createRemoteMerchantTestReturn } from "../lib/owner-store-summary-rpc";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -361,6 +361,37 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await sessions.revoke(token);
    await assert.rejects(kredal.read(token),OwnerOperationUnavailable);
   });
+  await t.test('UK stock only reopens after a matching Square link is released', async () => {
+   const privateAccess={...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client)};
+   const service=createPrivateSquareStock(config,secret,privateAccess);
+   const update=createRemoteSquareStock(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),invoke:service,
+   });
+   const catalogueService=createPrivateMerchantFirstProduct(config,secret,privateAccess);
+   const products=createRemoteMerchantFirstProduct(config,secret,{
+    loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),
+    invoke:req=>req.operation==='merchant.product.describe'?catalogueService.describe(req):catalogueService.list(req),
+   });
+   const token=await login();
+   const product=(await products.list(token)).find(item=>item.isFirst && item.market==='GB');
+   assert.ok(product);
+   const sku='UK-TROLLEY-LAST';
+   assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:1,sku}]}),true);
+   const first='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',second='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+   const claim={action:'hold',productId:product.id,sku} as const;
+   assert.equal((await update(token,{...claim,reference:first})).state,'held');
+   const square={orderId:'square-order-test',linkId:'square-link-test'};
+   assert.equal((await update(token,{action:'attach',reference:first,square})).state,'saved');
+   const blocked=await update(token,{...claim,reference:second});
+   assert.deepEqual(blocked,{state:'blocked',existing:{reference:first,square,canExpire:false}});
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds,0,expiresAt}','1')
+    WHERE id='${storeId}';`);
+   assert.deepEqual(await update(token,{...claim,reference:second}),{state:'blocked',existing:{reference:first,square,canExpire:true}});
+   assert.equal((await update(token,{action:'release',reference:first,square:{...square,linkId:'other-link'}})).state,'unavailable');
+   assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
+   assert.equal((await update(token,{...claim,reference:second})).state,'held');
+   assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[]}),true);
+  });
   await t.test('merchant checkout pins the quote and connection, reuses the reference and verifies the matching payment',async()=>{
    const service=createPrivateMerchantTestCheckout(config,secret,{
     ...adapters,membershipDirectory:directory,sessions:createPostgresOwnerSessionLifecycle(client),
@@ -491,7 +522,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    const paid=await checkout.read(signedInAgain);
    assert.equal(paid.order?.payment?.status,'paid');
    assert.deepEqual(await checkout.save(signedInAgain,pending),paid);
-   const size = { sku: 'NG-SHOE-42', size: 'EU 42', stock: 2, price: '3650.00', sizeNote: 'Regular fit' };
+   const size = { sku: 'NG-SHOE-42', size: 'EU 42', stock: 1, price: '3650.00', sizeNote: 'Regular fit' };
    const soldOut = { sku: 'NG-SHOE-43', size: 'EU 43', stock: 0 };
    assert.equal(await products.describe(signedInAgain,{id:nigeriaProduct.id,description:nigeriaProduct.description,variants:[size,soldOut]}),true);
    assert.deepEqual((await products.list(signedInAgain)).find(item=>item.id===nigeriaProduct.id)?.variants,[size,soldOut]);
@@ -501,7 +532,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,size.sku)).quote?.variant?.size,size.size);
    assert.equal((await checkout.read(signedInAgain,nigeriaProduct.id,size.sku,true)).quote?.priceMinor,350000);
    await assert.rejects(checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,soldOut.sku),OwnerOperationUnavailable);
-   const newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,size.sku);
+   let newTest=await checkout.restart(signedInAgain,order.reference,nigeriaProduct.id,size.sku);
    assert.ok(newTest.order);
    assert.notEqual(newTest.order.reference,order.reference);
    assert.equal(newTest.order.connectionId,order.connectionId);
@@ -510,11 +541,28 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(newTest.order.quote.priceMinor,365000);
    assert.equal(newTest.order.productId,nigeriaProduct.id);
    assert.deepEqual(newTest.order.quote.variant,{sku:size.sku,size:size.size});
-   assert.deepEqual(await checkout.start(signedInAgain,nigeriaProduct.id,size.sku),newTest);
+   assert.equal((await checkout.start(signedInAgain,nigeriaProduct.id,size.sku)).stock,'held');
    await assert.rejects(checkout.start(signedInAgain,nigeriaProduct.id,soldOut.sku),OwnerOperationUnavailable);
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
+   for(const terminal of ['failed','expired'] as const){
+    assert.ok(newTest.order?.stockHeldUntil);
+    const reference=newTest.order.reference;
+    const provider={id:'rq_ola_'+terminal,reference,amount_minor:365375,currency:'NGN',payment_state:terminal};
+    const opened=acceptKredalTestPayment(newTest.order,{...provider,checkout_url:'https://pay.kredal.africa/test'},true);
+    assert.ok(opened);
+    const attached=await checkout.save(signedInAgain,opened);
+    assert.ok(attached.order);
+    assert.equal((await checkout.start(signedInAgain,nigeriaProduct.id,size.sku)).stock,'held');
+    const payment=acceptKredalTestPayment(attached.order,provider);
+    assert.ok(payment);
+    assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
+    newTest=await checkout.restart(signedInAgain,reference,nigeriaProduct.id,size.sku);
+    assert.ok(newTest.order);
+    assert.notEqual(newTest.order.reference,reference);
+   }
+   assert.ok(newTest.order);
    const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:365375,currency:'NGN',payment_state:'succeeded'};
    const variantPending=acceptKredalTestPayment(newTest.order,{...variantResponse,checkout_url:'https://pay.kredal.africa/test'},true);
    assert.ok(variantPending);

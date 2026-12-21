@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
+import { cancelKredalPayment, createKredalPayment, getKredalPayment, createKredalStoreConnection, getKredalStoreConnection, disconnectKredalStore } from "@/lib/kredal-pay";
 import { kredalSellerBinding } from "@/lib/kredal-seller-binding";
 import { readOlaMarketplaceCheckoutListing } from "@/lib/marketplace";
 import { parseMerchantKredalConnection } from "@/lib/merchant-kredal-connection";
@@ -120,9 +120,10 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     }
     const checkout = session.runtime.checkout;
     if (intent !== "verify") {
-      const { order } = intent === "restart" && typeof previousReference === "string"
+      const { order, stock } = intent === "restart" && typeof previousReference === "string"
         ? await checkout.restart(session.token, previousReference, productId, variantSku, marketplace)
         : await checkout.start(session.token, productId, variantSku, marketplace);
+      if (stock) return { error: stock === "held" ? "This size is held by another test checkout." : "This size has no test stock available." };
       if (!order) return { error: "Save delivery settings and connect Kredal Pay in test mode first." };
       if (order.connectionId !== connection.id) return { error: "Reopen Payments to refresh your test checkout." };
       if (listing && (order.productId !== listing.id || order.quote.product !== listing.name ||
@@ -161,15 +162,22 @@ export async function updateTestCheckout(_state: TestCheckoutFeedback, form: For
     } else {
       const { order } = await checkout.read(session.token);
       if (!order?.payment || order.connectionId !== connection.id || order.reference !== previousReference) return { error: "Reload the current test order before verifying payment." };
-      const provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
-      const verified = acceptKredalTestPayment(order, provider);
+      let provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
+      let verified = acceptKredalTestPayment(order, provider);
+      if (verified?.status === "pending" && order.stockHeldUntil && order.stockHeldUntil <= Date.now()) {
+        await cancelKredalPayment(order.connectionId, order.payment.paymentId).catch(() => null);
+        provider = await getKredalPayment(order.connectionId, order.payment.paymentId);
+        verified = acceptKredalTestPayment(order, provider);
+      }
       if (!verified) throw new Error("Kredal payment verification did not match the test order.");
       const saved = await checkout.save(session.token, verified);
       refreshPaymentPages();
       return {
         message: saved.order?.payment?.status === "pending"
           ? "Kredal still shows this test payment as pending. Complete the simulation in Kredal and check again."
-          : "The test order shows the latest verified payment status.",
+          : order.stockHeldUntil && ["cancelled", "expired", "failed"].includes(saved.order?.payment?.status ?? "")
+            ? "Kredal confirmed the payment did not complete. The test stock is available again."
+            : "The test order shows the latest verified payment status.",
       };
     }
   } catch {

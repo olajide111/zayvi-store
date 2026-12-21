@@ -126,9 +126,15 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
         <div className={checkoutStyles.resultLinks}><Link className={checkoutStyles.secondaryAction} href={`${paymentsPath}?market=NG`}>Open payment setup</Link>
           <Link className={checkoutStyles.secondaryAction} href={nigeriaPreviewHref}>Choose a product</Link></div>
       </CheckoutIssue>
+    ) : shopper && !isPaymentReturn && order?.stockHeldUntil && payment?.status === "pending" ? (
+      <>
+        <p role="status">This size is held by an open test checkout. Check the payment status to see if the stock has been released.</p>
+        <TestCheckoutForm intent="verify" previousReference={payment.reference} verifyOnReturn />
+      </>
     ) : replaceCompleted && payment ? (
       <>
         <p>Continue to Kredal Pay to test this selection.</p>
+        {quote?.variant && <p>This checkout holds one unit of test stock for three minutes.</p>}
         <TestCheckoutForm key={payment.reference} intent="restart" productId={productId} variantSku={variantSku}
           previousReference={payment.reference} marketplace={marketplace} actionLabel="Start a new test checkout" />
       </>
