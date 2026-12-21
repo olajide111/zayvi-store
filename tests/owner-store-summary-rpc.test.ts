@@ -4,6 +4,7 @@ import { isOnMerchantSalesChannel } from "../lib/merchant-first-product";
 import { createPrivateSquareStock, createRemoteSquareStock, createPrivateMerchantTestReturn, createRemoteMerchantTestReturn } from "../lib/owner-store-summary-rpc";
 import { createPrivateMerchantSquareOrder, createRemoteMerchantSquareOrder } from "../lib/owner-store-summary-rpc";
 import { merchantSquareOrderIdentity } from "../lib/merchant-square-order-reference";
+import { finishPreviewStock, holdPreviewStock } from "../lib/merchant-preview-stock-db";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -922,8 +923,21 @@ test('signed private store read checks current PostgreSQL access in the data tra
      assert.equal(order?.testRestockAvailable,undefined);
      await assert.rejects(update(token,{reference:number,action:'restock'}),OwnerOperationUnavailable);
     } else {
+     const checkRestockedUnit=()=>adapters.transactions.withTenantTransaction(tenantId,()=>adapters.withTenantClient(tenantId,async scoped=>{
+      const {rows:[saved]}=await scoped.query(`SELECT
+        setup_profile->'merchantKredalTestHistory'->$2::text->'checkout'->>'productId' AS "productId"
+        FROM stores WHERE id=$1`,[storeId,number]);
+      assert.ok(typeof saved?.productId==='string');
+      const scope={tenantId,storeId}, market='NG' as const;
+      const attempt='zayvi-test-88888888-8888-4888-8888-888888888888';
+      const result=await holdPreviewStock(scoped,scope,{market,productId:saved.productId,sku:'NG-SHOE-42',reference:attempt},1);
+      if(result.state==='held') await finishPreviewStock(scoped,scope,attempt,{market});
+      return result.state;
+     }));
      assert.equal(order?.testRestockAvailable,true);
+     assert.equal(await checkRestockedUnit(),'unavailable');
      assert.equal(await update(token,{reference:number,action:'restock'}),true);
+     assert.equal(await checkRestockedUnit(),'held');
      const [restocked]=await orders(token,number);
      assert.ok(restocked?.testReturn?.restockedAt);
      assert.equal(restocked?.testRestockAvailable,undefined);
