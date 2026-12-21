@@ -167,6 +167,30 @@ test("Ola UK requires an in-stock size and records it in the paid Sandbox order 
   assert.deepEqual(orders?.[0].testVariants, [variant]);
 });
 
+test("merchant variant CSV stages changes by SKU and retains untouched sizes", async () => {
+  const { parseMerchantVariantCsv, mergeMerchantVariantCsv } = await import("../lib/merchant-variant-import");
+  const file = '\uFEFFSKU,Stock,Size\r\ntrolley-S,4,"Small, 20 in"\r\nTROLLEY-M,0,Medium';
+  const imported = parseMerchantVariantCsv(file);
+  assert.ok("variants" in imported);
+  assert.deepEqual(mergeMerchantVariantCsv([
+    { sku: "TROLLEY-S", size: "Small", stock: 2 },
+    { sku: "TROLLEY-L", size: "Large", stock: 5 },
+  ], imported.variants), [
+    { sku: "TROLLEY-S", size: "Small, 20 in", stock: 4 },
+    { sku: "TROLLEY-L", size: "Large", stock: 5 },
+    { sku: "TROLLEY-M", size: "Medium", stock: 0 },
+  ]);
+  for (const input of [
+    'size,sku,stock\nSmall,TROLLEY-S,',
+    'size,sku,stock\n"Small,TROLLEY-S,3',
+    'size,sku,stock\nSmall,TROLLEY-S,3,unexpected',
+    'size,sku,stock\nSmall,TROLLEY-S,3\nMedium,trolley-s,0',
+    'size,sku,stock\nSmall,TROLLEY-S,-1',
+    'size,sku,stock',
+  ]) assert.ok("error" in parseMerchantVariantCsv(input));
+  assert.equal(mergeMerchantVariantCsv([{ sku: "TROLLEY-OLD", size: "Medium", stock: 5 }], imported.variants), null);
+});
+
 test("Hammy buyer checkout quotes only an active UK listing and an available mapped variant", async () => {
   const { buildHammySquareQuote } = await import("../lib/merchant-square-quote");
   const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";

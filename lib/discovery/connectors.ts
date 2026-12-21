@@ -8,6 +8,7 @@
  * separate, owner-approved integration; nothing here makes network calls.
  */
 
+import { csvCells } from "../csv-cells";
 import {
   isDiscoveryMarket,
   marketCurrency,
@@ -66,38 +67,7 @@ export async function runImport(connector: DiscoveryConnector, port: RawSourcePo
 
 /** Minimal RFC 4180 CSV parser (quoted cells, escaped quotes, CRLF). */
 export function parseCsvRows(text: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const next = text[index + 1];
-    if (quoted) {
-      if (char === '"' && next === '"') {
-        cell += '"';
-        index += 1;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        cell += char;
-      }
-      continue;
-    }
-    if (char === '"') quoted = true;
-    else if (char === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && next === "\n") index += 1;
-      row.push(cell);
-      if (row.some((value) => value.trim() !== "")) rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += char;
-  }
-  row.push(cell);
-  if (row.some((value) => value.trim() !== "")) rows.push(row);
+  const rows = csvCells(text);
   if (!rows.length) return [];
   const header = rows[0].map((name) => name.trim());
   return rows.slice(1).map((values) => {

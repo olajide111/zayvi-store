@@ -567,3 +567,25 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+.variantImport {
+  margin-top: 1rem;
+  padding-top: .8rem;
+  border-top: 1px solid var(--workspace-line);
+}
+
+.variantImport summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: .25rem;
+  font-weight: 650;
+}
+
+.variantImport label {
+  display: grid;
+  gap: .35rem;
+  margin-block: .65rem;
+}
+
+.variantImport p { margin-block: .65rem; }
+.variantImport textarea { width: 100%; }
