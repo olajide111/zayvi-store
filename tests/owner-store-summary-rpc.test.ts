@@ -5,6 +5,7 @@ import { createPrivateSquareStock, createRemoteSquareStock, createPrivateMerchan
 import { createPrivateMerchantSquareOrder, createRemoteMerchantSquareOrder } from "../lib/owner-store-summary-rpc";
 import { merchantSquareOrderIdentity } from "../lib/merchant-square-order-reference";
 import { finishPreviewStock, holdPreviewStock } from "../lib/merchant-preview-stock-db";
+import { createPrivatePreviewStockSweep, createRemotePreviewStockSweep } from "../lib/merchant-preview-stock-sweep";
 import { createPrivateMerchantSourcing, createRemoteMerchantSourcing } from "../lib/owner-store-summary-rpc";
 import { createPrivateStaffSourcing, createRemoteStaffSourcing } from "../lib/admin-sourcing-rpc";
 import { kredalSellerBinding } from "../lib/kredal-seller-binding";
@@ -58,6 +59,12 @@ test('signed private store read checks current PostgreSQL access in the data tra
   let calls=0,last:OwnerSummaryRequest|undefined,active=true,mfaVerified=true;
   const remote=createRemoteOwnerStoreSummary(config,secret,{loadSession:sessions.load,verifyCurrentAssurance:async()=>({active,mfaVerified}),async invoke(input){calls++;last=structuredClone(input);return dispatch(input);}});
   const admin=async(sql:string)=>{await db.exec('RESET ROLE');await db.exec(sql);await db.exec('SET ROLE zayvi_app');};
+  const scopeLookup={async query(sql:string,params?:unknown[]){
+   assert.match(sql,/zayvi_registration\.find_store/);
+   assert.deepEqual(params,[providerIssuer,subject]);
+   return {rows:[{tenant_id:tenantId,store_id:storeId}]};
+  }};
+  const sweep=createRemotePreviewStockSweep(secret,subject,createPrivatePreviewStockSweep(secret,providerIssuer,scopeLookup,adapters));
   await t.test('bound store read commits before reply and excludes raw handles, tokens and identity metadata',async()=>{
    const token=await login();queries.length=0;
    const store=await remote(token);assert.deepEqual(store,{id:storeId,name:'Hammy Store',slug:'hammy',status:'draft'});
@@ -390,6 +397,9 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.equal(hold.state,'held');
    const square={orderId:'square-order-test',linkId:'square-link-test'};
    assert.equal((await update(token,{action:'attach',reference:first,square})).state,'saved');
+   await assert.rejects(sweep({action:'list'}),/Ola Preview stock sweep is unavailable/);
+   await admin(`UPDATE stores SET name='Ola' WHERE id='${storeId}'`);
+   assert.equal(await sweep({action:'release-square',reference:first,square}),false);
    const blocked=await update(token,{...claim,reference:second});
    assert.deepEqual(blocked,{state:'blocked',existing:{reference:first,square,canExpire:false}});
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
@@ -412,7 +422,10 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
    assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
    assert.equal((await update(token,{action:'release',reference:first,square:{...square,linkId:'other-link'}})).state,'unavailable');
-   assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
+   assert.deepEqual(await sweep({action:'list'}),{square:[{reference:first,square}],kredal:null,seller:{id:storeId,name:'Ola'}});
+   assert.equal(await sweep({action:'release-square',reference:first,square}),true);
+   assert.equal(await sweep({action:'release-square',reference:first,square}),false);
+   await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
    assert.equal((await update(token,{action:'release',reference:first,square})).state,'saved');
    const releaseHistory=await products.stockHistory(token,product.id);
    assert.equal(releaseHistory.length,1);
@@ -624,7 +637,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
    for(const terminal of ['failed','expired'] as const){
     assert.ok(newTest.order?.stockHeldUntil);
-    const reference=newTest.order.reference;
+    const reference: string=newTest.order.reference;
     const provider={id:'rq_ola_'+terminal,reference,amount_minor:365375,currency:'NGN',payment_state:terminal};
     const opened=acceptKredalTestPayment(newTest.order,{...provider,checkout_url:'https://pay.kredal.africa/test'},true);
     assert.ok(opened);
@@ -640,6 +653,17 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:1,sold:0,available:0,expiredHold:true,nextHoldExpiry:1});
     const payment=acceptKredalTestPayment(attached.order,provider);
     assert.ok(payment);
+    if(terminal==='failed'){
+     await admin(`UPDATE stores SET name='Ola' WHERE id='${storeId}'`);
+     await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantTestCheckout,stockHeldUntil}','1') WHERE id='${storeId}'`);
+     const reply=await sweep({action:'list'}) as {kredal:TestCheckoutOrder};
+     assert.equal(reply.kredal.reference,reference);
+     assert.equal(await sweep({action:'release-kredal',payment:{...payment,status:'paid'}}),false);
+     assert.equal(await sweep({action:'release-kredal',payment:{...payment,paymentId:'rq_different'}}),false);
+     assert.equal(await sweep({action:'release-kredal',payment}),true);
+     assert.equal(await sweep({action:'release-kredal',payment}),false);
+     await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
+    }
     assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
     assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);
     assert.equal((await readNigeriaListing())?.previewStock,undefined);

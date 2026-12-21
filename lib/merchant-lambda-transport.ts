@@ -2,6 +2,7 @@ import { SignatureV4 } from "@smithy/signature-v4";
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import { NodeSha256 } from "./aws-signing";
 import type { MerchantPrivateRequest } from "./merchant-registration-runtime";
+import type { PreviewStockSweepRequest } from "./merchant-preview-stock-sweep";
 
 type Config = { deployment: string; roleArn: string; functionArn: string };
 type CredentialsProvider = ReturnType<typeof awsCredentialsProvider>;
@@ -55,7 +56,7 @@ export function createMerchantLambdaTransport(config: Config, adapters: {
   const path = "/2015-03-31/functions/" + encodeURIComponent(config.functionArn) + "/invocations";
   const signer = new SignatureV4({ credentials, region, service: "lambda", sha256: NodeSha256 });
 
-  return async (message: MerchantPrivateRequest): Promise<unknown> => {
+  return async (message: MerchantPrivateRequest | PreviewStockSweepRequest): Promise<unknown> => {
     try {
       const body = JSON.stringify(message);
       if (Buffer.byteLength(body) > maxPayload) throw unavailable();

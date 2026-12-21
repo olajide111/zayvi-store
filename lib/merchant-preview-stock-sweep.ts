@@ -1,0 +1,87 @@
+import { createHmac } from "node:crypto";
+import { SignJWT, jwtVerify } from "jose";
+import { parseMerchantCheckoutProduct } from "./merchant-first-product";
+import { readExpiredPreviewHolds, releaseExpiredSquareHold, type PreviewStockScope } from "./merchant-preview-stock-db";
+import { parsePreviewStockReleaseReason } from "./merchant-preview-stock-history";
+import { parseSquareStockIds, type PreviewStockHold } from "./merchant-preview-stock";
+import { parseTestCheckoutOrder, parseTestCheckoutPayment, type TestCheckoutPayment } from "./merchant-test-checkout";
+import { writeTestCheckoutOrder } from "./merchant-test-checkout-db";
+import type { createStoreDatabaseAdapters, StoreDatabaseClient } from "./store-database";
+
+export const previewStockSweepOperation = "merchant.stock.sweep";
+export type PreviewStockSweepRequest = { operation: typeof previewStockSweepOperation; proof: string };
+type SweepCommand = { action: "list" } |
+  { action: "release-square"; reference: string; square: NonNullable<PreviewStockHold["square"]> } |
+  { action: "release-kredal"; payment: TestCheckoutPayment };
+const claims = { issuer: "urn:zayvi:preview:stock-worker", audience: "urn:zayvi:preview:merchant-stock-db", typ: "zayvi-stock-sweep+jwt" };
+const batchSize = 4;
+
+function key(proofKey: Uint8Array) {
+  return createHmac("sha256", proofKey).update("zayvi:preview:stock-sweep:v1").digest();
+}
+
+export function createRemotePreviewStockSweep(proofKey: Uint8Array, subject: string, invoke: (event: PreviewStockSweepRequest) => Promise<unknown>) {
+  return async (command: SweepCommand) => {
+    const proof = await new SignJWT({ command }).setProtectedHeader({ alg: "HS256", typ: claims.typ })
+      .setIssuer(claims.issuer).setAudience(claims.audience).setSubject(subject).setIssuedAt().setExpirationTime("30s").sign(key(proofKey));
+    return invoke({ operation: previewStockSweepOperation, proof });
+  };
+}
+
+async function findKredalHold(client: StoreDatabaseClient, scope: PreviewStockScope, holds: PreviewStockHold[]) {
+  if (!holds.some(hold => hold.market === "NG")) return null;
+  const { rows: [row] } = await client.query(`
+    SELECT s.setup_profile->'merchantTestCheckout' AS checkout
+    FROM public.stores s JOIN public.commerce_payment_connections c ON c.tenant_id=s.tenant_id AND c.store_id=s.id
+    WHERE s.tenant_id=$1 AND s.id=$2 AND c.platform='kredal' AND c.status='active' AND c.metadata->>'mode'='test'
+      AND c.external_connection_id=s.setup_profile->'merchantTestCheckout'->>'connectionId'
+  `, [scope.tenantId, scope.storeId]);
+  const order = parseTestCheckoutOrder(row?.checkout);
+  if (!order?.payeeVerified || order.payment?.status !== "pending" || !order.stockHeldUntil || order.stockHeldUntil > Date.now() ||
+      !holds.some(hold => hold.market === "NG" && hold.reference === order.reference && hold.productId === order.productId &&
+      hold.sku === order.quote.variant?.sku)) return null;
+  return order;
+}
+
+export function createPrivatePreviewStockSweep(proofKey: Uint8Array, providerIssuer: string,
+  lookup: Pick<StoreDatabaseClient, "query">, database: ReturnType<typeof createStoreDatabaseAdapters>) {
+  return async (event: PreviewStockSweepRequest) => {
+    if (typeof event.proof !== "string" || event.proof.length > 4096) throw new Error("Invalid stock sweep request.");
+    const { payload } = await jwtVerify(event.proof, key(proofKey), {
+      ...claims, algorithms: ["HS256"], maxTokenAge: "30s", requiredClaims: ["iat", "exp", "sub"],
+    });
+    const subject = parseMerchantCheckoutProduct(payload.sub);
+    const command = payload.command as SweepCommand | undefined;
+    if (!subject || !command || !["list", "release-square", "release-kredal"].includes(command.action)) throw new Error("Invalid stock sweep request.");
+    const { rows } = await lookup.query("SELECT tenant_id, store_id FROM zayvi_registration.find_store($1, $2)", [providerIssuer, subject]);
+    const tenantId = parseMerchantCheckoutProduct(rows[0]?.tenant_id);
+    const storeId = parseMerchantCheckoutProduct(rows[0]?.store_id);
+    if (rows.length !== 1 || !tenantId || !storeId) throw new Error("Stock sweep owner is not registered.");
+    const scope = { tenantId, storeId };
+    return database.transactions.withTenantTransaction(tenantId, () => database.withTenantClient(tenantId, async client => {
+      const { rows: [store] } = await client.query(`SELECT name FROM public.stores
+        WHERE tenant_id=$1 AND id=$2 AND (slug='ola' OR lower(btrim(name))='ola') AND status IN ('draft','active')
+        FOR NO KEY UPDATE`, [tenantId, storeId]);
+      if (typeof store?.name !== "string") throw new Error("Ola Preview stock sweep is unavailable.");
+      if (command.action === "release-square") {
+        const square = parseSquareStockIds(command.square);
+        const reference = parseMerchantCheckoutProduct(command.reference);
+        return Boolean(square && reference && await releaseExpiredSquareHold(client, scope, reference, square));
+      }
+      const holds = await readExpiredPreviewHolds(client, scope);
+      const kredal = await findKredalHold(client, scope, holds);
+      if (command.action === "release-kredal") {
+        const payment = parseTestCheckoutPayment(command.payment);
+        if (!kredal || !payment || !parsePreviewStockReleaseReason(payment.status) || payment.reference !== kredal.reference ||
+            payment.paymentId !== kredal.payment?.paymentId) return false;
+        return writeTestCheckoutOrder(client, tenantId, storeId, { ...kredal, payment });
+      }
+      const candidates = holds.filter(hold => hold.market === "GB" && hold.square);
+      // Older unconfirmed payments must not block checks for other expired holds.
+      const offset = Math.floor(Date.now() / 60000) % (candidates.length || 1);
+      const square = [...candidates.slice(offset), ...candidates.slice(0, offset)].slice(0, batchSize)
+        .map(({ reference, square }) => ({ reference, square }));
+      return { square, kredal, seller: { id: storeId, name: store.name } };
+    }));
+  };
+}
