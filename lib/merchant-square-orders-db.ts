@@ -1,4 +1,5 @@
 import { merchantSquareOrderIdentity } from "./merchant-square-order-reference";
+import { finishPreviewStock } from "./merchant-preview-stock-db";
 import { createHash } from "node:crypto";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
@@ -18,6 +19,7 @@ export type MerchantSquareOrder = {
   deliveryMinor: number;
   variantSku?: string;
   manualVariant?: MerchantVariantSelection;
+  stockAttempt?: string;
 };
 
 export function parseMerchantSquareOrder(value: unknown): MerchantSquareOrder {
@@ -34,6 +36,7 @@ export function parseMerchantSquareOrder(value: unknown): MerchantSquareOrder {
       typeof order.priceMinor !== "number" || !Number.isSafeInteger(order.priceMinor) || order.priceMinor <= 0 ||
       typeof order.deliveryMinor !== "number" || !Number.isSafeInteger(order.deliveryMinor) || order.deliveryMinor < 0 ||
       !Number.isSafeInteger(order.amountMinor) || order.amountMinor !== order.priceMinor + order.deliveryMinor ||
+      (order.stockAttempt !== undefined && (!manualVariant || typeof order.stockAttempt !== "string" || !uuid.test(order.stockAttempt))) ||
       (order.variantSku !== undefined && !parseHammySquareVariant(order.variantSku)) || manualVariant === null || (manualVariant && order.variantSku)) {
     throw new Error("Invalid Square order.");
   }
@@ -89,6 +92,9 @@ export async function recordMerchantSquareOrder(
         typeof options?.colour !== "string" || typeof options?.size !== "string") return false;
     selectedOptions = { color: options.colour, size: options.size };
   }
+
+  if (order.stockAttempt && order.manualVariant && !await finishPreviewStock(client, { tenantId, storeId: store.id },
+    order.stockAttempt, { market: "GB", orderId: order.squareOrderId, productId: order.productId, sku: order.manualVariant.sku }, true)) return false;
 
   const customer = await client.query(`
     INSERT INTO public.commerce_customers (tenant_id, store_id, email, display_name, first_order_at, last_order_at)

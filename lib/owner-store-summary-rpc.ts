@@ -7,6 +7,8 @@ import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type 
 import { readSellerSourcing, writeSellerSourcing } from "./merchant-sourcing-db";
 import { parseTestRefundTarget, parseTestReturnCommand, type TestReturnCommand } from "./merchant-test-return";
 import { updateMerchantTestReturn } from "./merchant-test-return-db";
+import { parseSquareStockCommand, parseSquareStockResult, type SquareStockCommand } from "./merchant-preview-stock";
+import { updateSquareStock } from "./merchant-preview-stock-db";
 import { merchantOrderReference } from "./merchant-order-links";
 import { parseMerchantSquareOrder, recordMerchantSquareOrder, type MerchantSquareOrder } from './merchant-square-orders-db';
 import { listMerchantOrders, parseMerchantOrders, parseShipmentUpdate, parseSupplierPurchase, recordMerchantSupplierPurchase, updateMerchantShipment, type MerchantShipmentUpdate, type MerchantSupplierPurchase } from './merchant-orders';
@@ -47,7 +49,7 @@ export type MerchantTestCheckoutRequest={version:1;operation:'merchant.checkout.
 type CheckoutOperation=MerchantTestCheckoutRequest['operation'];
 export type MerchantContentRequest={version:1;operation:'merchant.content.read'|'merchant.content.save';proof:string};
 type ContentOperation=MerchantContentRequest['operation'];
-export type MerchantOrdersRequest={version:1;operation:'merchant.orders.list'|'merchant.orders.shipment'|'merchant.orders.supplier.record'|'merchant.orders.square.record'|'merchant.orders.test-return';proof:string};
+export type MerchantOrdersRequest={version:1;operation:'merchant.orders.list'|'merchant.orders.shipment'|'merchant.orders.supplier.record'|'merchant.orders.square.record'|'merchant.orders.test-return'|'merchant.orders.square-stock';proof:string};
 export type MerchantSourcingRequest={version:1;operation:'merchant.sourcing.read'|'merchant.sourcing.write';proof:string};
 type SourcingOperation=MerchantSourcingRequest['operation'];
 type StoreOperation=SourcingOperation|MerchantOrdersRequest['operation']|ContentOperation|OwnerSummaryRequest['operation']|MerchantSummaryRequest['operation']|ProductOperation|DeliveryOperation|KredalOperation|CheckoutOperation;
@@ -55,6 +57,8 @@ const ownerProtocol={operation:'owner.store.summary',issuer:'urn:zayvi:preview:o
 const merchantProtocol={operation:'merchant.store.summary',issuer:'urn:zayvi:preview:merchant-store-web',audience:'urn:zayvi:preview:merchant-store-db',typ:'zayvi-merchant-store-read+jwt'} as const;
 const ordersProtocol={...merchantProtocol,operation:'merchant.orders.list',typ:'zayvi-merchant-orders-list+jwt',resultKey:'orders',inputKey:'orderReference',optionalInput:true,permission:'orders.read'} as const;
 const squareOrderProtocol={...ordersProtocol,operation:'merchant.orders.square.record',typ:'zayvi-merchant-square-order+jwt',resultKey:'squareOrder',inputKey:'squareOrder',optionalInput:false,permission:'finance.manage'} as const;
+const squareStockProtocol={...squareOrderProtocol,operation:'merchant.orders.square-stock',typ:'zayvi-preview-square-stock+jwt',
+ resultKey:'squareStock',inputKey:'squareStock',lockStore:true} as const;
 const testReturnProtocol={...ordersProtocol,operation:'merchant.orders.test-return',typ:'zayvi-merchant-test-return+jwt',
  resultKey:'testReturn',inputKey:'testReturn',optionalInput:false,permission:'finance.manage',lockStore:true} as const;
 const shipmentProtocol={...ordersProtocol,operation:'merchant.orders.shipment',typ:'zayvi-merchant-orders-shipment+jwt',
@@ -106,7 +110,7 @@ const sourcingReadProtocol={...merchantProtocol,operation:'merchant.sourcing.rea
 const sourcingWriteProtocol={...sourcingReadProtocol,operation:'merchant.sourcing.write',typ:'zayvi-sourcing-write+jwt',optionalInput:false,permission:'catalogue.write'} as const;
 type Protocol<T extends StoreOperation>={
  operation:T; issuer:string; audience:string; typ:string;
- resultKey?:'testReturn'|'squareOrder'|'shipment'|'supplierPurchase'|'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; inputKey?:'orderReference'|'testReturn'|'squareOrder'|'shipment'|'supplierPurchase'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
+ resultKey?:'squareStock'|'testReturn'|'squareOrder'|'shipment'|'supplierPurchase'|'orders'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; inputKey?:'squareStock'|'orderReference'|'testReturn'|'squareOrder'|'shipment'|'supplierPurchase'|'product'|'delivery'|'kredal'|'checkout'|'content'|'sourcing'; permission?:TenantPermission; lockStore?:boolean; optionalInput?:boolean;
 };
 type SummaryMode={issuer:string;bind(tenantId:unknown,storeId:unknown):OwnerLifecycleConfig;acceptsRole(role:string):boolean;key:Buffer};
 
@@ -167,6 +171,23 @@ export function createRemoteMerchantSquareOrder(input: MerchantSummaryConfig, se
 export function createPrivateMerchantSquareOrder(input: MerchantSummaryConfig, secret: Uint8Array, dependencies: PrivateDependencies) {
  return createPrivateStoreOperation(registeredMerchantStore(input, secret, 'square-order-record'), squareOrderProtocol, dependencies,
   (client, context, value) => recordMerchantSquareOrder(client, context, parseMerchantSquareOrder(value)));
+}
+
+export function createRemoteSquareStock(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<'merchant.orders.square-stock'>){
+ const update=createRemoteStoreOperation(registeredMerchantStore(input,secret,'square-stock'),squareStockProtocol,dependencies,value=>{
+  const result=parseSquareStockResult(value);
+  if(!result)throw new OwnerOperationUnavailable();
+  return result;
+ });
+ return (token:string,command:SquareStockCommand)=>update(token,command);
+}
+
+export function createPrivateSquareStock(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:PrivateDependencies){
+ return createPrivateStoreOperation(registeredMerchantStore(input,secret,'square-stock'),squareStockProtocol,dependencies,(client,context,value)=>{
+  const command=parseSquareStockCommand(value);
+  if(!command)throw new OwnerOperationUnavailable();
+  return updateSquareStock(client,context,command);
+ });
 }
 
 export function createRemoteMerchantTestReturn(input:MerchantSummaryConfig,secret:Uint8Array,dependencies:RemoteDependencies<'merchant.orders.test-return'>){
@@ -404,7 +425,7 @@ function createRemoteStoreOperation<T extends StoreOperation, R>(
  mode:SummaryMode,protocol:Protocol<T>,dependencies:RemoteDependencies<T>,parse:(value:unknown,config:OwnerLifecycleConfig)=>R,
 ){
  const {operation,issuer,audience,typ,resultKey='store',inputKey,optionalInput}=protocol, {key}=mode;
- return async(token:string|undefined,input?:number|TestReturnCommand|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|HammyListingEdit|PreviewContentUpdate|(CheckoutProductInput & {reference?:string})|string):Promise<R>=>{try{
+ return async(token:string|undefined,input?:number|SquareStockCommand|TestReturnCommand|MerchantSquareOrder|SellerSourceCommand|SellerMarketplaceCommand|MerchantShipmentUpdate|MerchantSupplierPurchase|MerchantFirstProduct|DeliveryUpdate|ScopedDeliveryUpdate|MerchantKredalConnection|TestCheckoutPayment|DraftAdd|DraftDescription|HammyListingEdit|PreviewContentUpdate|(CheckoutProductInput & {reference?:string})|string):Promise<R>=>{try{
   if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new OwnerOperationUnavailable();
   const session=validateStoredOwnerSession(await dependencies.loadSession(token));
   if(session.issuer!==mode.issuer||!mode.acceptsRole(session.role))throw new OwnerOperationUnavailable();

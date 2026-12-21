@@ -16,6 +16,7 @@ type SquareQuote = Omit<NonNullable<ReturnType<typeof buildMerchantSquareQuote>>
   variantSku?: string;
   variantLabel?: string;
   marketplace?: true;
+  stockAttempt?: string;
 };
 type MerchantSession = NonNullable<Awaited<ReturnType<typeof getMerchantPreviewSession>>>;
 
@@ -107,7 +108,9 @@ export async function createSquareSandboxLink(quote: SquareQuote, attemptId: str
   }
   const orderId = data.payment_link?.order_id;
   if (!validSquareId(orderId)) throw new Error("Square returned no order reference.");
-  return { url: url.href, orderId };
+  const linkId = data.payment_link?.id;
+  if (quote.stockAttempt && !validSquareId(linkId)) throw new Error("Square returned no checkout link reference.");
+  return { url: url.href, orderId, ...(validSquareId(linkId) ? { linkId } : {}) };
 }
 
 export const squareCheckoutCookie = "__Secure-zayvi-square-sandbox";
@@ -134,6 +137,29 @@ async function squareRequest(path: string, request?: RequestInit) {
 
 function validSquareId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,192}$/.test(value);
+}
+
+export async function closeUnpaidSquareHold(target: { orderId: string; linkId: string }, canExpire: boolean) {
+  const read = async () => {
+    const { order } = await squareRequest("/orders/" + encodeURIComponent(target.orderId));
+    if (order?.id !== target.orderId || order.location_id !== process.env.SQUARE_SANDBOX_LOCATION_ID) return null;
+    if (!order.tenders?.length) return { cancelled: order.state === "CANCELED", failed: false };
+    if (!Array.isArray(order.tenders) || order.tenders.length !== 1) return null;
+    const id = order.tenders[0].payment_id ?? order.tenders[0].id;
+    if (!validSquareId(id)) return null;
+    const { payment } = await squareRequest("/payments/" + encodeURIComponent(id));
+    if (payment?.id !== id || payment.order_id !== target.orderId || payment.location_id !== order.location_id ||
+        (payment.status !== "FAILED" && payment.status !== "CANCELED")) return null;
+    return { cancelled: order.state === "CANCELED", failed: true };
+  };
+
+  const before = await read();
+  if (!before) return false;
+  if (before.cancelled) return true;
+  if (!before.failed && !canExpire) return false;
+
+  await squareRequest("/online-checkout/payment-links/" + encodeURIComponent(target.linkId), { method: "DELETE" }).catch(() => null);
+  return (await read())?.cancelled === true;
 }
 
 function signCheckout(body: string, sessionToken: string) {

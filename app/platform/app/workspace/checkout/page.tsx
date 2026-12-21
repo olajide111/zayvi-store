@@ -115,6 +115,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             priceMinor: savedQuote.price, deliveryMinor: savedQuote.shipping,
             ...(savedQuote.variantSku ? { variantSku: savedQuote.variantSku } : {}),
             ...(savedQuote.manualVariant ? { manualVariant: savedQuote.manualVariant } : {}),
+            ...(savedQuote.stockAttempt ? { stockAttempt: savedQuote.stockAttempt } : {}),
           });
           if (saved) testOrderNumber = merchantSquareOrderIdentity(payment.squareOrderId).orderNumber;
           return saved;
@@ -174,11 +175,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <>
               {hammyCheckout && <p>UK test delivery address<br />{hammySquareTestAddress.line1}, {hammySquareTestAddress.city}, {hammySquareTestAddress.postcode}, United Kingdom</p>}
               <p>Continue to Square to enter your sandbox card details.</p>
+              {quote.manualVariant && <p>This checkout holds one unit of test stock for three minutes.</p>}
               <form action={startSquareSandbox.bind(null, randomUUID(), squareQuoteFingerprint(quote), sample, productId ?? undefined, quote.manualVariant?.sku ?? quote.variantSku, marketplace, hammyCheckout)}>
                 <button className={checkoutStyles.primaryAction}>Continue to Square</button>
               </form>
             </>
           )}
+          {squareError === "held" && <p role="alert">This size is held by another test checkout. Try again after the hold expires and Square confirms it is unpaid.</p>}
+          {squareError === "soldout" && <p role="alert">This size has no test stock available.</p>}
           {squareError === "quote" && <p role="alert">The order changed. Review the current total before paying.</p>}
           {squareError === "1" && <p role="alert">Square checkout could not open. Try again shortly.</p>}
       </CheckoutFrame>

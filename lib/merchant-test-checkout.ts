@@ -20,6 +20,7 @@ export type TestCheckoutOrder = {
   productId?: string;
   payeeVerified?: true;
   marketplace?: true;
+  stockHeldUntil?: number;
   quote: TestCheckoutQuote;
   reference: string;
   connectionId: string;
@@ -27,6 +28,7 @@ export type TestCheckoutOrder = {
 };
 
 export type TestCheckout = {
+  stock?: "held" | "unavailable";
   quote: TestCheckoutQuote | null;
   order: TestCheckoutOrder | null;
 };
@@ -71,17 +73,18 @@ function parseQuote(value: unknown): TestCheckoutQuote | null {
 
 export function parseTestCheckoutOrder(value: unknown): TestCheckoutOrder | null {
   if (!record(value)) return null;
-  const { reference, connectionId, productId, payeeVerified, marketplace } = value;
+  const { reference, connectionId, productId, payeeVerified, marketplace, stockHeldUntil } = value;
   const quote = parseQuote(value.quote);
   const payment = value.payment === null ? null : parseTestCheckoutPayment(value.payment);
   if (!quote || typeof reference !== "string" || !referencePattern.test(reference) ||
       typeof connectionId !== "string" || !/^kc_[A-Za-z0-9._:-]{1,180}$/.test(connectionId) ||
+      (stockHeldUntil !== undefined && (typeof stockHeldUntil !== "number" || !Number.isSafeInteger(stockHeldUntil) || stockHeldUntil <= 0 || !productId || !quote.variant)) ||
       (marketplace !== undefined && marketplace !== true) ||
       (payeeVerified !== undefined && payeeVerified !== true) ||
       (productId !== undefined && !parseMerchantCheckoutProduct(productId)) ||
       (value.payment !== null && payment?.reference !== reference)) return null;
   return { quote, reference, connectionId, payment, ...(payeeVerified === true ? { payeeVerified } : {}),
-    ...(marketplace === true ? { marketplace } : {}), ...(typeof productId === "string" ? { productId } : {}) };
+    ...(marketplace === true ? { marketplace } : {}), ...(typeof stockHeldUntil === "number" ? { stockHeldUntil } : {}), ...(typeof productId === "string" ? { productId } : {}) };
 }
 
 export function parseTestCheckout(value: unknown): TestCheckout | null {
@@ -89,5 +92,6 @@ export function parseTestCheckout(value: unknown): TestCheckout | null {
   const quote = parseQuote(value.quote);
   const order = parseTestCheckoutOrder(value.order);
   if ((!quote && value.quote !== null) || (!order && value.order !== null)) return null;
-  return { quote, order };
+  if (value.stock !== undefined && value.stock !== "held" && value.stock !== "unavailable") return null;
+  return { quote, order, ...(value.stock ? { stock: value.stock } : {}) };
 }
