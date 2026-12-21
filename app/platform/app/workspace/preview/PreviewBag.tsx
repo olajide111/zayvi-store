@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import MerchantSizePicker from "@/components/themes/MerchantSizePicker";
-import { previewVariantBagId, type MerchantVariant, type MerchantVariantSelection } from "@/lib/merchant-variants";
+import { previewVariantBagId, type PreviewMerchantVariant, type MerchantVariantSelection } from "@/lib/merchant-variants";
 import { usePreviewBag } from "./usePreviewBag";
 import DefaultStoreMasthead from "@/components/pilots/DefaultStoreMasthead";
 import shop from "@/components/pilots/default-store-shop.module.css";
@@ -19,7 +19,7 @@ export default function PreviewBag({ children, cards, bagItems, storeId, market,
   bagItems: BagItem[];
   storeId: string;
   market: "GB" | "NG";
-  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; themeProduct: { merchantVariants?: MerchantVariant[] } | { id: string }; content: ReactNode }>;
+  cards: Array<{ id: string; name: string; price: string; category: string; checkoutHref?: string; previewNote?: string; themeProduct: { merchantVariants?: PreviewMerchantVariant[] } | { id: string }; content: ReactNode }>;
   hero: ReactNode;
   storeName: string;
   marketLabel?: string;

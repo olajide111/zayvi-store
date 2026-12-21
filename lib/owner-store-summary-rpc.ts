@@ -7,8 +7,8 @@ import { parseSellerSourceCommand, sourcingPage, type SellerSourceCommand, type 
 import { readSellerSourcing, writeSellerSourcing } from "./merchant-sourcing-db";
 import { parseTestRefundTarget, parseTestReturnCommand, type TestReturnCommand } from "./merchant-test-return";
 import { updateMerchantTestReturn } from "./merchant-test-return-db";
-import { parseSquareStockCommand, parseSquareStockResult, type SquareStockCommand } from "./merchant-preview-stock";
-import { updateSquareStock } from "./merchant-preview-stock-db";
+import { parseSquareStockCommand, parseSquareStockResult, type PreviewVariantAvailability, type SquareStockCommand } from "./merchant-preview-stock";
+import { listMerchantDraftProductsWithPreviewStock, updateSquareStock } from "./merchant-preview-stock-db";
 import { merchantOrderReference } from "./merchant-order-links";
 import { parseMerchantSquareOrder, recordMerchantSquareOrder, type MerchantSquareOrder } from './merchant-square-orders-db';
 import { listMerchantOrders, parseMerchantOrders, parseShipmentUpdate, parseSupplierPurchase, recordMerchantSupplierPurchase, updateMerchantShipment, type MerchantShipmentUpdate, type MerchantSupplierPurchase } from './merchant-orders';
@@ -30,7 +30,7 @@ import type {StoreRequestContext} from './store-access';
 import type {TenantPermission} from './tenant-permissions';
 import {parseMerchantBrand,parseMerchantCheckoutProduct,parseMerchantFirstProduct,parseSupplierSource,type MerchantFirstProduct,type MerchantSupplierSource} from './merchant-first-product';
 import {parseMerchantCategory,parseMerchantSalesChannel,type MerchantSalesChannel} from "./merchant-first-product";
-import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,listMerchantDraftProducts,readFirstMerchantProduct} from './merchant-first-product-db';
+import {addMerchantDraftProduct,createFirstMerchantProduct,editMerchantDraftDescription,readFirstMerchantProduct} from './merchant-first-product-db';
 import {parseDeliveryUpdate,parseDeliveryMarket,parseMerchantDelivery,type DeliveryUpdate,type MerchantDelivery} from './merchant-delivery';
 import {readMerchantDelivery,saveMerchantDelivery} from './merchant-delivery-db';
 import type {TenantMembershipDirectory} from './tenant-access';
@@ -259,7 +259,15 @@ export function createRemoteMerchantFirstProduct(input:MerchantSummaryConfig,sec
   if(!Array.isArray(value)||value.length>100)throw new OwnerOperationUnavailable();
   return value.map(row=>{
    if(!record(row)||!isUuid(row.id))throw new OwnerOperationUnavailable();
-   return {id:row.id,isFirst:row.isFirst===true,...checkedProduct(row)};
+   const product = checkedProduct(row);
+   const previewStock: Record<string, PreviewVariantAvailability> = {};
+   if (record(row.previewStock)) {
+    for (const { sku } of product.variants ?? []) {
+     const status = row.previewStock[sku];
+     if (status === "held" || status === "sold-out") previewStock[sku] = status;
+    }
+   }
+   return {id:row.id,isFirst:row.isFirst===true,...product,...(Object.keys(previewStock).length ? {previewStock} : {})};
   });
  });
  const add = createRemoteStoreOperation(registeredMerchantStore(input,secret,'product-add'),productAddProtocol,dependencies,value=>value===true);
@@ -472,7 +480,7 @@ export function createPrivateMerchantFirstProduct(input:MerchantSummaryConfig,se
  const read = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-read'),productReadProtocol,dependencies,readFirstMerchantProduct);
  const create = createPrivateStoreOperation(registeredMerchantStore(input,secret,'first-product-create'),productCreateProtocol,dependencies,
   (client,context,product)=>createFirstMerchantProduct(client,context,checkedProduct(product)));
- const list = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-list'),productListProtocol,dependencies,listMerchantDraftProducts);
+ const list = createPrivateStoreOperation(registeredMerchantStore(input,secret,'product-list'),productListProtocol,dependencies,listMerchantDraftProductsWithPreviewStock);
  const readHammy = createPrivateStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-read'),hammyCatalogueProtocol,dependencies,readHammyMerchantCatalogue);
  const saveHammy = createPrivateStoreOperation(registeredMerchantStore(input,secret,'hammy-catalogue-save'),hammyCatalogueSaveProtocol,dependencies,(client,context,value)=>{
   const edit=parseHammyListingEdit(value);
