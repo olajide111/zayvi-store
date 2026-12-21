@@ -1,16 +1,16 @@
 import { listMerchantDraftProducts } from "./merchant-first-product-db";
-import { previewStockHoldMs, type PreviewStockHold, type SquareStockCommand, type SquareStockResult } from "./merchant-preview-stock";
+import { previewStockHoldMs, type PreviewStockHold, type PreviewVariantAvailability, type SquareStockCommand, type SquareStockResult } from "./merchant-preview-stock";
 import type { StoreRequestContext } from "./store-access";
 import type { StoreDatabaseClient } from "./store-database";
 
 type StockScope = { tenantId: string; storeId: string };
 type Stock = { holds: PreviewStockHold[]; used: Record<string, number>; sales: Record<string, string> };
 
-async function lockStock(client: StoreDatabaseClient, { tenantId, storeId }: StockScope): Promise<Stock> {
+async function readStock(client: StoreDatabaseClient, { tenantId, storeId }: StockScope, lock: boolean): Promise<Stock> {
   const { rows: [row] } = await client.query(`
     SELECT setup_profile->'merchantPreviewStock' AS stock
     FROM public.stores WHERE tenant_id=$1 AND id=$2
-    FOR NO KEY UPDATE
+    ${lock ? "FOR NO KEY UPDATE" : ""}
   `, [tenantId, storeId]);
   if (!row) throw new Error("Preview store is unavailable.");
   if (row.stock === null || row.stock === undefined) return { holds: [], used: {}, sales: {} };
@@ -35,9 +35,41 @@ function stockKey({ market, productId, sku }: Pick<PreviewStockHold, "market" | 
   return `${market}:${productId}:${sku.toLowerCase()}`;
 }
 
+// Attached Square links and Kredal holds require provider reconciliation. Only
+// an unattached Square hold can stop counting on its deadline alone.
+function countsAgainstStock(hold: PreviewStockHold, now: number) {
+  return hold.market !== "GB" || Boolean(hold.square) || hold.expiresAt > now;
+}
+
+export async function listMerchantDraftProductsWithPreviewStock(client: StoreDatabaseClient, context: StoreRequestContext) {
+  const products = await listMerchantDraftProducts(client, context);
+  if (!products.some(product => product.variants?.length)) return products;
+
+  const stock = await readStock(client, { tenantId: context.tenantId, storeId: context.store.id }, false);
+  const now = Date.now();
+  const heldByVariant = new Map<string, number>();
+  for (const hold of stock.holds) {
+    if (!countsAgainstStock(hold, now)) continue;
+    const key = stockKey(hold);
+    heldByVariant.set(key, (heldByVariant.get(key) ?? 0) + 1);
+  }
+
+  return products.map(product => {
+    const previewStock: Record<string, PreviewVariantAvailability> = {};
+    for (const variant of product.variants ?? []) {
+      const key = stockKey({ market: product.market, productId: product.id, sku: variant.sku });
+      const remaining = variant.stock - (stock.used[key] ?? 0);
+      if (variant.stock === 0) continue;
+      if (remaining <= 0) previewStock[variant.sku] = "sold-out";
+      else if ((heldByVariant.get(key) ?? 0) >= remaining) previewStock[variant.sku] = "held";
+    }
+    return Object.keys(previewStock).length ? { ...product, previewStock } : product;
+  });
+}
+
 export async function holdPreviewStock(client: StoreDatabaseClient, scope: StockScope,
   selection: Omit<PreviewStockHold, "expiresAt" | "square">, onHand: number, now = Date.now()): Promise<SquareStockResult> {
-  const stock = await lockStock(client, scope);
+  const stock = await readStock(client, scope, true);
   const current = stock.holds.find(hold => hold.reference === selection.reference);
   const key = stockKey(selection);
   if (current) {
@@ -45,9 +77,7 @@ export async function holdPreviewStock(client: StoreDatabaseClient, scope: Stock
       ? { state: "held", expiresAt: current.expiresAt } : { state: "unavailable" };
   }
 
-  // A Square link cannot be opened before it is attached. Every attached link
-  // stays reserved until Square confirms cancellation, even past its deadline.
-  stock.holds = stock.holds.filter(hold => hold.market !== "GB" || hold.square || hold.expiresAt > now);
+  stock.holds = stock.holds.filter(hold => countsAgainstStock(hold, now));
   const matching = stock.holds.filter(hold => stockKey(hold) === key);
   const remaining = onHand - (stock.used[key] ?? 0);
   if (remaining <= 0) return { state: "unavailable" };
@@ -66,7 +96,7 @@ export async function holdPreviewStock(client: StoreDatabaseClient, scope: Stock
 
 export async function finishPreviewStock(client: StoreDatabaseClient, scope: StockScope, reference: string,
   expected: { market: "NG" } | { market: "GB"; orderId: string; productId: string; sku: string }, paidOrder?: string) {
-  const stock = await lockStock(client, scope);
+  const stock = await readStock(client, scope, true);
   const hold = stock.holds.find(item => item.reference === reference);
   if (!hold || hold.market !== expected.market) return false;
   if (expected.market === "GB" && (hold.square?.orderId !== expected.orderId ||
@@ -83,7 +113,7 @@ export async function finishPreviewStock(client: StoreDatabaseClient, scope: Sto
 }
 
 export async function restockPreviewSale(client: StoreDatabaseClient, scope: StockScope, orderReference: string) {
-  const stock = await lockStock(client, scope);
+  const stock = await readStock(client, scope, true);
   const key = stock.sales[orderReference];
   if (typeof key !== "string") return false;
   const used = stock.used[key];
@@ -103,7 +133,7 @@ export async function updateSquareStock(client: StoreDatabaseClient, context: St
     if (!variant) return { state: "unavailable" };
     return holdPreviewStock(client, scope, { reference: command.reference, productId: command.productId, sku: command.sku, market: "GB" }, variant.stock);
   }
-  const stock = await lockStock(client, scope);
+  const stock = await readStock(client, scope, true);
   const hold = stock.holds.find(item => item.reference === command.reference && item.market === "GB");
   if (!hold) return { state: command.action === "release" ? "saved" : "unavailable" };
   const sameLink = hold.square?.orderId === command.square.orderId && hold.square.linkId === command.square.linkId;

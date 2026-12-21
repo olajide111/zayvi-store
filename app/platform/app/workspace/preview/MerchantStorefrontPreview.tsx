@@ -79,10 +79,19 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     style: "currency", currency: market.currency,
   }).format(Number(value));
   const draftCards = [
-    ...(product ? [{ ...product, id: "first-product", isFirst: true }] : []),
+    ...(product ? [{ ...product, id: "first-product", isFirst: true, previewStock: undefined }] : []),
     ...matchingDrafts,
   ].map(item => {
     const image = olaProductPhoto(photos, item.id);
+    const checkoutHref = item.id !== "first-product"
+      ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
+      : item.isFirst ? "/platform/app/workspace/checkout" : undefined;
+    const merchantVariants = item.variants?.map(variant => {
+      const availability = item.previewStock?.[variant.sku];
+      if (!availability) return variant;
+      return { ...variant, stock: 0, ...(availability === "held" && checkoutHref && item.id !== "first-product" && channel === "storefront"
+        ? { stockCheckHref: `${checkoutHref}&variant=${encodeURIComponent(variant.sku)}` } : {}) };
+    });
     return {
       id: item.id,
       name: item.name,
@@ -90,11 +99,9 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       price: formatPrice(item.price),
       themeProduct: {
         id: item.id, name: item.name, category: item.category ?? item.industry,
-        price: Number(item.price), currency: market.currency, description: item.description ?? "", image, videoUrl: item.videoUrl, brand: item.brand, merchantVariants: item.variants,
+        price: Number(item.price), currency: market.currency, description: item.description ?? "", image, videoUrl: item.videoUrl, brand: item.brand, merchantVariants,
       },
-      checkoutHref: item.id !== "first-product"
-        ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
-        : item.isFirst ? "/platform/app/workspace/checkout" : undefined,
+      checkoutHref,
       content: (
         <>
           {image && <Image src={image} unoptimized referrerPolicy="no-referrer" alt={item.name} width={400} height={500} className={previewStyles.merchantProductPhoto} />}

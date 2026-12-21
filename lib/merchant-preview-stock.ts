@@ -3,6 +3,8 @@ import { parseMerchantVariantSku } from "./merchant-variants";
 
 export const previewStockHoldMs = 3 * 60 * 1000;
 
+export type PreviewVariantAvailability = "held" | "sold-out";
+
 export type PreviewStockHold = {
   reference: string;
   productId: string;
