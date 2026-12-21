@@ -3,6 +3,7 @@ export type MerchantVariant = MerchantVariantSelection & { stock: number; price?
 export type PreviewMerchantVariant = MerchantVariant & {
   stockCheckHref?: string;
   stockCheck?: () => Promise<string>;
+  stockCheckAt?: number;
 };
 
 export const maxMerchantVariants = 12;

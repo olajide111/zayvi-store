@@ -53,12 +53,14 @@ export async function listMerchantDraftProductsWithPreviewStock(client: StoreDat
   const stock = await readStock(client, { tenantId: context.tenantId, storeId: context.store.id }, false);
   const now = Date.now();
   const heldByVariant = new Map<string, number>();
-  const expiredByVariant = new Set<string>();
+  const expiryByVariant = new Map<string, number>();
   for (const hold of stock.holds) {
     if (!countsAgainstStock(hold, now)) continue;
     const key = stockKey(hold);
     heldByVariant.set(key, (heldByVariant.get(key) ?? 0) + 1);
-    if (hold.expiresAt <= now && (hold.market === "GB" || hold.reference === stock.pendingKredalReference)) expiredByVariant.add(key);
+    if (hold.square || (hold.market === "NG" && hold.reference === stock.pendingKredalReference)) {
+      expiryByVariant.set(key, Math.min(expiryByVariant.get(key) ?? hold.expiresAt, hold.expiresAt));
+    }
   }
 
   return products.map(product => {
@@ -68,7 +70,10 @@ export async function listMerchantDraftProductsWithPreviewStock(client: StoreDat
     for (const variant of product.variants) {
       const key = stockKey({ market: product.market, productId: product.id, sku: variant.sku });
       const totals = previewVariantStockTotals(variant.stock, heldByVariant.get(key) ?? 0, stock.used[key] ?? 0);
-      previewStockTotals[variant.sku] = expiredByVariant.has(key) ? { ...totals, expiredHold: true } : totals;
+      const nextHoldExpiry = expiryByVariant.get(key);
+      previewStockTotals[variant.sku] = nextHoldExpiry === undefined ? totals : {
+        ...totals, nextHoldExpiry, ...(nextHoldExpiry <= now ? { expiredHold: true } : {}),
+      };
       if (variant.stock === 0) continue;
       if (totals.sold >= variant.stock) previewStock[variant.sku] = "sold-out";
       else if (totals.available === 0) previewStock[variant.sku] = "held";
