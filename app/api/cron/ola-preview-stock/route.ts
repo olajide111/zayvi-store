@@ -19,7 +19,8 @@ export const maxDuration = 60;
 type Sweep = ReturnType<typeof createRemotePreviewStockSweep>;
 
 async function run(sweep: Sweep) {
-  const response = await sweep({ action: "list" }) as { square?: unknown[]; kredal?: unknown; seller?: { id: string; name: string } };
+  const response = await sweep({ action: "list" }) as { square?: unknown[]; kredal?: unknown; unopenedReleased?: boolean;
+    seller?: { id: string; name: string } };
   if (!Array.isArray(response?.square) || response.square.length > 4 || !response.seller ||
       !parseMerchantCheckoutProduct(response.seller.id) || typeof response.seller.name !== "string") throw new Error("Invalid sweep reply.");
   const seller = response.seller;
@@ -39,9 +40,10 @@ async function run(sweep: Sweep) {
       await sweep({ action: "release-kredal", payment }) === true);
   })());
   const results = await Promise.allSettled(tasks);
-  if (tasks.length) console.info("ola_preview_stock_sweep", {
+  if (tasks.length || response.unopenedReleased) console.info("ola_preview_stock_sweep", {
     checked: tasks.length, released: results.filter(result => result.status === "fulfilled" && result.value).length,
     errors: results.filter(result => result.status === "rejected").length,
+    ...(response.unopenedReleased ? { unopenedReleased: 1 } : {}),
   });
 }
 

@@ -635,6 +635,27 @@ test('signed private store read checks current PostgreSQL access in the data tra
    await assert.rejects(checkout.restart(signedInAgain,order.reference),OwnerOperationUnavailable);
    assert.equal(await background(confirmed),'ignored');
    assert.deepEqual(await checkout.read(signedInAgain),newTest);
+   const unopened=newTest.order;
+   await admin(`UPDATE stores SET name='Ola' WHERE id='${storeId}'`);
+   assert.deepEqual(await sweep({action:'list'}),{square:[],kredal:null,seller:{id:storeId,name:'Ola'}});
+   assert.equal((await readNigeriaListing())?.previewStockTotals?.[size.sku]?.held,1);
+   await admin(`UPDATE stores SET setup_profile=jsonb_set(
+     jsonb_set(setup_profile,'{merchantTestCheckout,stockHeldUntil}','1'),
+     '{merchantPreviewStock,holds}',(
+       SELECT jsonb_agg(CASE WHEN hold->>'reference'='${unopened.reference}' THEN jsonb_set(hold,'{expiresAt}','1') ELSE hold END)
+       FROM jsonb_array_elements(setup_profile->'merchantPreviewStock'->'holds') hold
+     )) WHERE id='${storeId}'`);
+   assert.deepEqual(await sweep({action:'list'}),{square:[],kredal:null,unopenedReleased:true,seller:{id:storeId,name:'Ola'}});
+   assert.deepEqual(await sweep({action:'list'}),{square:[],kredal:null,seller:{id:storeId,name:'Ola'}});
+   assert.equal((await checkout.read(signedInAgain)).order,null);
+   assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:0,sold:0,available:1});
+   const late=acceptKredalTestPayment(unopened,{id:'rq_late_link',checkout_url:'https://pay.kredal.africa/test'},true);
+   assert.ok(late);
+   await assert.rejects(checkout.save(signedInAgain,late),OwnerOperationUnavailable);
+   await admin(`UPDATE stores SET name='Hammy Store' WHERE id='${storeId}'`);
+   newTest=await checkout.start(signedInAgain,nigeriaProduct.id,size.sku);
+   assert.ok(newTest.order);
+   assert.notEqual(newTest.order.reference,unopened.reference);
    for(const terminal of ['failed','expired'] as const){
     assert.ok(newTest.order?.stockHeldUntil);
     const reference: string=newTest.order.reference;
@@ -673,7 +694,7 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.notEqual(newTest.order.reference,reference);
    }
    const ngReleaseHistory=await products.stockHistory(signedInAgain,nigeriaProduct.id);
-   assert.deepEqual(ngReleaseHistory.map(({reason})=>reason).sort(),['expired','failed']);
+   assert.deepEqual(ngReleaseHistory.map(({reason})=>reason).sort(),['checkout_not_opened','expired','failed']);
    assert.ok(ngReleaseHistory.every(entry=>entry.sku===size.sku && entry.provider==='kredal'));
    assert.ok(newTest.order);
    const variantResponse={id:'rq_ola_variant',reference:newTest.order.reference,amount_minor:365375,currency:'NGN',payment_state:'succeeded'};
