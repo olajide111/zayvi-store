@@ -550,6 +550,18 @@
   font-size: .875rem;
 }
 
+.catalogueStockSchedule { margin-block: 1rem 1.5rem; }
+.catalogueStockSchedule h2 { font-size: 1.05rem; }
+.catalogueStockMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem 1rem;
+  margin: .65rem 0 0;
+}
+.catalogueStockMetrics div { border-top: 1px solid var(--workspace-line); padding-block-start: .55rem; }
+.catalogueStockMetrics dt { color: var(--workspace-muted); font-size: .82rem; }
+.catalogueStockMetrics dd { margin: .2rem 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 .previewStockScroll { overflow-x: auto; }
 .previewStockScroll:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
 
