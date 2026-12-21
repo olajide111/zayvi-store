@@ -386,27 +386,28 @@ test('signed private store read checks current PostgreSQL access in the data tra
    assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:0,sold:0,available:1});
    const first='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',second='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
    const claim={action:'hold',productId:product.id,sku} as const;
-   assert.equal((await update(token,{...claim,reference:first})).state,'held');
+   const hold=await update(token,{...claim,reference:first});
+   assert.equal(hold.state,'held');
    const square={orderId:'square-order-test',linkId:'square-link-test'};
    assert.equal((await update(token,{action:'attach',reference:first,square})).state,'saved');
    const blocked=await update(token,{...claim,reference:second});
    assert.deepEqual(blocked,{state:'blocked',existing:{reference:first,square,canExpire:false}});
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
    assert.equal((await readProduct())?.variants?.[0].stock,1);
-   assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0});
+   assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0,nextHoldExpiry:hold.expiresAt});
    const findExpired={action:'find-expired',productId:product.id,sku} as const;
    assert.equal((await update(token,findExpired)).state,'unavailable');
    assert.deepEqual(await products.stockHistory(token,product.id),[]);
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:2,sku}]}),true);
    const partiallyHeld=await readProduct();
    assert.equal(partiallyHeld?.previewStock,undefined);
-   assert.deepEqual(partiallyHeld?.previewStockTotals?.[sku],{held:1,sold:0,available:1});
+   assert.deepEqual(partiallyHeld?.previewStockTotals?.[sku],{held:1,sold:0,available:1,nextHoldExpiry:hold.expiresAt});
    assert.equal(await products.describe(token,{id:product.id,description:product.description,variants:[{size:'Small',stock:1,sku}]}),true);
    await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds,0,expiresAt}','1')
     WHERE id='${storeId}';`);
    assert.deepEqual(await update(token,{...claim,reference:second}),{state:'blocked',existing:{reference:first,square,canExpire:true}});
    assert.deepEqual((await readProduct())?.previewStock,{[sku]:'held'});
-   assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0,expiredHold:true});
+   assert.deepEqual((await readProduct())?.previewStockTotals?.[sku],{held:1,sold:0,available:0,expiredHold:true,nextHoldExpiry:1});
    assert.equal((await update(token,{...findExpired,sku:'OTHER-SKU'})).state,'unavailable');
    assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
    assert.deepEqual(await update(token,findExpired),{state:'expired',reference:first,square});
@@ -629,12 +630,14 @@ test('signed private store read checks current PostgreSQL access in the data tra
     assert.ok(opened);
     const attached=await checkout.save(signedInAgain,opened);
     assert.ok(attached.order);
+    assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],
+     {held:1,sold:0,available:0,nextHoldExpiry:newTest.order.stockHeldUntil});
     assert.equal((await checkout.start(signedInAgain,nigeriaProduct.id,size.sku)).stock,'held');
     await admin(`UPDATE stores SET setup_profile=jsonb_set(setup_profile,'{merchantPreviewStock,holds}',(
      SELECT jsonb_agg(CASE WHEN hold->>'reference'='${reference}' THEN jsonb_set(hold,'{expiresAt}','1') ELSE hold END)
      FROM jsonb_array_elements(setup_profile->'merchantPreviewStock'->'holds') hold
     )) WHERE id='${storeId}'`);
-    assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:1,sold:0,available:0,expiredHold:true});
+    assert.deepEqual((await readNigeriaListing())?.previewStockTotals?.[size.sku],{held:1,sold:0,available:0,expiredHold:true,nextHoldExpiry:1});
     const payment=acceptKredalTestPayment(attached.order,provider);
     assert.ok(payment);
     assert.equal((await checkout.save(signedInAgain,payment)).order?.payment?.status,terminal);

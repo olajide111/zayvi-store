@@ -80,7 +80,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
     style: "currency", currency: market.currency,
   }).format(Number(value));
   const draftCards = [
-    ...(product ? [{ ...product, id: "first-product", isFirst: true, previewStock: undefined }] : []),
+    ...(product ? [{ ...product, id: "first-product", isFirst: true, previewStock: undefined, previewStockTotals: undefined }] : []),
     ...matchingDrafts,
   ].map(item => {
     const image = olaProductPhoto(photos, item.id);
@@ -92,7 +92,8 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       if (!availability) return variant;
       const held = availability === "held" && checkoutHref && item.id !== "first-product" && channel === "storefront";
       return { ...variant, stock: 0, ...(held ? isOla
-        ? { stockCheck: checkBuyerPreviewAvailability.bind(null, marketCode, item.id, variant.sku) }
+        ? { stockCheck: checkBuyerPreviewAvailability.bind(null, marketCode, item.id, variant.sku),
+          stockCheckAt: item.previewStockTotals?.[variant.sku]?.nextHoldExpiry }
         : { stockCheckHref: `${checkoutHref}&variant=${encodeURIComponent(variant.sku)}` } : {}) };
     });
     return {

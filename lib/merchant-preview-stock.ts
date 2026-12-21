@@ -4,7 +4,7 @@ import { parseMerchantVariantSku } from "./merchant-variants";
 export const previewStockHoldMs = 3 * 60 * 1000;
 
 export type PreviewVariantAvailability = "held" | "sold-out";
-export type PreviewVariantStockTotals = { held: number; sold: number; available: number; expiredHold?: true };
+export type PreviewVariantStockTotals = { held: number; sold: number; available: number; expiredHold?: true; nextHoldExpiry?: number };
 
 export function previewVariantStockTotals(configured: number, held: number, sold: number): PreviewVariantStockTotals {
   return { held, sold, available: Math.max(0, configured - held - sold) };
@@ -38,12 +38,13 @@ const asRecord = (value: unknown) => value && typeof value === "object" && !Arra
 export function parsePreviewVariantStockTotals(value: unknown, configured: number): PreviewVariantStockTotals | null {
   const row = asRecord(value);
   if (!row) return null;
-  const { held, sold, available } = row;
+  const { held, sold, available, nextHoldExpiry } = row;
   if (typeof held !== "number" || !Number.isSafeInteger(held) || held < 0 ||
       typeof sold !== "number" || !Number.isSafeInteger(sold) || sold < 0) return null;
   const totals = previewVariantStockTotals(configured, held, sold);
   if (available !== totals.available || (row.expiredHold !== undefined && (row.expiredHold !== true || held === 0))) return null;
-  return row.expiredHold ? { ...totals, expiredHold: true } : totals;
+  if (nextHoldExpiry !== undefined && (typeof nextHoldExpiry !== "number" || !Number.isSafeInteger(nextHoldExpiry) || nextHoldExpiry < 1 || held === 0)) return null;
+  return { ...totals, ...(row.expiredHold ? { expiredHold: true } : {}), ...(nextHoldExpiry === undefined ? {} : { nextHoldExpiry }) };
 }
 
 export function parseSquareStockIds(value: unknown): SquarePaymentLink | null {

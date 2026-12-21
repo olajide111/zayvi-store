@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { PreviewMerchantVariant } from "@/lib/merchant-variants";
 import styles from "./shop.module.css";
 
@@ -15,8 +15,9 @@ export default function MerchantSizePicker({ variants, sku, onSelect, formatPric
   const held = variants.filter(variant => variant.stockCheck || variant.stockCheckHref);
   const [feedback, setFeedback] = useState("");
   const [checking, startCheck] = useTransition();
+  const checkedExpiries = useRef(new Map<string, number>());
 
-  function checkStock({ size, stockCheck }: PreviewMerchantVariant) {
+  const checkStock = useCallback(({ size, stockCheck }: PreviewMerchantVariant) => {
     if (!stockCheck) return;
     setFeedback(`Checking availability for ${size}…`);
     startCheck(async () => {
@@ -26,7 +27,32 @@ export default function MerchantSizePicker({ variants, sku, onSelect, formatPric
         setFeedback(`${size}. Availability could not be checked. Try again shortly.`);
       }
     });
-  }
+  }, []);
+
+  useEffect(() => {
+    if (checking) return;
+    const next = variants.filter((variant): variant is PreviewMerchantVariant & { stockCheckAt: number } =>
+      Boolean(variant.stockCheck) && variant.stockCheckAt !== undefined &&
+      checkedExpiries.current.get(variant.sku) !== variant.stockCheckAt).sort((a, b) => a.stockCheckAt - b.stockCheckAt)[0];
+    if (!next) return;
+    const { sku, stockCheckAt } = next;
+
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(() => {
+        checkedExpiries.current.set(sku, stockCheckAt);
+        checkStock(next);
+      }, Math.max(0, stockCheckAt + 1000 - Date.now()));
+    }
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [variants, checking, checkStock]);
 
   return (
     <>
