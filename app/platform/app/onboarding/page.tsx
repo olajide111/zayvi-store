@@ -20,6 +20,11 @@ export default async function MerchantOnboardingPage({
     error === "merchant_sign_in_failed" ? "sign in" :
     error === "merchant_unavailable" ? "unavailable" : undefined;
   const session = await getMerchantPreviewSession();
+  const explicitEntry = !destination && view !== "brief" && (intent === "signup" || intent === "signin");
+  if (failedAction === "signup" || failedAction === "sign in" || (explicitEntry && !failedAction)) {
+    return <MerchantOnboardingView accountEnabled={Boolean(session)} destination={destination}
+      failedAction={failedAction} intent={intent === "signup" ? "signup" : "signin"} />;
+  }
   if (session?.token) {
     const store = await session.runtime.readStore(session.token).catch(() => null);
     if (store && !failedAction && (destination || view !== "brief")) {
