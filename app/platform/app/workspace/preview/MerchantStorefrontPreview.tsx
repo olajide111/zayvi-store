@@ -70,6 +70,23 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   const country = (await headers()).get("x-vercel-ip-country");
   const marketCode = selectStorefrontMarket(settings, query.market, country);
   const channel = query.channel === "marketplace" ? "marketplace" : "storefront";
+  const trial = channel === "marketplace" || (!isOla && query.theme === flexibleStorefrontTheme.id) ? null : resolveMerchantStorefrontDesign({
+    themeId: query.theme, palette: query.palette ?? "signature", font: query.font ?? "theme", ...parseStorefrontDesignOptions(query.options),
+  });
+  const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
+  const previewQuery = new URLSearchParams();
+  if (isDraft) previewQuery.set("view", "draft");
+  if (trial) {
+    for (const [key, value] of merchantDesignQuery(trial.design)) previewQuery.set(key, value);
+  }
+  const extraSearch = previewQuery.size ? `&${previewQuery}` : "";
+  const previewPath = "/platform/app/workspace/preview";
+  const homeHref = `${previewPath}?market=${marketCode}${extraSearch}`;
+  const browseHref = `${homeHref}&shop=collections`;
+  const browseCollections = !collectionSlug && query.shop === "collections";
+  const collectionHref = (slug: string) => `${previewPath}/collections/${slug}?market=${marketCode}${extraSearch}`;
+  const checkoutSource = channel === "storefront" && (collectionSlug || browseCollections || extraSearch)
+    ? `&fromPreview=${encodeURIComponent(collectionSlug ? collectionHref(collectionSlug) : browseCollections ? browseHref : homeHref)}` : "";
   const matchingDrafts = (catalogue ?? []).filter(item =>
     item.market === marketCode && isOnMerchantSalesChannel(item.salesChannel, channel)
   );
@@ -85,7 +102,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
   ].map(item => {
     const image = olaProductPhoto(photos, item.id);
     const checkoutHref = item.id !== "first-product"
-      ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}`
+      ? `/platform/app/workspace/checkout?market=${marketCode}&product=${encodeURIComponent(item.id)}${checkoutSource}`
       : item.isFirst ? "/platform/app/workspace/checkout" : undefined;
     const merchantVariants = item.variants?.map(variant => {
       const availability = item.previewStock?.[variant.sku];
@@ -130,7 +147,7 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       id, name, category,
       price,
       previewNote: "Currently unavailable",
-      checkoutHref: variantLabels.length ? `/platform/app/workspace/checkout?market=GB&product=${id}&hammy=1` : undefined,
+      checkoutHref: variantLabels.length ? `/platform/app/workspace/checkout?market=GB&product=${id}&hammy=1${checkoutSource}` : undefined,
       themeProduct,
       content: (
         <>
@@ -161,7 +178,6 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       checkoutHref: `${checkoutHref}&variant=${encodeURIComponent(sku)}`,
     }));
   });
-  const previewPath = "/platform/app/workspace/preview";
   if (channel === "marketplace") {
     return (
       <main className={styles.innerPage}>
@@ -186,19 +202,6 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       </main>
     );
   }
-  const trial = !isOla && query.theme === flexibleStorefrontTheme.id ? null : resolveMerchantStorefrontDesign({
-    themeId: query.theme, palette: query.palette ?? "signature", font: query.font ?? "theme", ...parseStorefrontDesignOptions(query.options),
-  });
-  const design = trial ?? resolveMerchantStorefrontDesign(copy?.design);
-  const previewQuery = new URLSearchParams();
-  if (isDraft) previewQuery.set("view", "draft");
-  if (trial) {
-    for (const [key, value] of merchantDesignQuery(trial.design)) previewQuery.set(key, value);
-  }
-  const extraSearch = previewQuery.size ? `&${previewQuery}` : "";
-  const homeHref = `${previewPath}?market=${marketCode}${extraSearch}`;
-  const browseHref = `${homeHref}&shop=collections`;
-  const browseCollections = !collectionSlug && query.shop === "collections";
   const themeVars = design ? {
     "--preview-paper": design.appearance.colours.canvas,
     "--preview-ink": design.appearance.colours.ink,
@@ -225,7 +228,6 @@ export default async function MerchantStorefrontPreview({ query, collectionSlug 
       : declaredCollections.length ? cards.filter(card => declaredKeys.has(merchantCategoryKey(card.category))) : cards;
   const namedCollections = isHammy && !declaredCollections.length
     ? collections : collections.filter(item => declaredKeys.has(merchantCategoryKey(item.category)));
-  const collectionHref = (slug: string) => `${previewPath}/collections/${slug}?market=${marketCode}${extraSearch}`;
   const collectionNavigation = namedCollections.length > 0 && (
     <nav className={isOla && browseCollections ? previewStyles.olaCollectionDirectory : previewStyles.collectionsNav}
       aria-label={browseCollections ? "Collection directory" : "Shop collections"}>

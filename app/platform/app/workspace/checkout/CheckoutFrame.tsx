@@ -57,13 +57,13 @@ export function CheckoutMarketChoice({ invalidProduct = false, market }: { inval
   );
 }
 
-export default function CheckoutFrame({ market, provider, summary, sample = false, marketplace = false, children }: {
-  market: "GB" | "NG"; provider: string; summary?: ReactNode; sample?: boolean; marketplace?: boolean; children: ReactNode;
+export default function CheckoutFrame({ market, provider, summary, sample = false, marketplace = false, previewReturn, children }: {
+  market: "GB" | "NG"; provider: string; summary?: ReactNode; sample?: boolean; marketplace?: boolean; previewReturn?: string; children: ReactNode;
 }) {
   return (
     <div className={styles.surface} data-merchant-checkout>
       <div className={styles.page}>
-        <CheckoutTop backHref={marketplace ? `/marketplace?market=${market}` : sample ? "/platform/app/workspace?market=GB#checkout-tests" : `/platform/app/workspace/preview?market=${market}`}
+        <CheckoutTop backHref={marketplace ? `/marketplace?market=${market}` : sample ? "/platform/app/workspace?market=GB#checkout-tests" : previewReturn ?? `/platform/app/workspace/preview?market=${market}`}
           backLabel={marketplace ? "Back to Marketplace" : sample ? "Checkout tests" : "Back to shop"} />
         <div className={styles.heading}>
           <p className={styles.mode}><FlaskConical size={15} aria-hidden />{sample ? "Sample order" : "Preview order"}</p>

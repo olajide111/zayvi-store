@@ -1,6 +1,6 @@
 import { ALL_STUDIO_THEMES, type StudioTheme } from "./theme-registry";
 import { validateAppearance } from "./theme-appearance";
-import { defaultStorefrontComposition, parseStorefrontComposition, type StorefrontComposition } from "./storefront-composition";
+import { defaultStorefrontComposition, parseStorefrontComposition, parseStorefrontDesignOptions, type StorefrontComposition } from "./storefront-composition";
 
 export const merchantStorefrontThemes = ALL_STUDIO_THEMES.filter(theme => !theme.premium && !theme.reviewOnly);
 
@@ -70,4 +70,25 @@ export function merchantThemeBuyerTrialHref(design: MerchantStorefrontDesign, ma
   const query = new URLSearchParams(market ? { market, view: "draft" } : { view: "draft" });
   for (const [key, value] of merchantDesignQuery(design)) query.set(key, value);
   return `${workspaceStorefrontPath}/preview?${query}`;
+}
+
+export function merchantCheckoutPreviewReturn(value: unknown, market: "GB" | "NG") {
+  if (typeof value !== "string" || value.length > 1200 || /[\s\\#]/.test(value)) return;
+  const match = /^(\/platform\/app\/workspace\/preview(?:\/collections\/[a-z0-9-]{1,160})?)\?([^?]+)$/.exec(value);
+  if (!match) return;
+  const [, path, search] = match;
+  const query = new URLSearchParams(search);
+  if (query.get("market") !== market) return;
+
+  const params = new URLSearchParams({ market });
+  if (query.get("view") === "draft") params.set("view", "draft");
+  const trial = resolveMerchantStorefrontDesign({
+    themeId: query.get("theme"), palette: query.get("palette"), font: query.get("font"),
+    ...parseStorefrontDesignOptions(query.get("options")),
+  });
+  if (trial) {
+    for (const [key, option] of merchantDesignQuery(trial.design)) params.set(key, option);
+  }
+  if (path === `${workspaceStorefrontPath}/preview` && query.get("shop") === "collections") params.set("shop", "collections");
+  return `${path}?${params}` === value ? value : undefined;
 }
