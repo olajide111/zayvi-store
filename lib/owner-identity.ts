@@ -1,5 +1,5 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-import {COGNITO_AUTHENTICATOR_LEVEL,MerchantAuthenticatorRequired,type OwnerLoginTokens} from './owner-login';
+import {MerchantAuthenticatorRequired,type OwnerLoginTokens} from './owner-login';
 import {createRemoteJWKSet,jwtVerify,type JWTPayload,type JWTVerifyGetKey} from 'jose';
 import {TenantAccessError,type IdentityProviderAdapter} from './tenant-access';
 
@@ -31,7 +31,7 @@ function hasExpectedTokenType(typ: string | undefined) {
 
 function hasCognitoAuthenticatorMfa(payload: JWTPayload) {
   const methods = payload.amr;
-  return payload.acr === COGNITO_AUTHENTICATOR_LEVEL && Array.isArray(methods) &&
+  return payload.acr === 'urn:cognito:loa:4' && Array.isArray(methods) &&
     methods.includes('pwd') && methods.includes('otp') && methods.includes('mfa') &&
     !methods.includes('fed');
 }

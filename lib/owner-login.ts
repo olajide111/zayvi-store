@@ -36,7 +36,6 @@ export type MerchantRegistrationDependencies = Omit<OwnerLoginDependencies, 'fin
 export const MERCHANT_SIGN_IN_CALLBACK = '/api/merchant/auth/callback';
 const OWNER_AUTH_CALLBACK = '/api/owner/auth/callback';
 export const MERCHANT_REGISTRATION_CALLBACK = '/api/owner/registration/callback';
-export const COGNITO_AUTHENTICATOR_LEVEL = 'urn:cognito:loa:4';
 
 export function cognitoHostedOrigin(domainPrefix:string, brandedMerchantLogin = false) {
   if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(domainPrefix)) {
@@ -122,7 +121,6 @@ function createHostedOwnerFlow(config:OwnerLoginConfig,dependencies:HostedOwnerD
       if ((registration && resume) || callbackPath === MERCHANT_SIGN_IN_CALLBACK) {
         url.searchParams.set('prompt', 'login');
       }
-      if (registration && resume) url.searchParams.set('acr_values', COGNITO_AUTHENTICATOR_LEVEL);
       // The HTTP adapter must set browserBinding in an HttpOnly, Secure, SameSite=Lax,
       // host-only cookie with Path=/ and Max-Age=600. Never return it in page JSON.
       return {authorizationUrl:url.toString(),browserBinding,maxAge:600};
