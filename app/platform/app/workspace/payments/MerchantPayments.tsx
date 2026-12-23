@@ -96,8 +96,11 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
   const binding = connection && connection.status !== "revoked"
     ? kredalSellerBinding(await getKredalStoreConnection(connection.id).catch(() => null), connection.id, store)
     : null;
+  const connected = connection?.status === "active" && binding === "active";
+  const revoked = connection?.status === "revoked" || binding === "revoked";
   const canReplace = binding === "different_store" || binding === "different_payee" || binding === "revoked";
-  const checkout = setup?.ready && binding === "active"
+  const canRecheck = !connected && !revoked && binding !== "different_store";
+  const checkout = setup?.ready && connected
     ? await session.runtime.checkout.read(session.token, productId, variantSku, marketplace).catch(() => null)
     : null;
   const order = checkout?.order;
@@ -115,7 +118,11 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
     ? `/platform/app/workspace/checkout?market=NG&product=${encodeURIComponent(order.productId)}${order.quote.variant ? `&variant=${encodeURIComponent(order.quote.variant.sku)}` : ""}${order.marketplace ? "&channel=marketplace" : ""}`
     : "/platform/app/workspace/checkout?market=NG";
   const verifyOnReturn = isPaymentReturn && payment?.status === "pending";
-  const status = { pending: "Awaiting approval", active: "Connected in test mode", revoked: "Connection revoked" };
+  const connectionStatus = connected ? "Connected in test mode"
+    : revoked ? "Connection revoked"
+    : binding === "pending" ? "Awaiting approval in Kredal Pay"
+    : binding === "active" ? "Approved in Kredal Pay"
+    : "Payee verification required";
 
   const totals = quote && <CheckoutTotals product={[quote.product, quote.variant?.size].filter(Boolean).join(" · ")} sku={quote.variant?.sku} delivery={quote.area}
     subtotal={formatAmount(quote.priceMinor)} shipping={formatAmount(quote.deliveryMinor)}
@@ -145,10 +152,8 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
       <p>Save your product and Nigeria delivery settings to unlock test checkout.</p>
     ) : !connection ? (
       <p>Connect Kredal Pay to try a checkout for {store.name}.</p>
-    ) : connection.status === "pending" ? (
-      <p>Approve your connection in Kredal Pay, then check its status here.</p>
-    ) : connection.status === "revoked" ? (
-      <p>Test checkout requires an active Kredal Pay connection.</p>
+    ) : !connected ? (
+      <p>Verify your Kredal Pay connection before starting a test checkout.</p>
     ) : !quote ? (
       <p role="status">Test checkout is currently unavailable. Reopen this page to try again.</p>
     ) : (
@@ -230,21 +235,26 @@ export default async function MerchantPayments({ testOrder, productId, variantSk
             </>
           ) : connection ? (
             <>
-              <p role="status"><strong className={workspace.statusBadge} data-status={binding === "active" && connection.status === "active" ? "ready" : "attention"}>
-                {canReplace || binding === "unconfirmed" ? "Payee verification required" : status[connection.status]}
+              <p role="status"><strong className={workspace.statusBadge} data-status={connected ? "ready" : "attention"}>
+                {connectionStatus}
               </strong></p>
-              {connection.status === "pending" && !canReplace && connection.approvalUrl && (
+              {binding === "pending" && <p>In Kredal Pay, approve the test business named <strong>{store.name}</strong>, then check the connection status here.</p>}
+              {binding === "pending" && connection.approvalUrl && (
                 <a href={connection.approvalUrl} target="_blank" rel="noreferrer" className={styles.textLink}>Approve in Kredal Pay (opens in a new tab)</a>
               )}
-              {connection.status === "pending" && !canReplace && <p>After approval in Kredal Pay, return here and check the connection status.</p>}
-              {connection.status === "revoked" ? (
-                <ConnectionForm key="reconnect" intent="connect" />
-              ) : canReplace ? (
-                <><p>Replace this connection and approve the Kredal business for {store.name}.</p>
-                  <ConnectionForm key="replace" intent="disconnect" /></>
-              ) : connection.status === "pending" ? <ConnectionForm key="refresh" intent="refresh" /> : binding !== "active" ? <p>We couldn’t confirm the payee. Reload Payments to check again.</p> : null}
+              {binding === "active" && !connected && <p>Check the connection status to verify the payee and unlock test checkout.</p>}
+              {binding === "different_payee" && <p>The approved Kredal business name must match <strong>{store.name}</strong>. If you approved the right test business, correct its name in Kredal and check again. If you chose a different business, replace the connection.</p>}
+              {binding === "different_store" && <p>This connection is linked to a different Zayvi store. Replace it to start a new approval for <strong>{store.name}</strong>.</p>}
+              {binding === "unconfirmed" && <p>We couldn’t verify the payee with Kredal. Check the connection status again shortly.</p>}
+              {binding === "revoked" && <p>Kredal revoked this connection. Replace it to start a new approval.</p>}
+              {canRecheck && <ConnectionForm key="refresh" intent="refresh" />}
+              {canReplace && <ConnectionForm key="replace" intent="disconnect" />}
+              {connection.status === "revoked" && <ConnectionForm key="reconnect" intent="connect" />}
             </>
-          ) : <ConnectionForm key="connect" intent="connect" />}
+          ) : <>
+            <p>To connect Kredal Pay, use a Kredal test business named <strong>{store.name}</strong>.</p>
+            <ConnectionForm key="connect" intent="connect" />
+          </>}
         </section>
         <section id="test-checkout" className={`${styles.onboardingForm} ${selling.panel}`} aria-labelledby="test-checkout-heading">
           <div className={selling.panelHeading}>
