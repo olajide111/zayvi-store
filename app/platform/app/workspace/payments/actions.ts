@@ -63,7 +63,8 @@ export async function updateTestConnection(_state: { error?: string }, form: For
         return {};
       }
       if (binding !== "active" && binding !== "pending" && binding !== "revoked") {
-        return { error: "Kredal could not confirm the payee for this store. Check which business approved the connection." };
+        refreshPaymentPages();
+        return binding === "unconfirmed" ? { error: "Kredal couldn’t verify the connection. Check its status again shortly." } : {};
       }
       const connection = parseMerchantKredalConnection({
         id: provider.id, status: binding,
@@ -77,7 +78,7 @@ export async function updateTestConnection(_state: { error?: string }, form: For
     return { error: "We couldn’t confirm the Kredal Pay test connection. Try again shortly." };
   }
 
-  revalidatePath(paymentsPath);
+  refreshPaymentPages();
   return {};
 }
 
